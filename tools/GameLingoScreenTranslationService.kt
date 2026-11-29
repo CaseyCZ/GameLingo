@@ -97,7 +97,7 @@ class GameLingoScreenConsentActivity : Activity() {
                 background = GameLingoVisualKit.pageBackground(this@GameLingoScreenConsentActivity)
                 val width = (resources.displayMetrics.widthPixels * .70f).toInt()
                 addView(body, android.widget.FrameLayout.LayoutParams(width, -2, android.view.Gravity.CENTER))
-            }, android.widget.ScrollView.LayoutParams(-1, -2))
+            }, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         setContentView(viewport)
         GameLingoTVUi.applyMenuFocus(this, body)
