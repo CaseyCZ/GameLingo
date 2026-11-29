@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings><RuntimeIdentifier>win-x64</RuntimeIdentifier><PlatformTarget>x64</PlatformTarget><ApplicationManifest>app.manifest</ApplicationManifest></PropertyGroup>
+  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings><RuntimeIdentifier>win-x64</RuntimeIdentifier><PlatformTarget>x64</PlatformTarget><ApplicationManifest>app.manifest</ApplicationManifest></PropertyGroup>
   <ItemGroup><ProjectReference Include="../GameLingo.Core/GameLingo.Core.csproj"/><PackageReference Include="Tesseract" Version="5.2.0"/><PackageReference Include="Vortice.Direct3D11" Version="3.8.3"/>
     <Content Include="tessdata/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
     <Content Include="../../shared/release-notes.json" Link="GameLingoReleaseNotes.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
     <Content Include="../../LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest"/>
     <Content Include="../../ATTRIBUTION.md" Link="ATTRIBUTION.md" CopyToPublishDirectory="PreserveNewest"/>
     <Content Include="../README.md" Link="WINDOWS-README.md" CopyToPublishDirectory="PreserveNewest"/>
+    <Content Include="../licenses/Translumo-Apache-2.0.txt" Link="licenses/Translumo-Apache-2.0.txt" CopyToPublishDirectory="PreserveNewest"/>
     <Content Include="../licenses/Vortice-MIT.txt" Link="licenses/Vortice-MIT.txt" CopyToPublishDirectory="PreserveNewest"/>
     <Content Include="../THIRD_PARTY.md" Link="WINDOWS-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest"/>
   </ItemGroup>

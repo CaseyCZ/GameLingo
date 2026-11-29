@@ -8,3 +8,5 @@
 Native package provenance, all transitive license notices and distribution obligations must be audited before stable/public release. Existing GameLingo AGPL-3.0 license and attribution remain applicable. The Google endpoint is unofficial, not guaranteed or a paid API.
 
 - Vortice.Direct3D11 / DXGI 3.8.3, MIT, https://github.com/amerkoleci/Vortice.Windows . Included Vortice MIT notice; audit transitive package notices before release.
+
+- Translumo (ramjke and contributors), Apache-2.0, https://github.com/ramjke/Translumo/tree/dc7fe322d68ec5d7d2664a0fa044770bdfe0141d . Adapted Windows OCR engine only, changes documented in WindowsOcr.cs. Full original license bundled in licenses/Translumo-Apache-2.0.txt. No upstream NOTICE file was found in the inspected tree. Windows OCR is an operating-system capability, not a redistributed OCR model. SharpDX/OpenCV/TTS and other upstream dependencies are not imported.

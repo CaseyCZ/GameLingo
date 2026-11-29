@@ -8,7 +8,8 @@ using GameLingo.Core;
 namespace GameLingo.Windows;
 internal sealed class Capture : IDisposable
 {
-    private readonly TesseractEngine engine;
+    private readonly TesseractEngine? engine;
+    private readonly WindowsOcr? windowsOcr;
     private readonly DesktopGpuCapture? gpu;
     private readonly GameLingo.Core.FrameMemo<(Rectangle Region,bool Automatic)> memo=new(10);
     // Exact pixel digest: never accept approximate similarity for subtitle characters.
@@ -28,12 +29,13 @@ internal sealed class Capture : IDisposable
             return Convert.ToHexString(hash.GetHashAndReset());
         }finally{bitmap.UnlockBits(bits);if(row!=null)System.Buffers.ArrayPool<byte>.Shared.Return(row,clearArray:true);}
     }
-    public string Backend => gpu == null ? "GDI" : "DXGI / D3D11";
+    public string Backend => (gpu == null ? "GDI" : "DXGI / D3D11") + (windowsOcr!=null?" · Windows OCR":" · Tesseract");
     public Capture(string source, Rectangle bounds, bool useGpu)
     {
         var language=source switch{"en"=>"eng","de"=>"deu","fr"=>"fra","es"=>"spa","it"=>"ita","pt"=>"por",_=>throw new ArgumentException()};
-        engine=new TesseractEngine(Path.Combine(AppContext.BaseDirectory,"tessdata"),language,EngineMode.LstmOnly);
-        try { if(useGpu) gpu=new DesktopGpuCapture(bounds); } catch { engine.Dispose(); throw; }
+        windowsOcr=WindowsOcr.TryCreate(source);
+        if(windowsOcr==null)engine=new TesseractEngine(Path.Combine(AppContext.BaseDirectory,"tessdata"),language,EngineMode.LstmOnly);
+        try { if(useGpu) gpu=new DesktopGpuCapture(bounds); } catch { engine?.Dispose(); throw; }
     }
     public string? Read(Rectangle rect,bool automatic)
     {
@@ -45,6 +47,10 @@ internal sealed class Capture : IDisposable
         using var scaled=new Bitmap(bitmap,Math.Max(1,(int)(rect.Width*scale)),Math.Max(1,(int)(rect.Height*scale)));
         var key=(rect,automatic);var fingerprint=Fingerprint(scaled);
         if(memo.TryGet(key,fingerprint,out var previous))return previous;
+        if(windowsOcr!=null){
+            var recognized=windowsOcr.Read(scaled).Text.Trim();
+            memo.Put(key,fingerprint,recognized);return recognized;
+        }
         var mode=automatic?PageSegMode.SparseText:PageSegMode.SingleBlock;
         var first=Recognize(scaled,mode);
         string text=first.Usable?first.Text:"";
@@ -59,7 +65,7 @@ internal sealed class Capture : IDisposable
     {
         using var stream=new MemoryStream();image.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
         using var pix=Pix.LoadFromMemory(stream.ToArray());
-        using var page=engine.Process(pix,mode);
+        using var page=engine!.Process(pix,mode);
         return new OcrReading(page.GetText().Trim(),page.GetMeanConfidence());
     }
     private static Bitmap? EnhanceContrast(Bitmap image)
@@ -102,11 +108,31 @@ internal sealed class Capture : IDisposable
         var rect=new Rectangle(bounds.X,bounds.Y+bounds.Height/2,bounds.Width,bounds.Height-bounds.Height/2);
         using var bitmap=gpu != null ? gpu.Read(rect) : ReadGdi(rect);
         if(bitmap==null)return null;
-        double scale=Math.Min(1.0,1920.0/rect.Width);
+        double scale=Math.Min(1.0,Math.Min(1920.0/rect.Width,1080.0/rect.Height));
         using var scaled=new Bitmap(bitmap,Math.Max(1,(int)(rect.Width*scale)),Math.Max(1,(int)(rect.Height*scale)));
+        if(windowsOcr!=null){
+            var recognized=windowsOcr.Read(scaled);
+            var result=new System.Collections.Generic.List<TextLine>();
+            foreach(var line in recognized.Lines){
+                if(line.Words.Count==0||string.IsNullOrWhiteSpace(line.Text))continue;
+                double left=scaled.Width,top=scaled.Height,right=0,bottom=0;
+                foreach(var word in line.Words){
+                    var box=word.BoundingRect;
+                    left=Math.Min(left,box.X);top=Math.Min(top,box.Y);
+                    right=Math.Max(right,box.X+box.Width);bottom=Math.Max(bottom,box.Y+box.Height);
+                }
+                var region=new GameLingo.Core.Region(left/scaled.Width,
+                    (top/scaled.Height*rect.Height+rect.Y-bounds.Y)/bounds.Height,
+                    (right-left)/scaled.Width,(bottom-top)/scaled.Height*rect.Height/bounds.Height);
+                // Windows OCR exposes no confidence value. Neutral score for geometry heuristic only.
+                if(region.Valid)result.Add(new TextLine(region,line.Text,70));
+                if(result.Count>=100)break;
+            }
+            return result;
+        }
         using var stream=new MemoryStream();scaled.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
         using var pix=Pix.LoadFromMemory(stream.ToArray());
-        using var page=engine.Process(pix,PageSegMode.SparseText);
+        using var page=engine!.Process(pix,PageSegMode.SparseText);
         using var iter=page.GetIterator();
         var lines=new System.Collections.Generic.List<TextLine>();
         iter.Begin();
@@ -127,5 +153,5 @@ internal sealed class Capture : IDisposable
         catch{bitmap.Dispose();throw;}
     }
     public void ResetFrame(){gpu?.ResetFrame();memo.Clear();}
-    public void Dispose(){gpu?.Dispose();engine.Dispose();}
+    public void Dispose(){gpu?.Dispose();engine?.Dispose();}
 }
