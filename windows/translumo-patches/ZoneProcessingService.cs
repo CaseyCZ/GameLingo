@@ -129,6 +129,7 @@ public sealed class ZoneProcessingService : IProcessingService
         }
         Task<string> pending=null;int pendingZone=0;string pendingSource="";long pendingRevision=0,requested=0;
         int cursor=0;
+        bool reportedFailure=false;
         try{
             while(!token.IsCancellationRequested){
                 int i=cursor;cursor=(cursor+1)%states.Length;
@@ -146,6 +147,7 @@ public sealed class ZoneProcessingService : IProcessingService
                 if(pending is {IsCompleted:true}){
                     try{
                         var result=await pending;token.ThrowIfCancellationRequested();
+                        if(reportedFailure){mediator.ClearTexts();reportedFailure=false;}
                         var z=pendingZone;var current=states[z];
                         if(current.Matches(pendingSource,pendingRevision)&&Stopwatch.GetElapsedTime(requested)<=TimeSpan.FromSeconds(5)){
                             var check=Read(z);token.ThrowIfCancellationRequested();
@@ -155,10 +157,16 @@ public sealed class ZoneProcessingService : IProcessingService
                             }else{Render(z,"");current.InvalidateDisplay();}
                         }
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-                    catch(Exception ex){mediator.SendText(ex.Message,false);}
+                    catch(Exception ex){
+                        if(!reportedFailure){
+                            mediator.ClearTexts();
+                            mediator.SendText(UiText.T("Translation temporarily unavailable: ","Překlad dočasně nedostupný: ")+ex.Message,false);
+                            reportedFailure=true;
+                        }
+                    }
                     finally{pending=null;}
                 }
-                if(pending==null&&state.CanTranslate(true)){
+                if(pending==null&&translator.CanRequest&&state.CanTranslate(true)){
                     pendingZone=i;pendingSource=state.Candidate;pendingRevision=state.Revision;requested=Stopwatch.GetTimestamp();
                     pending=translator.TranslateAsync(pendingSource,lang.Source,lang.Target,token);
                 }

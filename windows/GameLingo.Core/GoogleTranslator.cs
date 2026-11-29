@@ -8,6 +8,7 @@ public sealed class GoogleTranslator : IDisposable
 {
     private readonly HttpClient http;
     private DateTimeOffset retryAfter;
+    public bool CanRequest=>DateTimeOffset.UtcNow>=retryAfter;
     public GoogleTranslator(HttpMessageHandler? handler=null)
     {
         http=new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect=false, UseCookies=false },true)
@@ -20,7 +21,7 @@ public sealed class GoogleTranslator : IDisposable
         if(!Profile.Sources.Contains(source)||!Profile.Targets.Contains(target)||text.Length is <1 or >500)
             throw new ArgumentException("Invalid translation request.");
         if(source==target)return text;
-        if(DateTimeOffset.UtcNow<retryAfter)throw new InvalidOperationException("Translation service cooling down.");
+        if(!CanRequest)throw new InvalidOperationException("Translation service cooling down.");
         // Shield numbers and controller symbols; reject loss rather than display corrupted output.
         var protectedParts=new List<string>();
         var shielded=Regex.Replace(text,@"\d+(?:[.,]\d+)*|[✕○△□↑↓←→]",m=>{
@@ -28,12 +29,17 @@ public sealed class GoogleTranslator : IDisposable
             protectedParts.Add(m.Value);return marker;
         });
         if(text.Contains("GLZ",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Ambiguous protected text.");
-        var url="https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl="+source+"&tl="+target+"&q="+Uri.EscapeDataString(shielded);
+        var url="https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&ie=UTF-8&oe=UTF-8&sl="+source+"&tl="+target;
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         var requestToken=deadline.Token;
         try {
-            using var response=await http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,requestToken);
+            using var request=new HttpRequestMessage(HttpMethod.Post,url){Content=new FormUrlEncodedContent(new[]{new KeyValuePair<string,string>("q",shielded)})};
+            using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,requestToken);
+            if(response.StatusCode==(HttpStatusCode)429||response.StatusCode==HttpStatusCode.ServiceUnavailable){
+                var delay=response.Headers.RetryAfter?.Delta??(response.Headers.RetryAfter?.Date-DateTimeOffset.UtcNow)??TimeSpan.FromSeconds(30);
+                retryAfter=DateTimeOffset.UtcNow+TimeSpan.FromSeconds(Math.Clamp(delay.TotalSeconds,30,3600));
+            }
             response.EnsureSuccessStatusCode();
             await using var stream=await response.Content.ReadAsStreamAsync(requestToken);
             using var bytes=new MemoryStream();
@@ -53,7 +59,7 @@ public sealed class GoogleTranslator : IDisposable
             if(translated.Contains("GLZ",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Unexpected token.");
             return translated;
         } catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-        catch{retryAfter=DateTimeOffset.UtcNow.AddSeconds(5);throw;}
+        catch{var minimum=DateTimeOffset.UtcNow.AddSeconds(5);if(retryAfter<minimum)retryAfter=minimum;throw;}
     }
     public static string Parse(byte[] json)
     {

@@ -46,6 +46,12 @@ try{GoogleTranslator.Parse(Encoding.UTF8.GetBytes("[[[123]]]"));throw new Except
 using(var translator=new GoogleTranslator(new Stub())){
     Check(await translator.TranslateAsync("Use 15 ↑","en","cs",CancellationToken.None)=="Použij 15 ↑","Protected tokens not restored");
 }
+using(var failing=new GoogleTranslator(new RateLimitedStub())){
+    Check(failing.CanRequest,"New translator cooling down");
+    try{await failing.TranslateAsync("Hello","en","cs",CancellationToken.None);throw new Exception("429 accepted");}catch(HttpRequestException ex) when(ex.StatusCode==(HttpStatusCode)429){}
+    Check(!failing.CanRequest,"Rate limit cooldown not exposed");
+    try{await failing.TranslateAsync("Hello","en","cs",CancellationToken.None);throw new Exception("Cooldown bypassed");}catch(InvalidOperationException ex) when(ex.Message=="Translation service cooling down."){}
+}
 var hud=new TextLine(new(.01,.80,.12,.035),"HEALTH 100",95);
 var dialogA=new TextLine(new(.28,.73,.44,.045),"We need to leave now.",90);
 var dialogB=new TextLine(new(.31,.74,.38,.045),"Come with me.",91);
@@ -136,7 +142,19 @@ sealed class Stub:HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
     {
-        if(request.RequestUri?.Host!="translate.googleapis.com"||request.RequestUri.Scheme!="https")throw new Exception("Invalid endpoint");
+        if(request.RequestUri?.Host!="translate.googleapis.com"||request.RequestUri.Scheme!="https"||request.Method!=HttpMethod.Post||request.Content==null||request.RequestUri.Query.Contains("&q="))throw new Exception("Invalid POST endpoint");
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("[[[\"Použij GLZ0QZX GLZ1QZX\",\"original\"]]]")});
+    }
+}
+
+sealed class RateLimitedStub:HttpMessageHandler
+{
+    private int requests;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+    {
+        if(++requests!=1)throw new Exception("Repeated HTTP during cooldown");
+        var response=new HttpResponseMessage((HttpStatusCode)429);
+        response.Headers.RetryAfter=new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(60));
+        return Task.FromResult(response);
     }
 }
