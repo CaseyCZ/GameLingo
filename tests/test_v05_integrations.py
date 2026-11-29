@@ -2421,7 +2421,9 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         tv=code(TOOLS/"GameLingoTVUi.kt")
         for marker in ("nextFocusRightId", "nextFocusLeftId",
                        "Překlad z telefonu", "Přímo na TV",
-                       "volby.post", "GameLingoTVUi.tile(",
+                       "permissionAction.nextFocusDownId = dlazdiceTel.id",
+                       "if (povolitBtn != null) povolitBtn?.requestFocus()",
+                       "GameLingoTVUi.tile(",
                        "GameLingoTVSettings.show(this,"):
             self.assertIn(marker,TV_HOME)
         for marker in ("isFocusable = true", "setOnFocusChangeListener",
