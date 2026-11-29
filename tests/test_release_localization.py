@@ -426,6 +426,41 @@ class ReleaseLocalizationTests(unittest.TestCase):
         self.assertNotIn("PlayCaption", help_ui)
         self.assertIn("abs(y-h*.60f)", help_ui)
 
+    def test_xbox_status_messages_are_localized(self):
+        shared = ROOT / "shared" / "locales"
+        keys = [
+            "Přihlašuji Xbox…",
+            "Spouštím vzdálené hraní na Xboxu: %@…",
+            "Spuštění relace Xbox: %@",
+            "Relace Xbox vytvořena, čekám na připravenost konzole…",
+            "Xbox nevrátil sessionPath",
+            "Navazuji WebRTC spojení…",
+            "WebRTC není inicializované",
+            "Xbox nevrátil SDP odpověď",
+            "WebRTC navázáno · čekám na obraz",
+            "Xbox neposílá obraz déle než 30 s",
+            "Xbox zamítl Remote Play",
+            "Xbox neodpověděl do 90 sekund",
+            "Chybí relace Xbox",
+            "Xbox nevrátil %@ zprávu",
+            "Xbox nevrátil ICE kandidáty",
+            "Vytvoření WebRTC spojení selhalo",
+            "WebRTC nevytvořilo nabídku",
+            "ICE selhalo, ověř síť a NAT",
+            "Spojení Xbox selhalo (ICE)",
+            "Xbox video stopa připojena",
+            "Xbox ukončil Remote Play (serverInitiatedDisconnect)",
+            "Xbox ukončil vzdálené hraní",
+            "Xbox Remote Play: %@",
+        ]
+        for language in ("cs", "en", "sk"):
+            catalog = json.loads(text(shared / (language + ".json")))
+            for key in keys:
+                self.assertIn(key, catalog)
+                self.assertEqual(key.count("%@"), catalog[key].count("%@"))
+        helper = text(IOS / "GameLingoAppLanguage.swift")
+        self.assertIn("localizedStatus(value, translate: translate)", helper)
+
     def test_dynamic_status_templates_exist_in_every_locale(self):
         shared = ROOT / "shared" / "locales"
         manifest = json.loads(text(shared / "manifest.json"))

@@ -64,6 +64,10 @@ enum GLInterfaceText {
     // translates a previously received status. Translate the template, not
     // the port, address, console name or external error supplied as its value.
     private static let statusTemplates = [
+        "Spouštím vzdálené hraní na Xboxu: %@…",
+        "Spuštění relace Xbox: %@",
+        "Xbox nevrátil %@ zprávu",
+        "Xbox Remote Play: %@",
         "Odesláno do %@. Zobrazení potvrdí až televize.",
         "Hledání není dostupné: %@. Zadej IP ručně.",
         "Hledání selhalo: %@. IP lze zadat ručně.",
@@ -97,7 +101,11 @@ enum GLInterfaceText {
             let value = String(status.dropFirst(prefix.count).dropLast(suffix.count))
             let localizedTemplate = translate(template)
             guard localizedTemplate.components(separatedBy: "%@").count == 2 else { return status }
-            return localizedTemplate.replacingOccurrences(of: "%@", with: value)
+            // Only nested, app-owned error wrappers are translated recursively.
+            // Console names, IP addresses and other external values stay verbatim.
+            let nested = ["Xbox Remote Play: %@", "Spuštění relace Xbox: %@", "%@ · automatické obnovení vyčerpáno"].contains(template)
+            let argument = nested ? localizedStatus(value, translate: translate) : value
+            return localizedTemplate.replacingOccurrences(of: "%@", with: argument)
         }
         return status
     }
