@@ -11,6 +11,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using GameLingo.Core;
+using Region=GameLingo.Core.Region;
 using Forms=System.Windows.Forms;
 using MessageBox=System.Windows.MessageBox;
 namespace GameLingo.Windows;

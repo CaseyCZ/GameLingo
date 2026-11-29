@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Interop;
 using GameLingo.Core;
+using Region=GameLingo.Core.Region;
 using Forms=System.Windows.Forms;
 
 namespace GameLingo.Windows;

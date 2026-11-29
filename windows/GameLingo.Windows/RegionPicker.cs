@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using GameLingo.Core;
+using Region=GameLingo.Core.Region;
 
 namespace GameLingo.Windows;
 internal sealed class RegionPicker : Form
