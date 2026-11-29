@@ -40,6 +40,20 @@ assert "vykreslenePovoleni = if (telefon) null else Settings.canDrawOverlays(thi
 assert "vykreslenePovoleni != Settings.canDrawOverlays(this@MainActivity)" in main
 assert "if (vykreslenePovoleni == true) potvrdPovoleni()" in main
 assert "navodPovoleni?.dismiss()" in main
+permission_card = section(main, "val povoleni: View?", "// ---------- jazyk")
+assert "!telefon && vykreslenePovoleni == false" in permission_card
+assert "GameLingoTVUi.panel(this@MainActivity)" in permission_card
+assert "GameLingoTVUi.action(this@MainActivity" in permission_card
+assert "pozadejOPovoleni()" in permission_card and "primary = true" in permission_card
+assert "} else null" in permission_card
+for legacy in ("AnimatorSet", "ObjectAnimator", "#2A0A0D", "#9A1A22", "logoRadek.addView"):
+    assert legacy not in permission_card, f"Legacy permission UI: {legacy}"
+assert "permissionAction.nextFocusDownId = dlazdiceTel.id" in main
+assert "dlazdiceTel.nextFocusUpId = permissionAction.id" in main
+assert "dlazdiceTv.nextFocusUpId = permissionAction.id" in main
+assert "if (povolitBtn != null) povolitBtn?.requestFocus()" in main
+assert "povoleni?.let { obsah.addView(it" in main
+
 assert "ukazHlavni()" in return_home and "PrijemService.zastav" not in return_home
 assert "PrijemService.zastav(this)" in stop and "zpetNaVyber()" in stop
 assert 'if (!telefon && PrijemService.bezi) { ukazPrijem(); return }' not in main

@@ -396,61 +396,33 @@ class MainActivity : Activity() {
             logoBox.setOnFocusChangeListener { _, maFokus -> popisLoga.visibility = if (maFokus) View.VISIBLE else View.INVISIBLE }
         }
 
-        // ---------- povolení zobrazení přes jiné aplikace (televize) – hned pod logem
+        // GameLingo permission card: only visible while subtitle overlay is unavailable.
         var povolitBtn: View? = null
-        val povoleni: View? = if (telefon) null else if (vykreslenePovoleni == false) {
+        val povoleni: View? = if (!telefon && vykreslenePovoleni == false) {
             vodorovne().apply {
                 gravity = Gravity.CENTER_VERTICAL
-                background = zaobleni(Color.parseColor("#2A0A0D"), 18f, Color.parseColor("#9A1A22"))
-                setPadding(dp(14), dp(12), dp(18), dp(12))
-                val btn = tlacitko(t("povolitBtn"), 19f) { pozadejOPovoleni() }.apply {
-                    typeface = Typeface.DEFAULT_BOLD
-                    gravity = Gravity.CENTER
-                    background = StateListDrawable().apply {
-                        addState(intArrayOf(android.R.attr.state_focused), zaobleni(CERVENA, 16f, Color.WHITE))
-                        addState(intArrayOf(), zaobleni(CERVENA, 16f, Color.parseColor("#FF9AA0")))
-                    }
-                    setPadding(dp(24), dp(14), dp(24), dp(14))
+                background = GameLingoTVUi.panel(this@MainActivity)
+                clipChildren = false
+                clipToPadding = false
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                val txt = svisle().apply {
+                    addView(GameLingoTVUi.title(this@MainActivity,
+                        GameLingoLanguages.ui(this@MainActivity, "Vyžaduje povolení překryvu"), 19f))
+                    addView(GameLingoTVUi.title(this@MainActivity, t("povolitChybi"), 15f, muted = true),
+                        odsazeni(top = 3))
+                    addView(GameLingoTVUi.title(this@MainActivity, t("povolitJak"), 13f, muted = true),
+                        odsazeni(top = 3))
                 }
+                addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { rightMargin = dp(16) })
+                val btn = GameLingoTVUi.action(this@MainActivity, t("povolitBtn"), primary = true) {
+                    pozadejOPovoleni()
+                }.apply { id = View.generateViewId() }
                 povolitBtn = btn
-                addView(btn)
-                // tlačítko pulzuje, ať si ho člověk všimne (dokud povolení chybí)
-                android.animation.AnimatorSet().apply {
-                    playTogether(
-                        android.animation.ObjectAnimator.ofFloat(btn, View.SCALE_X, 1f, 1.06f).apply {
-                            repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE },
-                        android.animation.ObjectAnimator.ofFloat(btn, View.SCALE_Y, 1f, 1.06f).apply {
-                            repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE })
-                    duration = 700
-                    start()
-                }.also { puls ->
-                    // obrazovka se zavřela / překreslila → pulzování zastavit
-                    btn.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                        override fun onViewAttachedToWindow(v: View) {}
-                        override fun onViewDetachedFromWindow(v: View) { puls.cancel() }
-                    })
-                }
-                val txt = svisle()
-                txt.addView(text(t("povolitChybi"), 16.5f, Color.parseColor("#FF8A8E"), tucne = true))
-                txt.addView(text(t("povolitJak"), 12.5f, Color.parseColor("#D8D8E0")), odsazeni(top = 3))
-                addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(20) })
+                addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT))
             }
-        } else {
-            // povoleno → jen malá zelená značka vpravo vedle loga (ať se celá obrazovka vejde)
-            val znacka = vodorovne().apply {
-                gravity = Gravity.CENTER_VERTICAL
-                background = zaobleni(ZELENA_TMAVA, 999f, ZELENA_RAMECEK)
-                setPadding(dp(8), dp(6), dp(18), dp(6))
-                addView(kolecko("✓", ZELENA_SVETLA, ZELENA_TMAVA))
-                addView(text(t("povolenoNadpis"), 14f, ZELENA_SVETLA, tucne = true),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
-                addView(text("  ·  " + t("povolenoText"), 12.5f, Color.parseColor("#D8D8E0")))
-            }
-            logoRadek.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-            // dole v řádku loga – nahoře vpravo je značka BETA
-            logoRadek.addView(znacka, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.BOTTOM })
-            null
-        }
+        } else null
 
         // ---------- jazyk
         val j = Texty.JAZYKY.firstOrNull { it.kod == jazyk } ?: Texty.JAZYKY[0]
@@ -742,9 +714,10 @@ class MainActivity : Activity() {
                 GameLingoLanguages.ui(this, "Ovládání: šipky pro výběr • OK potvrdit • Zpět pro návrat"),
                 14f, muted = true).apply { gravity = Gravity.CENTER })
 
-            volby.post {
-                if (!dlazdiceTel.hasFocus() && !dlazdiceTv.hasFocus())
-                    dlazdiceTel.requestFocus()
+            povolitBtn?.let { permissionAction ->
+                permissionAction.nextFocusDownId = dlazdiceTel.id
+                dlazdiceTel.nextFocusUpId = permissionAction.id
+                dlazdiceTv.nextFocusUpId = permissionAction.id
             }
 
         }
