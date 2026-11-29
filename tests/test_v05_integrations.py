@@ -2153,13 +2153,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         workflow = code(folder/"audit-0.5-ci.yml")
         publisher = code(folder/"publish-gamelingo-current.yml")
         self.assertEqual({p.name for p in folder.glob("*.yml")},
-                         {"audit-0.5-ci.yml", "publish-gamelingo-current.yml", "chiaki-16kb-candidate.yml"})
-        candidate = code(folder/"chiaki-16kb-candidate.yml")
-        self.assertIn("workflow_dispatch:", candidate)
-        self.assertIn("contents: read", candidate)
-        self.assertNotIn("secrets.", candidate)
-        self.assertNotIn("gh release", candidate)
-        self.assertIn("Chiaki-16KB-experimental-not-installed", candidate)
+                         {"audit-0.5-ci.yml", "publish-gamelingo-current.yml"})
+        self.assertFalse((TOOLS/"chiaki_16kb_candidate.py").exists())
         for platform in ("TV", "MOBILE"):
             for suffix in ("KEYSTORE_B64", "KEYSTORE_PASSWORD"):
                 name = f"GAMELINGO_{platform}_{suffix}"
