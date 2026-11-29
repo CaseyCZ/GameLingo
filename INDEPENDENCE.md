@@ -64,4 +64,8 @@ Master vždy provádí kompletní build i při ručním výběru platformy, aby 
 
 ### Identita Android aplikací – aktuální rozhodnutí
 
-Aplikace zatím nemají uživatele se stávající instalací. Kompatibilita aktualizace takové instalace proto není podmínkou přepisu. Mobil a Google TV dostávají ID `cz.caseycz.gamelingo.mobile` a `cz.caseycz.gamelingo.tv` z vlastní konfigurace modulu GameLingo v `tools/android-resources/app.build.gradle.kts.in`. Interní namespace `cz.titulky.tv` má samostatnou vazbu na Kotlin a nativní JNI exporty.
+Aplikace zatím nemají uživatele se stávající instalací. Kompatibilita aktualizace takové instalace proto není podmínkou přepisu. Mobil a Google TV dostávají ID `cz.caseycz.gamelingo.mobile` a `cz.caseycz.gamelingo.tv` z vlastní konfigurace modulu GameLingo v `tools/android-resources/app.build.gradle.kts.in`. Obě aplikace používají Kotlin namespace `cz.caseycz.gamelingo`. Třída `cz.titulky.tv.PametObraz` zachovává vazbu na tři JNI exporty a statický callback `snimek` v nyní balené knihovně.
+
+### Zdroje sestavení
+
+Android a TV používají lokální import PlayCaption. Zdroje TP Play pro iOS a Chiaki-TV pro nativního kandidáta včetně použitých submodulů jsou přímo v [repozitáři GameLingo](vendor/ps-sources/README.md). CI je rozbalí z pracovní kopie i na čistém runneru. Ostatní nástroje a externí knihovny mají vlastní zdroje. Ověření APK, IPA a běhu na zařízeních patří do závěrečné integrace.

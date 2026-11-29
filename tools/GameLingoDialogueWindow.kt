@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 /** Session-local display context. Never stored in history or provider cache. */
 internal class GameLingoDialogueWindow {

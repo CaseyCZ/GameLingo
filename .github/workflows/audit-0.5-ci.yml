@@ -142,16 +142,11 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: mB14ck22/tp-play
-          ref: 482611539977496cad047560c9bc1ebc5809a566
-          path: ps-core
-          submodules: recursive
-          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Prepare pinned local iOS PS source
+        run: python tools/prepare_ps_sources.py 482611539977496cad047560c9bc1ebc5809a566 ps-core
       - name: Read shared version
         run: python3 tools/sync_version.py --github-env
       - name: Check iOS platform routing, device manager and PS4/PS5 OCR source contracts
@@ -294,6 +289,7 @@ jobs:
           python kit/tools/wire_gamelingo_languages.py upstream
           python kit/tools/permission_policy.py mobile --apply upstream
           python kit/tools/android_sdk_policy.py mobile --apply upstream
+          python kit/tools/prepare_android_namespace.py upstream
           python kit/tools/verify_gamelingo.py --android-root upstream --mode mobile
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$SDK_ROOT"
@@ -328,17 +324,17 @@ jobs:
         working-directory: upstream
         run: >-
           ./gradlew :app:testDebugUnitTest
-          --tests 'cz.titulky.tv.GameLingoAutomaticTrackerTest'
-          --tests 'cz.titulky.tv.GameLingoCircuitBreakerTest'
-          --tests 'cz.titulky.tv.GameLingoPerformanceWindowTest'
-          --tests 'cz.titulky.tv.GameLingoOCRCadenceTest'
-          --tests 'cz.titulky.tv.GameLingoOCRPreprocessorTest'
-          --tests 'cz.titulky.tv.GameLingoPairingQRTest'
-          --tests 'cz.titulky.tv.GameLingoTranslationHistoryTest'
-          --tests 'cz.titulky.tv.GameLingoGlossaryTest'
-          --tests 'cz.titulky.tv.GameLingoWireCryptoTest'
-          --tests 'cz.titulky.tv.GameLingoDialogueTextTest'
-          --tests 'cz.titulky.tv.GameLingoFrameGateTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoAutomaticTrackerTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoCircuitBreakerTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoPerformanceWindowTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoOCRCadenceTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoOCRPreprocessorTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoPairingQRTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoTranslationHistoryTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoGlossaryTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoWireCryptoTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoDialogueTextTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoFrameGateTest'
           --no-daemon --stacktrace
       - name: Verify Android mobile identity
         run: |
@@ -427,6 +423,7 @@ jobs:
           python kit/tools/wire_gamelingo_languages.py upstream
           python kit/tools/permission_policy.py tv --apply upstream
           python kit/tools/android_sdk_policy.py tv --apply upstream
+          python kit/tools/prepare_android_namespace.py upstream
           python kit/tools/verify_gamelingo.py --android-root upstream --mode tv
           python kit/tools/verify_tv_navigation.py upstream
           python kit/tools/audit_tv_ui.py upstream --output gamelingo-tv-ui-inventory.md
@@ -466,18 +463,18 @@ jobs:
         working-directory: upstream
         run: >-
           ./gradlew :app:testDebugUnitTest
-          --tests 'cz.titulky.tv.GameLingoAutomaticTrackerTest'
-          --tests 'cz.titulky.tv.GameLingoCircuitBreakerTest'
-          --tests 'cz.titulky.tv.GameLingoPerformanceWindowTest'
-          --tests 'cz.titulky.tv.GameLingoOCRCadenceTest'
-          --tests 'cz.titulky.tv.GameLingoOCRPreprocessorTest'
-          --tests 'cz.titulky.tv.GameLingoPairingQRTest'
-          --tests 'cz.titulky.tv.GameLingoTranslationHistoryTest'
-          --tests 'cz.titulky.tv.GameLingoGlossaryTest'
-          --tests 'cz.titulky.tv.GameLingoWireCryptoTest'
-          --tests 'cz.titulky.tv.GameLingoDialogueTextTest'
-          --tests 'cz.titulky.tv.GameLingoFrameGateTest'
-          --tests 'cz.titulky.tv.GameLingoZonePacketTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoAutomaticTrackerTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoCircuitBreakerTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoPerformanceWindowTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoOCRCadenceTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoOCRPreprocessorTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoPairingQRTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoTranslationHistoryTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoGlossaryTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoWireCryptoTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoDialogueTextTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoFrameGateTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoZonePacketTest'
           --no-daemon --stacktrace
       - name: Compile receiver Keystore device tests
         working-directory: upstream

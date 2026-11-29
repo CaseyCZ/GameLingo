@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 import android.app.Activity
 import android.app.Dialog

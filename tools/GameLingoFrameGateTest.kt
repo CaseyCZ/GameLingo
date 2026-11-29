@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 import org.junit.Assert.*
 import org.junit.Test
 

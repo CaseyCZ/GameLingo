@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 /** Exact-content fingerprint of the copied ROI, including its dimensions.
  * Only a real successful OCR records a signature; skips never extend the window.

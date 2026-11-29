@@ -2350,7 +2350,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('folder/"GameLingoOCRPreprocessor.kt"', wiring)
         self.assertIn('unit_dir/"GameLingoOCRPreprocessorTest.kt"', wiring)
         self.assertIn("GameLingoOCRPreprocessor.swift tests/OCRPreprocessorTests.swift", workflow)
-        self.assertEqual(workflow.count("--tests 'cz.titulky.tv.GameLingoOCRPreprocessorTest'"), 2)
+        self.assertEqual(workflow.count("--tests 'cz.caseycz.gamelingo.GameLingoOCRPreprocessorTest'"), 2)
 
     def test_android_ci_executes_all_game_lingo_jvm_test_classes(self):
         workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
@@ -2360,10 +2360,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         device_only = {"GameLingoTranslationCacheTest", "IPhoneTVPairingKeystoreTest"}
         shared = {path.stem for path in TOOLS.glob("GameLingo*Test.kt")} - device_only - {"GameLingoZonePacketTest"}
         for name in shared:
-            self.assertIn("--tests 'cz.titulky.tv." + name + "'", mobile)
-            self.assertIn("--tests 'cz.titulky.tv." + name + "'", tv)
+            self.assertIn("--tests 'cz.caseycz.gamelingo." + name + "'", mobile)
+            self.assertIn("--tests 'cz.caseycz.gamelingo." + name + "'", tv)
         self.assertNotIn("GameLingoZonePacketTest", mobile)
-        self.assertIn("--tests 'cz.titulky.tv.GameLingoZonePacketTest'", tv)
+        self.assertIn("--tests 'cz.caseycz.gamelingo.GameLingoZonePacketTest'", tv)
 
     def test_mobile_and_ios_updates_share_release_contract(self):
         import runpy

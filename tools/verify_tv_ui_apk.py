@@ -6,13 +6,13 @@ import zipfile
 from pathlib import Path
 
 REQUIRED = (
-    "Lcz/titulky/tv/GameLingoTVFit;",
-    "Lcz/titulky/tv/GameLingoTVSettings;",
-    "Lcz/titulky/tv/GameLingoTVUpdater;",
+    "Lcz/caseycz/gamelingo/GameLingoTVFit;",
+    "Lcz/caseycz/gamelingo/GameLingoTVSettings;",
+    "Lcz/caseycz/gamelingo/GameLingoTVUpdater;",
     "Zkontrolovat aktualizace",
-    "Lcz/titulky/tv/GameLingoTVProfiles;",
-    "Lcz/titulky/tv/GameLingoScreenConsentActivity;",
-    "Lcz/titulky/tv/GameLingoScreenTranslationService;",
+    "Lcz/caseycz/gamelingo/GameLingoTVProfiles;",
+    "Lcz/caseycz/gamelingo/GameLingoScreenConsentActivity;",
+    "Lcz/caseycz/gamelingo/GameLingoScreenTranslationService;",
     "Spustit překlad TV",
     "Diagnostika samostatného OCR",
     "GameLingo-TV-frames",
@@ -38,7 +38,8 @@ def verify(apk: Path):
         if not files:
             raise AssertionError("TV APK contains no DEX")
         data = b"".join(archive.read(n) for n in files)
-        if b"Lcz/titulky/tv/GameLingoSubtitleAccessibility;" in data:
+        if any(marker in data for marker in (b"Lcz/caseycz/gamelingo/GameLingoSubtitleAccessibility;",
+                                              b"Lcz/titulky/tv/GameLingoSubtitleAccessibility;")):
             raise AssertionError("Obsolete accessibility implementation included")
         missing = [value for value in REQUIRED if value.encode("utf8") not in data]
         if missing:

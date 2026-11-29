@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "cz.titulky.tv"
+    namespace = "cz.caseycz.gamelingo"
     compileSdk = 34
 
     defaultConfig {

@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 /** Main-thread owned admission for game-choice requests. A running request
  * retains its slot until completion, even when its UI generation is stale.

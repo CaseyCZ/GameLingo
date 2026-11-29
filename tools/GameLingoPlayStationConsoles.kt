@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec

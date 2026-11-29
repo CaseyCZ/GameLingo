@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 /** Local deterministic, non-cascading glossary; no cache mutation. */
 internal data class GameLingoGlossary(val source: String, val target: String, val rules: List<Rule>) {

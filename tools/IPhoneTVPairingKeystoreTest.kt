@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4

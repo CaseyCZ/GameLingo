@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 /** Process-local opt-in history, separate from the translation cache and log. */
 internal object GameLingoTranslationHistory {

@@ -5,6 +5,12 @@ on:
     branches: [feature/independence]
     paths:
       - "tools/build_ps_native_candidate.py"
+      - "tools/prepare_ps_sources.py"
+      - "vendor/ps-sources/f814cf69d636f149ad5a3cfffd19cb22da90beda.pack"
+      - "vendor/ps-sources/0ab5b12a5bc3630a3d6c83b20eed2a669ebf7a24.pack"
+      - "vendor/ps-sources/fa54a4670a5705c84abf6c24b92b0cd479625478.pack"
+      - "vendor/ps-sources/505ccb4bc69eee8d7ea40a6089a056b99671134f.pack"
+      - "vendor/ps-sources/ae9901f2a31500e8fdc93fa9804d24851c58bb1e.pack"
       - "tools/android_sdk_policy.py"
       - "tests/test_ps_native_candidate.py"
       - "vendor/playcaption/native/**"
@@ -48,14 +54,7 @@ jobs:
           echo "44a6b498e996b845edef83864734c0e52f42197e85c9d567af55f4e3ff09d755  $RUNNER_TEMP/protoc.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
           echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
-          git init "$RUNNER_TEMP/chiaki-source"
-          git -C "$RUNNER_TEMP/chiaki-source" remote add origin https://github.com/505e06b2/Chiaki-TV.git
-          git -C "$RUNNER_TEMP/chiaki-source" fetch --depth=1 origin f814cf69d636f149ad5a3cfffd19cb22da90beda
-          git -C "$RUNNER_TEMP/chiaki-source" checkout --detach FETCH_HEAD
-          git -C "$RUNNER_TEMP/chiaki-source" submodule init android/app/src/main/cpp/oboe third-party/gf-complete third-party/jerasure third-party/nanopb
-          git -C "$RUNNER_TEMP/chiaki-source" config submodule.third-party/gf-complete.url https://github.com/streetpea/gf-complete.git
-          git -C "$RUNNER_TEMP/chiaki-source" config submodule.third-party/jerasure.url https://github.com/streetpea/jerasure.git
-          git -C "$RUNNER_TEMP/chiaki-source" submodule update --init --depth 1 android/app/src/main/cpp/oboe third-party/gf-complete third-party/jerasure third-party/nanopb
+          python tools/prepare_ps_sources.py f814cf69d636f149ad5a3cfffd19cb22da90beda "$RUNNER_TEMP/chiaki-source"
       - name: Build and validate native candidate
         run: |
           set -euo pipefail

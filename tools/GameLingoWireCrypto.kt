@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 import java.util.Base64
 import javax.crypto.Cipher

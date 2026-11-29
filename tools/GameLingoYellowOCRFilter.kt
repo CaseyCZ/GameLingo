@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 /** Opt-in filter for explicit controller prompts, never generic menu labels. */
 internal object GameLingoIgnoredLines {

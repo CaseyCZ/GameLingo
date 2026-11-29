@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 /** A QR contains a local address and a one-time 128-bit pairing code. Never log it. */
 internal data class GameLingoPairingQR(val ip: String, val pin: String) {

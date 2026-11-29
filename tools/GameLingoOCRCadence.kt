@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 internal object GameLingoOCRCadence {
     fun dialogue(mode: String, phone: Boolean, lowPower: Boolean): Long {

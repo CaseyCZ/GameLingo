@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 /** Canonicalize layout whitespace only. Case and punctuation can change meaning.
  * Used for a recognized dialogue episode, not to suppress a later repetition. */

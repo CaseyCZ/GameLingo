@@ -1,4 +1,4 @@
-package cz.titulky.tv
+package cz.caseycz.gamelingo
 
 /** Same monotonic state machine as iOS. Safe across story and standard workers. */
 internal class GameLingoCircuitBreaker {
