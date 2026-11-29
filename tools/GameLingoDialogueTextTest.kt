@@ -18,12 +18,18 @@ class GameLingoDialogueTextTest {
     @Test fun shortDialogueModeRetainsTwoLetterLinesWithoutAdmittingNoise() {
         for (text in listOf("Go!", "No", "OK?", "Ja", "Не")) {
             assertTrue(text, GameLingoDialogueText.readableLine(text, true))
-            assertFalse(text, GameLingoDialogueText.readableLine(text, false))
+            assertTrue(text, GameLingoDialogueText.readableLine(text, false))
         }
         for (text in listOf("A", "X!", "123", "?", " ")) {
             assertFalse(text, GameLingoDialogueText.readableLine(text, true))
         }
         assertTrue(GameLingoDialogueText.readableLine("Run!", false))
+        assertTrue(GameLingoDialogueText.readableLine("HEY", false))
+        assertFalse(GameLingoDialogueText.readableLine("HP", false))
+        assertTrue(GameLingoYellowOCRFilter.isHUD("HP 50/100"))
+        assertTrue(GameLingoYellowOCRFilter.isHUD("NSC"))
+        assertFalse(GameLingoYellowOCRFilter.isHUD("My HP is low."))
+        assertTrue(GameLingoYellowOCRFilter.keepsAutomaticDialogue("HP", false, emptySet()))
     }
     @Test fun controllerSymbolsSurviveTranslationOrFailSafely() {
         val original = "Press [A] then [R2] △ and [A]."

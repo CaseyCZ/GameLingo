@@ -17,13 +17,22 @@ enum OCRIgnoredLines {
 enum YellowOCRFilter {
     private static let prompt = try! NSRegularExpression(pattern: #"(?i)^(?:press|hold|tap) +(?:button +)?(?:A|B|X|Y|LB|RB|LT|RT|L1|L2|L3|R1|R2|R3|START|SELECT|OPTIONS|MENU|\[(?:A|B|X|Y|LB|RB|LT|RT|L1|L2|L3|R1|R2|R3|START|SELECT|OPTIONS|MENU)\])(?: +to +(?:continue|confirm|skip|select|go back))?[.!]?$"#)
 
+    private static let shortReplies: Set<String> = ["OK", "NO", "GO", "HI", "HEY", "YES", "RUN", "HELP", "WAIT", "STOP", "JA", "NE", "DA", "SI", "SÍ", "OUI", "NON", "НЕ", "ДА", "はい", "いいえ"]
+    static func isShortReply(_ text: String) -> Bool {
+        shortReplies.contains(text.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: ".!?…")).uppercased())
+    }
+    static func isHUD(_ text: String) -> Bool {
+        let normalized = OCRIgnoredLines.normalize(text)
+        return normalized == "hp" || normalized == "nsc" ||
+            normalized.range(of: #"^(?:hp|xp)\s*[:+]?\s*\d+(?:\s*/\s*\d+)?%?$"#, options: .regularExpression) != nil
+    }
     private static let controllerLabels: Set<String> = ["LB", "RB", "LT", "RT", "L1", "L2", "L3", "R1", "R2", "R3"]
     // Only filter complete lines, before grouping into dialogue blocks.
     // The explicit ignored list remains effective even if menu filtering is off.
     static func keepsAutomaticDialogue(_ text: String, filterMenus: Bool, ignored: Set<String>) -> Bool {
         OCRIgnoredLines.keeps(text, entries: ignored) &&
             !controllerLabels.contains(text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()) &&
-            keeps(text, enabled: filterMenus)
+            (!filterMenus || !isHUD(text)) && keeps(text, enabled: filterMenus)
     }
 
     /// Match the Android game-text lane: retain short choices such as NO.

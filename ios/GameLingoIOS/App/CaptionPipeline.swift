@@ -314,7 +314,7 @@ actor CaptionPipeline {
             let lines = observations.compactMap { item -> String? in
                 guard let candidate = item.topCandidates(1).first else { return nil }
                 let line = (refined ?? candidate.string).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard line.filter({ $0.isLetter }).count >= minLetters, OCRIgnoredLines.keeps(line, entries: ignored) else { return nil }
+                guard (line.filter({ $0.isLetter }).count >= minLetters || YellowOCRFilter.isShortReply(line)), OCRIgnoredLines.keeps(line, entries: ignored) else { return nil }
                 if filterMenus && looksLikeMenu(line, conservative: mode != .classic) {
                     return nil
                 }
@@ -326,8 +326,8 @@ actor CaptionPipeline {
             let automatic = automaticPlacement ? AutomaticDialogueLayout.select(positioned) : nil
             let text = (automaticPlacement ? (automatic?.text ?? "") : lines.joined(separator: " "))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            let readable = text.count >= (mode == .street ? 2 : 4) &&
-                text.filter({ $0.isLetter }).count >= minLetters
+            let readable = YellowOCRFilter.isShortReply(text) || (text.count >= (mode == .street ? 2 : 4) &&
+                text.filter({ $0.isLetter }).count >= minLetters)
             if readable { lastSeen = now; emptyReads = 0 } else { emptyReads += 1 }
             let retryDue = dialogueRetryAt.map { imageTime >= $0 } ?? false
             switch dialogueStability.observe(readable ? text : "", now: imageTime, retry: retryDue) {
@@ -442,6 +442,8 @@ actor CaptionPipeline {
     /// Not perfect: all-uppercase in-game dialogue can be excluded; users can
     /// switch the filter off without affecting the Remote Play session.
     private func looksLikeMenu(_ text: String, conservative: Bool) -> Bool {
+        if YellowOCRFilter.isShortReply(text) { return false }
+        if YellowOCRFilter.isHUD(text) { return true }
         let words = text.split(whereSeparator: { $0.isWhitespace })
         guard !words.isEmpty else { return true }
         let upperWords = words.filter { word in

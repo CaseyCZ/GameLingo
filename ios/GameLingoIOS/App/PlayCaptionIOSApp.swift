@@ -503,6 +503,8 @@ final class CaptionAppModel: ObservableObject {
     private var dialogueReset: Task<Void, Never>?
     private var optionsReset: Task<Void, Never>?
     private var dialogueTranslation: Task<Void, Never>?
+    private var dialogueSourceGoneAt: TimeInterval?
+    private var frameWatchdog: Task<Void, Never>?
     private var optionsTranslation: Task<Void, Never>?
     private var dialogueExpiry: Task<Void, Never>?
     private var dialogueDisplayRevision = 0
@@ -835,6 +837,21 @@ final class CaptionAppModel: ObservableObject {
         let options = LatestFrameMailbox<TimedFrame>(enabled: choicesEnabled && !automaticGameDialogue)
         dialogueFrames = dialogue
         optionsFrames = options
+        frameWatchdog?.cancel()
+        frameWatchdog = Task { @MainActor [weak self] in
+            var cleared = false
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard let self, self.isRunning, self.sessionRevision == currentSession else { return }
+                guard let at = dialogue.lastOfferAt else { continue }
+                let age = ProcessInfo.processInfo.systemUptime - at
+                if age >= 2.0 && !cleared {
+                    cleared = true
+                    self.invalidateDialogue()
+                    self.invalidateOptions()
+                } else if age < 2.0 { cleared = false }
+            }
+        }
         let reset = Task {
             await pipeline.resetDialogue()
             await pipeline.resetOptions()
@@ -885,6 +902,7 @@ final class CaptionAppModel: ObservableObject {
         dialogueRevision.advance()
         dialogueTranslation?.cancel()
         dialogueTranslation = nil
+        dialogueSourceGoneAt = nil
         dialogueExpiry?.cancel()
         dialogueExpiry = nil
         dialogueDisplayDeadline = nil
@@ -1228,6 +1246,14 @@ final class CaptionAppModel: ObservableObject {
             if let reading, self.isRunning,
                self.sessionRevision == currentSession,
                self.dialogueRevision.accepts(contextRevision) {
+                // Allow a just-disappeared line to finish within a short grace.
+                // New source text or explicit clear invalidates old work.
+                if reading.english.isEmpty && !skipOldTranslations && !hideOnSourceGone {
+                    dialogueSourceGoneAt = ProcessInfo.processInfo.systemUptime
+                    lastEnglish = ""
+                    return
+                }
+                dialogueSourceGoneAt = nil
                 dialogueRevision.advance()
                 let readingRevision = dialogueRevision.value
                 dialogueTranslation?.cancel()
@@ -1258,9 +1284,11 @@ final class CaptionAppModel: ObservableObject {
                         if case .failure = outcome { self.translationFailures += 1 }
                     }
                     let isLatest = await self.pipeline.isCurrent(revision: reading.revision)
+                    let lateGrace = !self.skipOldTranslations && !self.hideOnSourceGone &&
+                        self.dialogueSourceGoneAt.map { ProcessInfo.processInfo.systemUptime - $0 <= 0.8 } == true
                     guard self.isRunning,
                           self.sessionRevision == currentSession,
-                          isLatest, !Task.isCancelled,
+                          (isLatest || lateGrace), !Task.isCancelled,
                           self.dialogueRevision.accepts(readingRevision),
                           self.gameLanguage == activeGameLanguage,
                           self.targetLanguage == activeTargetLanguage else { return }
@@ -1377,6 +1405,9 @@ final class CaptionAppModel: ObservableObject {
         dialogueTranslation?.cancel()
         optionsTranslation?.cancel()
         dialogueTranslation = nil
+        dialogueSourceGoneAt = nil
+        frameWatchdog?.cancel()
+        frameWatchdog = nil
         optionsTranslation = nil
         performanceTimer?.cancel()
         performanceTimer = nil

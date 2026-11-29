@@ -10,7 +10,9 @@ struct LatestFrameMailboxTests {
 
     static func main() {
         let mailbox = LatestFrameMailbox<Int>()
+        check(mailbox.lastOfferAt == nil, "no frame before first offer")
         check(mailbox.offer(1), "first producer schedules")
+        check(mailbox.lastOfferAt != nil, "arrival timestamp is recorded")
         for value in 2...10_000 {
             check(!mailbox.offer(value), "no per-frame task while busy")
         }
@@ -21,6 +23,7 @@ struct LatestFrameMailboxTests {
         check(mailbox.offer(10_002), "next producer schedules")
         mailbox.close()
         check(mailbox.takeNext() == nil, "stop drops pending frame")
+        check(mailbox.lastOfferAt == nil, "close clears timestamp")
         check(!mailbox.offer(10_003), "old session cannot restart")
         mailbox.setEnabled(true)
         check(!mailbox.offer(10_004), "close is permanent")

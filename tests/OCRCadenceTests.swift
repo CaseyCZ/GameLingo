@@ -38,6 +38,15 @@ struct OCRCadenceTests {
         precondition(b.allowsRetry(pressure: 0, recentCost: 0.19))
         precondition(!b.allowsRetry(pressure: 0, recentCost: 0.20))
         precondition(!b.allowsRetry(pressure: 1, recentCost: 0))
+        for reply in ["OK", "NO!", "GO", "HEY", "Ja", "Не", "はい"] {
+            precondition(YellowOCRFilter.isShortReply(reply))
+        }
+        for hud in ["HP", "NSC", "HP 50/100", "XP: 10"] {
+            precondition(YellowOCRFilter.isHUD(hud))
+            precondition(!YellowOCRFilter.keepsAutomaticDialogue(hud, filterMenus: true, ignored: []))
+        }
+        precondition(!YellowOCRFilter.isHUD("My HP is low."))
+        precondition(YellowOCRFilter.keepsAutomaticDialogue("HP", filterMenus: false, ignored: []))
         for prompt in ["Press A", "Hold R2", "TAP [X] to continue.", "Press button LB to go back"] {
             precondition(YellowOCRFilter.keeps(prompt, enabled: false))
             precondition(!YellowOCRFilter.keeps(prompt, enabled: true))

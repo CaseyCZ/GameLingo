@@ -8,8 +8,11 @@ internal object GameLingoDialogueText {
 
     // Keep classic geometry untouched. The explicitly selected short-dialogue
     // mode can pass two-letter lines; numeric noise and isolated glyphs cannot.
+    private val shortReplies = setOf("OK","NO","GO","HI","HEY","YES","RUN","HELP","WAIT","STOP","JA","NE","DA","SI","SÍ","OUI","NON","НЕ","ДА","はい","いいえ")
+    fun isShortReply(text: String): Boolean =
+        text.trim().trim('.', '!', '?', '…').uppercase(java.util.Locale.ROOT) in shortReplies
     fun readableLine(text: String, shortMode: Boolean): Boolean =
-        text.count(Char::isLetter) >= if (shortMode) 2 else 3
+        isShortReply(text) || text.count(Char::isLetter) >= (if (shortMode) 2 else 3)
 }
 
 

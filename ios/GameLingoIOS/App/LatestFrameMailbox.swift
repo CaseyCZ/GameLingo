@@ -10,6 +10,11 @@ final class LatestFrameMailbox<Value>: @unchecked Sendable {
     private var draining = false
     private var enabled: Bool
     private var closed = false
+    private var offeredAt: TimeInterval?
+    var lastOfferAt: TimeInterval? {
+        lock.lock(); defer { lock.unlock() }
+        return offeredAt
+    }
 
     init(enabled: Bool = true) {
         self.enabled = enabled
@@ -22,6 +27,7 @@ final class LatestFrameMailbox<Value>: @unchecked Sendable {
         defer { lock.unlock() }
         guard !closed, enabled else { return false }
         pending = value
+        offeredAt = ProcessInfo.processInfo.systemUptime
         guard !draining else { return false }
         draining = true
         return true
@@ -55,6 +61,7 @@ final class LatestFrameMailbox<Value>: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         closed = true
+        offeredAt = nil
         enabled = false
         pending = nil
     }

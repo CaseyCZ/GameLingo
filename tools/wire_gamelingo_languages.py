@@ -548,7 +548,7 @@ def main():
     # the native reader accepted it. Existing sentence/ROI checks stay active.
     if s.count('text.length < 4') != 3:
         raise RuntimeError("Expected three dialogue length checks")
-    s=s.replace('text.length < 4', 'text.length < GameLingoOCRConfig.minimumDialogueLength()')
+    s=s.replace('text.length < 4', '(text.length < GameLingoOCRConfig.minimumDialogueLength() && !GameLingoDialogueText.isShortReply(text))')
     (unit_dir/"GameLingoOCRCadenceTest.kt").write_text(
         Path(__file__).with_name("GameLingoOCRCadenceTest.kt").read_text(encoding="utf8"),encoding="utf8")
     (folder/"GameLingoDialogueText.kt").write_text(

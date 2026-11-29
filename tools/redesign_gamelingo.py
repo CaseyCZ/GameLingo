@@ -680,7 +680,7 @@ def main():
                 (if (GameLingoOCRConfig.expandSearch &&
                      GameLingoOCRConfig.mode != "classic")
                     0.15f..0.85f else 0.3f..0.7f) }
-            .filterNot { GameLingoOCRConfig.filterMenuText && jeMenu(it.text) }
+            .filterNot { GameLingoOCRConfig.filterMenuText && (GameLingoYellowOCRFilter.isHUD(it.text) || (!GameLingoDialogueText.isShortReply(it.text) && jeMenu(it.text))) }
             .filter { GameLingoIgnoredLines.keeps(it.text, GameLingoOCRConfig.ignoredBlueEntries) }'''
     if code.count(before)!=1:
         raise RuntimeError("Android OCR native reader source changed")
