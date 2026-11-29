@@ -50,14 +50,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($line in Get-Content windows/dist/SHA256SUMS.txt) {
-            if ($line -notmatch '^([0-9a-f]{64})  (GameLingo-Windows-x64-(Setup\.exe|Portable\.zip))
-        with:
-          name: GameLingo-Windows-development-x64
-          path: windows/dist/*
-          if-no-files-found: error
-) { throw "Invalid checksum record" }
+          $records = @(Get-Content windows/dist/SHA256SUMS.txt)
+          if ($records.Count -ne 2) { throw "Expected two checksum records" }
+          $seen = @{}
+          foreach ($line in $records) {
+            if ($line -notmatch '^([0-9a-f]{64})  (GameLingo-Windows-x64-(Setup\.exe|Portable\.zip))$') { throw "Invalid checksum record" }
             $expected = $Matches[1]; $name = $Matches[2]
+            if ($seen.ContainsKey($name)) { throw "Duplicate checksum record" }
+            $seen[$name] = $true
             if ((Get-FileHash "windows/dist/$name" -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "Hash mismatch" }
           }
           Expand-Archive windows/dist/GameLingo-Windows-x64-Portable.zip windows/verified
