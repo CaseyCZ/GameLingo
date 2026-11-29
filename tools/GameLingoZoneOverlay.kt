@@ -125,6 +125,8 @@ internal class GameLingoZoneOverlay(private val context: Context, private val wm
                 canvas.save()
                 canvas.clipRect(cover.left,cover.top,cover.right,cover.bottom)
                 canvas.drawRect(cover.left.toFloat(),cover.top.toFloat(),cover.right.toFloat(),cover.bottom.toFloat(),paint)
+                // Keep translated glyphs inside the source box; only the background may bleed.
+                canvas.clipRect(left,top,right,bottom)
                 canvas.translate(left,top+(bottom-top-result.height)/2)
                 result.draw(canvas)
                 canvas.restore()
