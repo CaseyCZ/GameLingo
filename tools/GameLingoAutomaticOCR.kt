@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -90,8 +91,9 @@ internal class GameLingoAutomaticOCR(
             val image=Bitmap.createBitmap(pixels,cw,ch,Bitmap.Config.ARGB_8888)
             bitmap=image
             reader.process(InputImage.fromBitmap(image,0)).addOnCompleteListener { task ->
+                fun finish(refined: String? = null) {
                 try {
-                    if(!alive()||!task.isSuccessful)return@addOnCompleteListener
+                    if(!alive()||!task.isSuccessful)return
                     val ignored = GameLingoOCRConfig.ignoredBlueEntries
                     val filterMenus = GameLingoOCRConfig.filterMenuText
                     val minimumHeight = GameLingoOCRConfig.minBlueHeight
@@ -100,7 +102,7 @@ internal class GameLingoAutomaticOCR(
                         // combined block: an ignored HUD label can share a block
                         // with genuine dialogue.
                         val lines = b.lines.filter {
-                            GameLingoYellowOCRFilter.keepsAutomaticDialogue(it.text, filterMenus, ignored) &&
+                            GameLingoYellowOCRFilter.keepsAutomaticDialogue(refined ?: it.text, filterMenus, ignored) &&
                                 GameLingoYellowOCRFilter.meetsMinimumHeight(it.boundingBox?.height() ?: 0, ch, minimumHeight)
                         }
                         if (lines.isEmpty()) return@mapNotNull null
@@ -110,7 +112,7 @@ internal class GameLingoAutomaticOCR(
                                 android.graphics.Rect(first).apply { boxes.drop(1).forEach { union(it) } }
                             }
                         } ?: return@mapNotNull null
-                        val text=lines.joinToString(" ") { it.text }.trim().replace(Regex("\\s+")," ")
+                        val text=lines.joinToString(" ") { refined ?: it.text }.trim().replace(Regex("\\s+")," ")
                         if(text.count{it.isLetter()}<2)return@mapNotNull null
                         val rect=AutoRect(((x+box.left).toFloat()/w).coerceIn(0f,1f),
                             ((y+box.top).toFloat()/h).coerceIn(0f,1f),
@@ -129,9 +131,69 @@ internal class GameLingoAutomaticOCR(
                 } catch (_: Exception) {
                     // A malformed or failed recognition never replaces a zone.
                 } finally { image.recycle();busy.set(false) }
+                }
+                // At most one retry per selected zone; retain original geometry.
+                // Busy remains set and the original bitmap remains live until
+                // the retry completes, including failure and cancellation.
+                if (alive() && task.isSuccessful &&
+                    SystemClock.elapsedRealtime()-now < 150L &&
+                    (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == false) {
+                    val line = task.result.textBlocks.flatMap { it.lines }.singleOrNull()
+                    val box = line?.boundingBox
+                    if (line != null && box != null) {
+                        val original = GameLingoOCRPreprocessor.OCRQuality(line.text, line.confidence.toDouble())
+                        val candidate = runCatching {
+                            retryBitmap(image, pixels, cw, ch, box.height(), original.confidence)
+                        }.getOrNull()
+                        if (candidate != null) {
+                            if (SystemClock.elapsedRealtime()-now < 200L && alive()) {
+                                try {
+                                    reader.process(InputImage.fromBitmap(candidate,0)).addOnCompleteListener { retry ->
+                                        val refined = try {
+                                            if (retry.isSuccessful) {
+                                                val revised = retry.result.textBlocks.flatMap { it.lines }.singleOrNull()
+                                                revised?.takeIf {
+                                                    GameLingoOCRPreprocessor.shouldAcceptRetry(original,
+                                                        GameLingoOCRPreprocessor.OCRQuality(it.text,it.confidence.toDouble()))
+                                                }?.text
+                                            } else null
+                                        } catch (_: Exception) { null }
+                                        finally { candidate.recycle() }
+                                        finish(refined)
+                                    }
+                                    return@addOnCompleteListener
+                                } catch (_: Exception) { candidate.recycle() }
+                            } else candidate.recycle()
+                        }
+                    }
+                }
+                finish()
             }
         } catch(e:Exception) {
             bitmap?.recycle();busy.set(false)
+        }
+    }
+
+    private fun retryBitmap(image: Bitmap, pixels: IntArray, width: Int, height: Int,
+                            lineHeight: Int, confidence: Double?): Bitmap? {
+        val p = GameLingoOCRPreprocessor
+        if (width !in 2..p.MAXIMUM_RESIZE_SIDE || height !in 2..p.MAXIMUM_RESIZE_SIDE ||
+            width*height > p.MAXIMUM_RESIZE_PIXELS || confidence == null ||
+            !confidence.isFinite() || confidence <= 0 || confidence >= .75) return null
+        val profile = p.profile(width,height) { x,y -> pixels[y*width+x] } ?: return null
+        val choice = p.chooseRetry(width,height,lineHeight,confidence,profile) ?: return null
+        return when (choice) {
+            is GameLingoOCRPreprocessor.RetryChoice.Resize -> p.enlargedCrop(image,lineHeight)
+            GameLingoOCRPreprocessor.RetryChoice.Contrast -> {
+                val curve = p.contrastCurve(profile) ?: return null
+                val copy = IntArray(pixels.size) { curve.apply(pixels[it]) }
+                Bitmap.createBitmap(copy,width,height,Bitmap.Config.ARGB_8888)
+            }
+            is GameLingoOCRPreprocessor.RetryChoice.Filter -> {
+                val copy = pixels.copyOf()
+                if (!p.applyFilter(choice.filter,copy,width,height)) return null
+                Bitmap.createBitmap(copy,width,height,Bitmap.Config.ARGB_8888)
+            }
         }
     }
     // Bounded edge histogram: dominant background, then high-contrast ink.
