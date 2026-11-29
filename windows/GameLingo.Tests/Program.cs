@@ -140,6 +140,22 @@ Check(new TranslumoZoneOptions([]).Mode==0&&new TranslumoZoneOptions([]).Origina
 Check(System.Text.Json.JsonSerializer.Deserialize<TranslumoZoneOptions>("{\"Zones\":[]}")!.Mode==0,"Legacy options must retain original mode");
 var placements=TextPlacement.Select([new(new(10,10,100,30),"Quest"),new(new(10,10,100,30),"Duplicate"),new(new(200,200,100,30),"Dialog"),new(new(900,900,100,30),"Outside")],new(0,0,800,600));
 Check(placements.Count==2,"Independent non-overlapping OCR positions not retained");
+var placementTracker=new AutomaticPlacementTracker();
+var original=new PositionedText(new ScreenRect(100,200,240,30),"I'll find him.",0x202020);
+var jitter=original with {Bounds=new ScreenRect(108,201,237,31),BackgroundRgb=0x303030};
+Check(placementTracker.Observe([original],0).Count==0,"Automatic text appeared before confirmation");
+Check(placementTracker.Observe([jitter],250).Single()==original,"OCR jitter changed accepted geometry");
+Check(placementTracker.Observe([],500).Single()==original,"One missed read hid accepted text");
+Check(placementTracker.Observe([jitter],1000).Single()==original,"Recovered caption lost identity");
+Check(placementTracker.Observe([original],1800000).Single()==original,"Visible text expired");
+Check(placementTracker.Observe([],1800250).Single()==original,"Single missing read hid text");
+Check(placementTracker.Observe([],1800750).Single()==original,"Two misses hid text");
+Check(placementTracker.Observe([],1801100).Count==0,"Confirmed disappearance not cleared");
+Check(placementTracker.Observe([original],1801350).Count==0,"Reappearance not confirmed");
+Check(placementTracker.Observe([original],1801600).Single()==original,"Reappearance not restored");
+var changed=original with {Text="I'll leave now."};
+Check(placementTracker.Observe([changed],1801850).Single()==original,"One changed read replaced original");
+Check(placementTracker.Observe([changed],1802100).Single()==changed,"Confirmed change not applied");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

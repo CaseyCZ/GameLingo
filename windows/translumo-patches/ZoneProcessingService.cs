@@ -190,8 +190,8 @@ public sealed class ZoneProcessingService : IProcessingService
         var engine=new PositionedWindowsOcr(descriptor);
         var memory=new TranslationMemory(1000);
         var visible=new Dictionary<PositionedText,ZoneOverlay>();
-        var previous=new HashSet<PositionedText>();
-        var current=new HashSet<PositionedText>();
+        var tracker=new AutomaticPlacementTracker();
+        var clock=Stopwatch.StartNew();
         Task<string> pending=null;PositionedText requested=null;
         bool failure=false;DateTime retry=DateTime.MinValue;
         try{
@@ -199,11 +199,10 @@ public sealed class ZoneProcessingService : IProcessingService
                 if(screen.Width!=GetSystemMetrics(0)||screen.Height!=GetSystemMetrics(1))throw new InvalidOperationException(UiText.T("Display changed; restart translation.","Rozlišení se změnilo, spusťte překlad znovu."));
                 var detected=engine.Read(capture.CaptureScreen(ZoneSettings.ToRectangle(screen)),screen);
                 token.ThrowIfCancellationRequested();
-                current=detected.ToHashSet();
                 // Avoid submitting a read-back of our own overlay.
                 foreach(var line in detected)
                     foreach(var entry in visible)
-                        if(line.Bounds.Overlaps(entry.Key.Bounds)&&line.Text!=entry.Key.Text&&memory.TryGet(entry.Key.Text,out var own)&&Normalize(own)==line.Text)
+                        if(line.Bounds.Overlaps(entry.Key.Bounds)&&line.Text!=entry.Key.Text&&memory.TryGet(entry.Key.Text,out var own)&&string.Equals(Normalize(own),Normalize(line.Text),StringComparison.OrdinalIgnoreCase))
                             throw new InvalidOperationException(UiText.T("Overlay captured; stop and use original mode.","OCR zachytil překryv; použijte původní režim."));
                 if(pending is {IsCompleted:true}){
                     try{
@@ -214,7 +213,7 @@ public sealed class ZoneProcessingService : IProcessingService
                     catch(Exception ex){retry=DateTime.UtcNow.AddSeconds(5);if(!failure){mediator.SendText(UiText.T("Translation unavailable.","Překlad nedostupný.")+" "+ex.Message,false);failure=true;}}
                     finally{pending=null;requested=null;}
                 }
-                var stable=detected.Where(x=>previous.Any(p=>TextPlacement.SamePosition(p,x))).ToArray();
+                var stable=tracker.Observe(detected,clock.ElapsedMilliseconds);
                 var wanted=stable.Where(x=>memory.TryGet(x.Text,out var value)&&value!=x.Text).ToHashSet();
                 Application.Current.Dispatcher.Invoke(()=>{
                     if(token.IsCancellationRequested)return;
@@ -232,7 +231,6 @@ public sealed class ZoneProcessingService : IProcessingService
                     requested=stable.FirstOrDefault(x=>!memory.TryGet(x.Text,out _));
                     if(requested!=null)pending=translator.TranslateTextAsync(requested.Text);
                 }
-                previous=current;
                 await Task.Delay(250,token);
             }
         }finally{if(pending!=null)try{await pending.WaitAsync(TimeSpan.FromSeconds(5));}catch(Exception){}}

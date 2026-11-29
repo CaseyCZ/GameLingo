@@ -24,6 +24,17 @@ public sealed record PositionedText(ScreenRect Bounds,string Text,int Background
 public static class TextPlacement
 {
     public static bool SamePosition(PositionedText a,PositionedText b)=>a.Text==b.Text&&Math.Abs(a.Bounds.X-b.Bounds.X)<=4&&Math.Abs(a.Bounds.Y-b.Bounds.Y)<=4&&Math.Abs(a.Bounds.Width-b.Bounds.Width)<=6&&Math.Abs(a.Bounds.Height-b.Bounds.Height)<=6;
+    public static bool SameSource(PositionedText a,PositionedText b)
+    {
+        if(!string.Equals(a.Text,b.Text,StringComparison.Ordinal))return false;
+        if(SamePosition(a,b))return true;
+        var x=a.Bounds;var y=b.Bounds;
+        long w=Math.Max(0,Math.Min((long)x.X+x.Width,(long)y.X+y.Width)-Math.Max(x.X,y.X));
+        long h=Math.Max(0,Math.Min((long)x.Y+x.Height,(long)y.Y+y.Height)-Math.Max(x.Y,y.Y));
+        long area=w*h;
+        long union=(long)x.Width*x.Height+(long)y.Width*y.Height-area;
+        return union>0 && area*100>=union*55;
+    }
     public static IReadOnlyList<PositionedText> Select(IEnumerable<PositionedText> lines,ScreenRect screen)
     {
         var result=new List<PositionedText>();
@@ -36,5 +47,39 @@ public static class TextPlacement
             if(result.Count==40)break;
         }
         return result;
+    }
+}
+
+// Observe only successful OCR reads; no wall-clock expiry for visible source text.
+// One absent or jittered reading must not destroy an already visible overlay.
+public sealed class AutomaticPlacementTracker
+{
+    private sealed record Track(PositionedText Source,int Hits,int Misses,long MissingAt);
+    private List<Track> tracks=new();
+    public IReadOnlyList<PositionedText> Observe(IReadOnlyList<PositionedText> detected,long nowMs)
+    {
+        var previous=tracks.ToList();
+        var next=new List<Track>();
+        foreach(var line in detected.Take(40)){
+            if(next.Any(x=>TextPlacement.SameSource(x.Source,line)))continue;
+            int i=previous.FindIndex(x=>TextPlacement.SameSource(x.Source,line));
+            if(i<0)next.Add(new(line,1,0,0));
+            else{
+                var old=previous[i];previous.RemoveAt(i);
+                // Anchor the accepted geometry, palette and identity through OCR jitter.
+                next.Add(old with {Hits=Math.Min(2,old.Hits+1),Misses=0,MissingAt=0});
+            }
+        }
+        var observed=next.ToArray();
+        foreach(var old in previous){
+            if(old.Hits<2)continue;
+            if(observed.Any(x=>x.Hits>=2 && x.Source.Bounds.Overlaps(old.Source.Bounds)))continue;
+            int misses=old.Misses+1;
+            long since=old.Misses==0?nowMs:old.MissingAt;
+            if(misses>=3 && nowMs-since>=800)continue;
+            next.Add(old with {Misses=misses,MissingAt=since});
+        }
+        tracks=next.Take(80).ToList();
+        return tracks.Where(x=>x.Hits>=2).Select(x=>x.Source).ToArray();
     }
 }
