@@ -136,6 +136,10 @@ Check(!new TranslumoZoneOptions([new ScreenZone(screen,screen,false)]).Valid,"Un
 Check(!new ScreenRect(int.MaxValue,100,800,100).Valid,"Invalid pixel position accepted");
 Check(!new TranslumoZoneOptions([]).Gpu&&!new TranslumoZoneOptions([]).History,"Unsafe defaults");
 Check(!new TranslumoZoneOptions(Enumerable.Repeat(originalZone,11).ToList()).Valid,"Zone limit exceeded");
+Check(new TranslumoZoneOptions([]).Mode==0&&new TranslumoZoneOptions([]).OriginalHistory,"Upstream mode must be default");
+Check(System.Text.Json.JsonSerializer.Deserialize<TranslumoZoneOptions>("{\"Zones\":[]}")!.Mode==0,"Legacy options must retain original mode");
+var placements=TextPlacement.Select([new(new(10,10,100,30),"Quest"),new(new(10,10,100,30),"Duplicate"),new(new(200,200,100,30),"Dialog"),new(new(900,900,100,30),"Outside")],new(0,0,800,600));
+Check(placements.Count==2,"Independent non-overlapping OCR positions not retained");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

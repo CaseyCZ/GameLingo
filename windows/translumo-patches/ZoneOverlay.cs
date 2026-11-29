@@ -21,7 +21,7 @@ internal sealed class ZoneOverlay : Window
     [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] private static extern IntPtr GetStyle(IntPtr hwnd,int index);
     [DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")] private static extern IntPtr SetStyle(IntPtr hwnd,int index,IntPtr style);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
-    public ZoneOverlay(ScreenZone zone,ChatWindowConfiguration config)
+    public ZoneOverlay(ScreenZone zone,ChatWindowConfiguration config,int? rgb=null)
     {
         bounds=zone.EffectiveOutput;
         WindowStyle=WindowStyle.None;AllowsTransparency=true;Background=Brushes.Transparent;
@@ -30,8 +30,9 @@ internal sealed class ZoneOverlay : Window
         caption=new TextBlock{Foreground=new SolidColorBrush(config.FontColor),FontSize=Math.Clamp(config.FontSize,10,200),
             FontWeight=config.FontBold?FontWeights.Bold:FontWeights.Normal,TextAlignment=config.TextAlignment,
             TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
-        var background=new SolidColorBrush(config.BackgroundColor){Opacity=zone.ReplaceOriginal?1:Math.Clamp(config.BackgroundOpacity,0,1)};
-        panel=new Border{Background=background,Padding=new Thickness(4),Child=caption,ClipToBounds=true,
+        var background=new SolidColorBrush(rgb.HasValue?Color.FromRgb((byte)(rgb.Value>>16),(byte)(rgb.Value>>8),(byte)rgb.Value):config.BackgroundColor){Opacity=zone.ReplaceOriginal?1:Math.Clamp(config.BackgroundOpacity,0,1)};
+        if(rgb.HasValue){caption.Foreground=new SolidColorBrush((((rgb.Value>>16)&255)*.299+((rgb.Value>>8)&255)*.587+(rgb.Value&255)*.114)>140?Colors.Black:Colors.White);caption.FontSize=Math.Min(caption.FontSize,Math.Max(8,bounds.Height*.55));}
+        panel=new Border{Background=background,Padding=new Thickness(rgb.HasValue?1:4),Child=caption,ClipToBounds=true,
             VerticalAlignment=zone.ReplaceOriginal?VerticalAlignment.Stretch:VerticalAlignment.Center,Visibility=Visibility.Hidden};
         Content=panel;
         SourceInitialized+=(_,_)=>{

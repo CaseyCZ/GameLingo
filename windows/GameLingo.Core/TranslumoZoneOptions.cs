@@ -12,10 +12,28 @@ public sealed record ScreenZone(ScreenRect Input,ScreenRect Output,bool ReplaceO
 {
     public ScreenRect EffectiveOutput=>ReplaceOriginal?Input:Output;
 }
-public sealed record TranslumoZoneOptions(List<ScreenZone> Zones,bool History=false,bool Gpu=false)
+public sealed record TranslumoZoneOptions(List<ScreenZone> Zones,bool History=false,bool Gpu=false,int Mode=0,bool OriginalHistory=true)
 {
-    public bool Valid=>Zones is {Count:<=10}&&Zones.All(z=>z is not null&&z.Input?.Valid==true&&z.Output?.Valid==true)&&
+    public bool Valid=>Mode is >=0 and <=2&&Zones is {Count:<=10}&&Zones.All(z=>z is not null&&z.Input?.Valid==true&&z.Output?.Valid==true)&&
         Zones.Select((a,i)=>(a,i)).All(x=> (x.a.ReplaceOriginal||!x.a.Input.Overlaps(x.a.EffectiveOutput))&&
             Zones.Select((b,j)=>(b,j)).All(y=>x.i==y.j||
                 (!x.a.EffectiveOutput.Overlaps(y.b.Input)&&!x.a.EffectiveOutput.Overlaps(y.b.EffectiveOutput))));
+}
+
+public sealed record PositionedText(ScreenRect Bounds,string Text,int BackgroundRgb=0);
+public static class TextPlacement
+{
+    public static IReadOnlyList<PositionedText> Select(IEnumerable<PositionedText> lines,ScreenRect screen)
+    {
+        var result=new List<PositionedText>();
+        foreach(var line in lines.Where(l=>l.Bounds.Valid&&l.Text is {Length:>=2 and <=500}&&l.Text.Any(char.IsLetter)
+            &&l.Bounds.X>=screen.X&&l.Bounds.Y>=screen.Y&&(long)l.Bounds.X+l.Bounds.Width<=(long)screen.X+screen.Width
+            &&(long)l.Bounds.Y+l.Bounds.Height<=(long)screen.Y+screen.Height)
+            .OrderBy(l=>l.Bounds.Y).ThenBy(l=>l.Bounds.X)){
+            if(result.Any(x=>x.Bounds.Overlaps(line.Bounds)))continue;
+            result.Add(line);
+            if(result.Count==40)break;
+        }
+        return result;
+    }
 }
