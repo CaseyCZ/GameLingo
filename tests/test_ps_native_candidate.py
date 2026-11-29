@@ -30,11 +30,10 @@ class NativeCandidateTests(unittest.TestCase):
         self.assertNotIn("1.1.1d", patched)
         with self.assertRaises(ValueError):
             candidate.patch_crypto("unexpected")
-        workflow = code(ROOT/".github/workflows/ps-native-candidate.yml")
-        job = workflow.split("  ps_native_candidate:", 1)[1]
-        self.assertIn("refs/heads/feature/independence", job)
+        workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
+        job = workflow.split("  ps_native_rebuild:", 1)[1].split("  ios:", 1)[0]
         self.assertIn("contents: read", job)
-        self.assertIn("NOT-FOR-RELEASE", job)
+        self.assertIn("GameLingo-PS-native-rebuild", job)
         self.assertNotIn("secrets.", job)
         self.assertIn("elf_load_segments", code(TOOLS/"build_ps_native_candidate.py"))
         import tempfile
@@ -53,14 +52,17 @@ class NativeCandidateTests(unittest.TestCase):
                 self.assertEqual(file.read_text().count("#include <cassert>"), 1)
         self.assertIn("oboe-changes.patch", job)
 
-    def test_native_push_does_not_run_app_build(self):
+    def test_native_rebuild_is_integrated_without_duplicate_workflow(self):
         main = code(ROOT/".github/workflows/audit-0.5-ci.yml")
         push = main.split("  push:", 1)[1].split("  pull_request:", 1)[0]
         self.assertNotIn("feature/independence", push)
         for platform in ("ios", "android", "tv"):
             self.assertIn("inputs.platform == '" + platform + "'", main)
         self.assertIn("inputs.platform == 'all'", main)
-        native = code(ROOT/".github/workflows/ps-native-candidate.yml")
-        self.assertIn("branches: [feature/independence]", native)
-        self.assertNotIn("assembleDebug", native)
-        self.assertNotIn("xcodebuild", native)
+        self.assertFalse((ROOT/".github/workflows/ps-native-candidate.yml").exists())
+        self.assertFalse((ROOT/".github/workflows/import-android-base.yml").exists())
+        job = main.split("  ps_native_rebuild:", 1)[1].split("  ios:", 1)[0]
+        self.assertNotIn("assembleDebug", job)
+        self.assertNotIn("xcodebuild", job)
+        self.assertEqual(main.count("needs: [quick, ps_native_rebuild]"), 2)
+        self.assertEqual(main.count("stage_ps_native.py upstream"), 2)
