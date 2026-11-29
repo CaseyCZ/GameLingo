@@ -25,6 +25,19 @@ struct TranslationOutcomeTests {
         let collision = GLControllerSymbols("GLBUTTON [A]")
         precondition(collision.restore(collision.input) == "GLBUTTON [A]")
 
+        let values = "Press [R2] at 12:30, then collect 3.5% and −2,000 credits."
+        let shield = GLControllerSymbols(values)
+        precondition(shield.restore(shield.input) == values)
+        precondition(shield.restore(shield.input + " GLBUTTON99TOKEN") == nil)
+        precondition(shield.restore(shield.input.replacingOccurrences(of: "GLBUTTON1TOKEN", with: "")) == nil)
+        precondition(!GLControllerSymbols.valid(original: values, translated: "Stiskni [R2] v 12:30, získej 3.5% a −3,000 kreditů."))
+        precondition(GLControllerSymbols.valid(original: values, translated: "Stiskni [R2] v 12:30, získej 3.5% a −2,000 kreditů."))
+        precondition(!GLControllerSymbols.valid(original: "Take 5", translated: "Vezmi 5 a 6"))
+        precondition(!GLControllerSymbols.valid(original: "Wait", translated: " "))
+        precondition(!GLControllerSymbols.valid(original: "Wait", translated: "Počkej\u{FFFD}"))
+        precondition(GLControllerSymbols("太郎：１２：３０").restore(GLControllerSymbols("太郎：１２：３０").input) == "太郎：１２：３０")
+        precondition(GLControllerSymbols.valid(original: "Paris", translated: "Paris"))
+
         expect(response("[[[\"Ahoj, \",\"Hello, \"],[\"světe!\",\"world!\"]]]"), .success("Ahoj, světe!"))
         expect(response("[[[\"Paris\",\"Paris\"]]]"), .success("Paris"))
         expect(response("[[[\" \",\"Hello\"]]]"), .failure(.invalidResponse))

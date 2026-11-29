@@ -82,18 +82,26 @@ enum GLTranslationOutcome {
 }
 
 
-/// Preserve explicitly recognized controller labels and symbols, without
-/// guessing whether ordinary A/B/X/Y letters are controller buttons.
+/// Preserve explicit controller labels and numeric literals. Do not guess
+/// names or reinterpret ordinary letters as controller buttons.
 struct GLControllerSymbols {
     private static let pattern = try! NSRegularExpression(pattern: #"\[(?:A|B|X|Y|LB|RB|LT|RT|LS|RS|L1|L2|L3|R1|R2|R3|START|SELECT|OPTIONS|MENU|SHARE|VIEW)\]|[△○×□]"#)
+    // A number, signed value, decimal, clock time, ratio or percentage.
+    // Do not infer a number from a written word or change its punctuation.
+    private static let numeric = try! NSRegularExpression(pattern: #"[+\-−]?\p{Nd}+(?:[.,:/٫٬]\p{Nd}+)*(?:[%‰٪])?"#)
+    private static let protectedPattern = try! NSRegularExpression(pattern: pattern.pattern + "|" + numeric.pattern)
     let input: String
+    private let original: String
+    private let markerPrefix: String
     private let pairs: [(marker: String, symbol: String)]
     init(_ original: String) {
+        self.original = original
         var prefix = "GLBUTTON"
         while original.localizedCaseInsensitiveContains(prefix) { prefix += "Z" }
+        markerPrefix = prefix
         var masked = original
         var tokens: [(String, String)] = []
-        let matches = Self.pattern.matches(in: original, range: NSRange(original.startIndex..., in: original))
+        let matches = Self.protectedPattern.matches(in: original, range: NSRange(original.startIndex..., in: original))
         for (index, match) in matches.enumerated().reversed() {
             guard let range = Range(match.range, in: original) else { continue }
             let marker = prefix + String(index) + "TOKEN"
@@ -111,8 +119,23 @@ struct GLControllerSymbols {
         pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
             .compactMap { Range($0.range, in: text).map { String(text[$0]) } }.sorted()
     }
+    static func numericLiterals(_ text: String) -> [String] {
+        // Exclude controller labels from numeric comparison (e.g. [R2]).
+        let withoutButtons = pattern.stringByReplacingMatches(in: text,
+            range: NSRange(text.startIndex..., in: text), withTemplate: " ")
+        return numeric.matches(in: withoutButtons, range: NSRange(withoutButtons.startIndex..., in: withoutButtons))
+            .compactMap { Range($0.range, in: withoutButtons).map { String(withoutButtons[$0]) } }.sorted()
+    }
     static func valid(original: String, translated: String) -> Bool {
-        symbols(original).isEmpty || symbols(original) == symbols(translated)
+        guard !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              translated.utf16.count <= 32768,
+              !translated.unicodeScalars.contains(where: {
+                  $0.value == 0xfffd || ($0.value < 32 && ![9,10,13].contains($0.value))
+              }) else { return false }
+        let expectedButtons = symbols(original)
+        let expectedNumbers = numericLiterals(original)
+        return (expectedButtons.isEmpty || expectedButtons == symbols(translated)) &&
+            (expectedNumbers.isEmpty || expectedNumbers == numericLiterals(translated))
     }
     func restore(_ translated: String) -> String? {
         var result = translated
@@ -121,7 +144,11 @@ struct GLControllerSymbols {
                   result[range.upperBound...].range(of: marker, options: .caseInsensitive) == nil else { return nil }
             result.replaceSubrange(range, with: symbol)
         }
-        guard Self.symbols(result) == pairs.map({ $0.symbol }).sorted() || pairs.isEmpty else { return nil }
+        // Unknown/duplicated synthetic markers must not leak into captions.
+        if !pairs.isEmpty,
+           result.range(of: NSRegularExpression.escapedPattern(for: markerPrefix) + #"\d+TOKEN"#,
+                        options: [.regularExpression, .caseInsensitive]) != nil { return nil }
+        guard Self.valid(original: original, translated: result) else { return nil }
         return result
     }
 }
