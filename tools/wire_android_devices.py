@@ -551,7 +551,6 @@ def main():
         if 'fun proPredani(' in xbox_source or 'fun prevezmi(' in xbox_source:
             raise RuntimeError("Obsolete Xbox account migration remains")
         xbox.write_text(xbox_source, encoding="utf-8")
-        patch_xbox_identity(folder)
 
         # In the inherited fallback home screen this code used to hide the
         # only independent PS sign-in when a paired TV was discovered.
@@ -845,6 +844,7 @@ def main():
     profiles.write_text(text,encoding="utf-8")
     from console_credential_security import install_console_security
     install_console_security(folder)
+    patch_xbox_identity(folder)
     print("GameLingo Android/TV: independent device center + secure multi-PS5 saved console switching installed")
 
 if __name__=="__main__":

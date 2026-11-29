@@ -22,6 +22,14 @@ def patch_account(source):
     start = source.index('    /** Token „transfer“')
     end = source.index('\n    }', start) + len('\n    }')
     source = source[:start] + source[end:]
+    # Apply only after secure_xbox_source: preserve encrypted storage and bind
+    # expiry to the same new credential namespace.
+    source = one(source,
+                 'System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000 - 60_000)) {',
+                 'System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000 - 60_000, expiryField = "pristupMsDo_gamelingo_v1")) {')
+    source = one(source, '"login.microsoftonline.com", "login.live.com",', '"login.microsoftonline.com",')
+    if 'GameLingoCredentialStore.read(p, "xbox", "refresh_gamelingo_v1")' not in source:
+        raise RuntimeError("Missing encrypted GameLingo refresh read")
     # A failed refresh must not erase the user's selected console/profile.
     source = one(source, 'if (stav == 400) { odhlas(ctx); error("Xbox: přihlášení vypršelo – přihlas se znovu") }',
                  'if (stav == 400) {\n'

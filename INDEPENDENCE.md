@@ -18,3 +18,5 @@ Vlastní veřejný klient 920f5337-cc81-4e3f-a391-cd9ec926c2b9 prošel ručními
 ### CI – stav importu
 
 Jednorázový import zdrojů úspěšně skončil v běhu 46262128013. Odstraňujeme již nepotřebný import workflow s oprávněním contents:write; zachováváme původní kontrolu, která povoluje pouze build a publish workflow. První nezávislé CI 46265898030 zastavila tato kontrola (186 strukturálních testů, jediný neúspěšný test). Nový běh musí ověřit všechny tři balíčky. Master beze změny.
+
+CI 46266193546: regresní testy prošly, Android/TV selhaly kvůli pořadí transformací zabezpečeného úložiště. Oprava zachovává šifrování Android Keystore, přejmenovává klíče až po bezpečnostní transformaci a izoluje expiraci nového klienta. Regresní test nyní ověřuje jejich skutečnou kombinaci.

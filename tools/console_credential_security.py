@@ -6,11 +6,7 @@ def replace_once(source, old, new):
         raise RuntimeError("Console security anchor changed: " + old[:90])
     return source.replace(old, new, 1)
 
-def install_console_security(folder):
-    helper = Path(__file__).with_name("GameLingoCredentialStore.kt")
-    (folder / helper.name).write_text(helper.read_text(encoding="utf-8"), encoding="utf-8")
-    path = folder / "XboxUcet.kt"
-    s = path.read_text(encoding="utf-8")
+def secure_xbox_source(s):
     s = s.replace('prefs(ctx).getString("refresh", null)', 'GameLingoCredentialStore.read(prefs(ctx), "xbox", "refresh")')
     s = replace_once(s, 'p.getString("pristupMs", null)', 'GameLingoCredentialStore.read(p, "xbox", "pristupMs")')
     s = replace_once(s, 'p.getString("refresh", null)', 'GameLingoCredentialStore.read(p, "xbox", "refresh")')
@@ -39,7 +35,13 @@ def install_console_security(folder):
         c.instanceFollowRedirects = false
         c.useCaches = false''')
     s = s.replace('devicecode $stav: ${telo.take(200)}', 'devicecode $stav').replace('xhome login $s3: ${t3.take(200)}', 'xhome login $s3')
-    path.write_text(s, encoding="utf-8")
+    return s
+
+def install_console_security(folder):
+    helper = Path(__file__).with_name("GameLingoCredentialStore.kt")
+    (folder / helper.name).write_text(helper.read_text(encoding="utf-8"), encoding="utf-8")
+    path = folder / "XboxUcet.kt"
+    path.write_text(secure_xbox_source(path.read_text(encoding="utf-8")), encoding="utf-8")
 
     path = folder / "RemotePlay.kt"
     s = path.read_text(encoding="utf-8")

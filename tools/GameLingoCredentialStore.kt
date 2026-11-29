@@ -50,13 +50,13 @@ internal object GameLingoCredentialStore {
     }.getOrNull()
 
     @Synchronized fun write(prefs: SharedPreferences, scope: String, values: Map<String, String?>,
-                            expiry: Long? = null): Boolean = runCatching {
+                            expiry: Long? = null, expiryField: String = "pristupMsDo"): Boolean = runCatching {
         val edit = prefs.edit()
         for ((field, value) in values) {
             if (value == null) edit.remove(field)
             else edit.putString(field, encrypt(scope, field, value))
         }
-        if (expiry != null) edit.putLong("pristupMsDo", expiry)
+        if (expiry != null) edit.putLong(expiryField, expiry)
         edit.commit()
     }.getOrDefault(false)
 }
