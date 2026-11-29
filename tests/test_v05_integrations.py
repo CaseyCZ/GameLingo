@@ -17,6 +17,9 @@ TOOLS=ROOT/"tools"
 def code(path):
     return path.read_text(encoding="utf-8")
 
+MOBILE_HOME = code(TOOLS / "android-resources/mobile/MainActivity.kt")
+TV_HOME = code(TOOLS / "android-resources/tv/MainActivity.kt")
+
 class GameLingoIntegrationContracts(unittest.TestCase):
     def test_independent_camera_source(self):
         camera = code(IOS/"GameLingoCameraScreen.swift")
@@ -47,16 +50,16 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("if (!TvProfily(this).pouzeTelefon) enableTV()", android)
         self.assertIn("receiveFullImage(text, blocks)", android)
         self.assertIn("receiveFullImage(text: text, blocks: blocks)", camera)
-        self.assertIn("cameraSourceSelected", code(TOOLS/"redesign_gamelingo.py"))
+        self.assertIn("cameraSourceSelected", MOBILE_HOME)
         self.assertIn("Prekladac(this, to, from)", android)
         self.assertIn("Manifest.permission.CAMERA", android)
         self.assertNotIn("RECORD_AUDIO", android)
         self.assertIn("override fun onStop() { releaseCamera();", android)
         self.assertIn('putBoolean("cameraSourceSelected", consoleChoice == 2)', first_run)
         self.assertNotIn("connectCamera", first_run)
-        self.assertNotIn("connectCamera", wire)
+        self.assertNotIn("connectCamera", MOBILE_HOME)
         self.assertNotIn("cameraAfterSetup", home)
-        for source_ui in (home, setup, first_run, code(TOOLS/"redesign_gamelingo.py")):
+        for source_ui in (home, setup, first_run, MOBILE_HOME):
             self.assertIn("Vybrat zařízení", source_ui)
         self.assertEqual(json.loads(code(ROOT/"shared/locales/en.json"))["Vybrat zařízení"], "Select device")
         self.assertNotIn('GLPrimaryButton(title: "Překlad kamerou"', home)
@@ -70,10 +73,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn('.confirmationDialog("Vybrat zařízení"', home)
         self.assertNotIn('.confirmationDialog("Výstup titulků"', home)
         self.assertIn('GameLingoLanguages.ui(activity, "Zrušit")', code(TOOLS/"GameLingoVisualKit.kt"))
-        self.assertEqual(code(TOOLS/"redesign_gamelingo.py").count("GameLingoVisualKit.selectSourceOrOutput"), 3)
+        self.assertEqual(MOBILE_HOME.count("GameLingoVisualKit.selectSourceOrOutput"), 3)
         self.assertNotIn("cameraSelected = true\n                chosenFamily = nil\n                devices.subtitleOutput", setup)
         self.assertNotIn("consoleChoice = 2\n                        tvChoice = 0", first_run)
-        self.assertIn("GameLingoCameraActivity.open(this)", code(TOOLS/"redesign_gamelingo.py"))
+        self.assertIn("GameLingoCameraActivity.open(this)", MOBILE_HOME)
         self.assertIn('android:exported="false"', wire)
         for key in ("Překlad přes původní text", "Jazyk textu", "Obnovit oblast", "Náhled obrazovky"):
             self.assertIn(key, camera)
@@ -720,11 +723,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         phone = code(TOOLS/"GameLingoSettings.kt")
         tv = code(TOOLS/"GameLingoTVSettings.kt")
         visual = code(TOOLS/"GameLingoVisualKit.kt")
-        redesign = code(TOOLS/"redesign_gamelingo.py")
         self.assertIn('putBoolean("enabled", index == 1).apply()', automatic)
         self.assertIn("onChanged()", automatic)
         self.assertIn("onChanged = onRefresh", phone)
-        self.assertIn("onRefresh = { openTab(3) }", redesign)
+        self.assertIn("onRefresh = { openTab(3) }", MOBILE_HOME)
         self.assertRegex(visual, r'tag\s*=\s*"gamelingo-detail"')
         self.assertIn('cards[1].findViewWithTag', tv)
         self.assertIn('cards[3].findViewWithTag', tv)
@@ -763,8 +765,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                        "if (enabled(a)) showZones(a) else onStandardAreas()",
                        'tr("Oblasti obrazovky")', "tr(areaDetail())"):
             self.assertIn(marker, mode)
-        for name in ("redesign_gamelingo.py", "GameLingoTVSettings.kt"):
-            source = code(TOOLS/name)
+        for source in (MOBILE_HOME, code(TOOLS/"GameLingoTVSettings.kt")):
             self.assertIn("GameLingoAutomaticConfig.mode(", source)
             self.assertIn("onStandardAreas =", source)
             self.assertIn("onLanguage =", source)
@@ -852,7 +853,6 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         mobile = code(TOOLS/"GameLingoFirstRun.kt")
         languages = code(TOOLS/"GameLingoLanguages.kt")
         tv = code(TOOLS/"GameLingoTVUi.kt")
-        wiring = code(TOOLS/"wire_android_devices.py")
         self.assertIn(".interactiveDismissDisabled(!devices.completedSetup)", setup)
         self.assertIn("guard !initializedChoices else { return }", setup)
         self.assertIn("Text(verbatim: language.title).tag(language)", setup)
@@ -866,7 +866,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("dialog.setCancelable(false)", welcome)
         self.assertLess(welcome.index("GameLingoLanguages.persistEffectiveChoices(a)"),
                         welcome.index('putBoolean("pending", false)'))
-        self.assertIn("GameLingoTVUi.needsWelcome(this@MainActivity, nast.jazyk)", wiring)
+        self.assertIn("GameLingoTVUi.needsWelcome(this@MainActivity, nast.jazyk)", TV_HOME)
 
     def test_first_run_and_device_library(self):
         home=code(IOS/"GameLingoHome.swift")
@@ -1053,28 +1053,26 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_android_and_google_tv_supported(self):
         manager=code(TOOLS/"GameLingoDeviceCenter.kt")
         psstore=code(TOOLS/"GameLingoPlayStationConsoles.kt")
-        multi=code(TOOLS/"android_multi_xbox.py")
         patches=code(TOOLS/"wire_android_devices.py")
-        tv=code(TOOLS/"polish_all_screens.py")
-        receiver=code(TOOLS/"redesign_gamelingo.py")
         self.assertIn('onPlayStation',manager)
         self.assertIn('onXbox',manager)
         self.assertIn('onTV',manager)
         first_run=code(TOOLS/"GameLingoFirstRun.kt")
-        self.assertIn('GameLingoFirstRun.show',patches)
+        self.assertIn('GameLingoFirstRun.show', MOBILE_HOME)
         for step in ('Nastavit později', 'connectPlayStation()', 'GameLingoQRScanner.scan(activity)',
                      'GameLingoUIContract.setupSteps[step]'):
             self.assertIn(step,first_run)
         self.assertIn('Vyber zařízení',code(ROOT/"shared/mobile-ui.json"))
         self.assertIn('AES/GCM/NoPadding',psstore)
-        self.assertIn('renderXboxRows()',multi)
-        self.assertIn('xboxListGeneration',multi)
-        self.assertIn('XboxUcet.ulozKonzoli(this, x.id, x.jmeno)',multi)
-        self.assertIn('if (predvybrany >= 0)',multi)
-        self.assertIn('zvolXbox(nalezene[predvybrany])',multi)
-        self.assertIn('tv_dashboard',patches)
-        self.assertIn('Překlad z telefonu',tv)
-        self.assertIn('IPhoneTVPairing',receiver)
+        for screen in (MOBILE_HOME, TV_HOME):
+            self.assertIn('renderXboxRows()',screen)
+            self.assertIn('xboxListGeneration',screen)
+            self.assertIn('XboxUcet.ulozKonzoli(this, x.id, x.jmeno)',screen)
+            self.assertIn('if (predvybrany >= 0)',screen)
+            self.assertIn('zvolXbox(nalezene[predvybrany])',screen)
+        self.assertIn('tv_variant(upstream)',patches)
+        self.assertIn('Překlad z telefonu',TV_HOME)
+        self.assertIn('IPhoneTVPairing',TV_HOME)
 
     def test_onboarding_completion_and_removed_device_regressions(self):
         setup=code(IOS/"GameLingoSetupView.swift")
@@ -1095,22 +1093,20 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("ViewGroup.LayoutParams.MATCH_PARENT",android)
 
     def test_mobile_parity_does_not_fabricate_connected_state(self):
-        android=code(TOOLS/"redesign_gamelingo.py")
         first_run=code(TOOLS/"GameLingoFirstRun.kt")
         ios_setup=code(IOS/"GameLingoSetupView.swift")
         self.assertIn("2 -> consoleRegistered() && televisionPaired()", first_run)
         self.assertIn("GameLingoTVPairing.paired(activity, selected.ip)",first_run)
         self.assertIn("isEnabled = canContinue", first_run)
         self.assertIn("disabled: !canFinish", ios_setup)
-        self.assertIn("Konzole je nastavená · připojení neověřeno", android)
-        self.assertIn("Uložené zařízení samo o sobě nepotvrzuje živé spojení.", android)
-        self.assertIn("RemotePlayService.prehledSpojeni().uroven == UrovenSpojeni.OK", android)
-        self.assertIn("liveImage && tvStore.pouzeTelefon", android)
-        self.assertIn("Uložený televizor nepotvrzuje živé přijetí titulků.", android)
+        self.assertIn("Konzole je nastavená · připojení neověřeno", MOBILE_HOME)
+        self.assertIn("Uložené zařízení samo o sobě nepotvrzuje živé spojení.", MOBILE_HOME)
+        self.assertIn("RemotePlayService.prehledSpojeni().uroven == UrovenSpojeni.OK", MOBILE_HOME)
+        self.assertIn("liveImage && tvStore.pouzeTelefon", MOBILE_HOME)
+        self.assertIn("Uložený televizor nepotvrzuje živé přijetí titulků.", MOBILE_HOME)
 
     def test_five_destinations_native_android_navigation(self):
         nav=code(TOOLS/"GameLingoNavigation.kt")
-        mobile=code(TOOLS/"redesign_gamelingo.py")
         wiring=code(TOOLS/"wire_android_devices.py")
         about=code(TOOLS/"GameLingoAbout.kt")
         contract=json.loads(code(ROOT/"shared/mobile-ui.json"))
@@ -1119,18 +1115,17 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("GameLingoUIContract.tabs",nav)
         self.assertIn("GameLingoUIContract.tabs[rawValue]",code(IOS/"GameLingoHome.swift"))
         self.assertIn("onSettings: () -> Unit",nav)
-        self.assertIn("GameLingoNavigation.create(",mobile)
-        self.assertIn('onDevices = { openDevices() }',mobile)
-        self.assertIn('onSettings = { openTab(3) }',mobile)
-        self.assertIn('pageHost.removeAllViews()',mobile)
-        self.assertIn('GameLingoDeviceCenter.content(this,',mobile)
-        self.assertIn('GameLingoSettings.content(this, nast,',mobile)
-        self.assertIn('fun openDevices() {',mobile)
-        self.assertIn('GameLingoVisualKit.brandHeader(this)',mobile)
-        self.assertIn('onAbout = { openTab(4) }',mobile)
+        self.assertIn("GameLingoNavigation.create(",MOBILE_HOME)
+        self.assertIn('onDevices = { openDevices() }',MOBILE_HOME)
+        self.assertIn('onSettings = { openTab(3) }',MOBILE_HOME)
+        self.assertIn('pageHost.removeAllViews()',MOBILE_HOME)
+        self.assertIn('GameLingoDeviceCenter.content(this,',MOBILE_HOME)
+        self.assertIn('GameLingoSettings.content(this, nast,',MOBILE_HOME)
+        self.assertIn('fun openDevices() {',MOBILE_HOME)
+        self.assertIn('GameLingoVisualKit.brandHeader(this)',MOBILE_HOME)
+        self.assertIn('onAbout = { openTab(4) }',MOBILE_HOME)
         self.assertIn('GameLingoNavigation.kt',wiring)
         self.assertIn('GameLingoAbout.kt',wiring)
-        self.assertIn("'onDevices = { openDevices() }'",wiring)
         self.assertIn("AGPL-3.0",about)
 
     def test_shared_mobile_contract_and_real_screens(self):
@@ -1163,16 +1158,16 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         ocrScreen=code(TOOLS/"GameLingoOCRSettings.kt")
         phone=code(TOOLS/"GameLingoPhoneSubtitleStyle.kt")
         subtitle=code(TOOLS/"GameLingoSubtitleAppearance.kt")
-        self.assertIn("pageHost.removeAllViews()",redesign)
-        self.assertIn("GameLingoRegions.content(this,",redesign)
-        self.assertIn("GameLingoDeviceCenter.content(this,",redesign)
-        self.assertIn("GameLingoSettings.content(this, nast,",redesign)
-        self.assertIn("GameLingoAbout.content(this)",redesign)
-        self.assertIn("initialIndex = selectedMobileTab",redesign)
+        self.assertIn("pageHost.removeAllViews()",MOBILE_HOME)
+        self.assertIn("GameLingoRegions.content(this,",MOBILE_HOME)
+        self.assertIn("GameLingoDeviceCenter.content(this,",MOBILE_HOME)
+        self.assertIn("GameLingoSettings.content(this, nast,",MOBILE_HOME)
+        self.assertIn("GameLingoAbout.content(this)",MOBILE_HOME)
+        self.assertIn("initialIndex = selectedMobileTab",MOBILE_HOME)
         self.assertIn("activeIndex = index",nav)
         self.assertIn("refresh()",nav)
-        self.assertIn("mobileBottomNavigation?.select(selectedMobileTab)",redesign)
-        self.assertIn('if (telefon && obrazovka == "hlavni" && selectedMobileTab != 0)',redesign)
+        self.assertIn("mobileBottomNavigation?.select(selectedMobileTab)",MOBILE_HOME)
+        self.assertIn('if (telefon && obrazovka == "hlavni" && selectedMobileTab != 0)',MOBILE_HOME)
         self.assertIn("fun select(index: Int)",nav)
         self.assertIn(".accessibilityAddTraits(tab == option ? .isSelected : [])",code(IOS/"GameLingoHome.swift"))
         self.assertIn(".id(tab)",code(IOS/"GameLingoHome.swift"))
@@ -1195,7 +1190,6 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         receiver=code(TOOLS/"IPhoneTVPairing.kt")
         patch=code(TOOLS/"patch_tv_iphone.py")
         ios=code(IOS/"GameLingoTVReceiver.swift")
-        native=code(TOOLS/"redesign_gamelingo.py")
         # Both clients must use one exact protocol, not two superficially
         # similar PIN screens that cannot communicate.
         self.assertIn("PCPAIR1\\tPAIR2",ios)
@@ -1220,8 +1214,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("self.pairingRetryTask?.cancel()",ios)
         self.assertIn("for _ in 0..<3",ios)
         self.assertIn("let request = Data(",ios)
-        self.assertIn("var shownCode: String? = IPhoneTVPairing.startCode()",native)
-        self.assertIn("PrijemService.statistikaPrijmu()",native)
+        self.assertIn("var shownCode: String? = IPhoneTVPairing.startCode()",TV_HOME)
+        self.assertIn("PrijemService.statistikaPrijmu()",TV_HOME)
 
     def test_permission_policy_is_enforced_for_both_apks_and_ipa(self):
         policy = code(TOOLS/"permission_policy.py")
@@ -1334,7 +1328,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn('putString("token", token)', receiver)
         self.assertIn("storageWriteFailed", receiver)
         self.assertIn("IPhoneTVPairing.initialize(c)", patch)
-        self.assertIn("IPhoneTVPairing.initialize(this)", wire)
+        self.assertIn("IPhoneTVPairing.initialize(this)", TV_HOME)
         self.assertIn("legacyRecordsNeverAuthorizeNewReceiver", device_tests)
         self.assertIn("tamperedCiphertextCannotFallBack", device_tests)
         self.assertIn("pairRetryAndClearUseEncryptedStorage", device_tests)
@@ -1342,7 +1336,6 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_p0_4_independent_phone_records_and_source_isolation(self):
         receiver = code(TOOLS/"IPhoneTVPairing.kt")
         patch = code(TOOLS/"patch_tv_iphone.py")
-        tv = code(TOOLS/"redesign_gamelingo.py")
         device_tests = code(TOOLS/"IPhoneTVPairingKeystoreTest.kt")
         self.assertIn('putStringSet(PHONE_IDS, ids(ctx) + phoneId)', receiver)
         self.assertIn('putStringSet(PHONE_IDS, known - phoneId)', receiver)
@@ -1351,8 +1344,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('IPhoneTVPairing.claimGameData(id, IPhoneTVPairing.extendsSourceLease(inner))', patch)
         self.assertIn('resetSourceIfChanged()', patch)
         self.assertIn('pribeh = newStoryReceiver()', patch)
-        self.assertIn('IPhoneTVPairing.unpair(this, phone.id)', tv)
-        self.assertNotIn('IPhoneTVPairing.clear(this)', tv)
+        self.assertIn('IPhoneTVPairing.unpair(this, phone.id)', TV_HOME)
+        self.assertNotIn('IPhoneTVPairing.clear(this)', TV_HOME)
         self.assertIn('twoPhonesKeepIndependentKeysReplayAndRevocation', device_tests)
 
     def test_p0_4_idle_packets_cannot_hold_overlay_source(self):
@@ -1375,7 +1368,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         store = code(TOOLS/"GameLingoPlayStationConsoles.kt")
         patch = code(TOOLS/"patch_tv_iphone.py")
         verify = code(TOOLS/"verify_gamelingo.py")
-        self.assertIn("Target.PS4_10", wire)
+        self.assertIn("Target.PS4_10", MOBILE_HOME)
+        self.assertIn("Target.PS4_10", TV_HOME)
         self.assertIn("udaje.consoleTarget = udalost.host.target", wire)
         self.assertIn("ConnectInfo(ps5 = udaje.isPS5", wire)
         self.assertIn("val hevc = udaje.isPS5", wire)
@@ -2051,7 +2045,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('helpTopic = "privacy"', about)
         self.assertIn("dialog.setOnDismissListener", about)
         self.assertNotIn('.alert("Před spuštěním překladu"', home)
-        self.assertIn("confirmTranslationPrivacy(this)", code(TOOLS/"redesign_gamelingo.py"))
+        self.assertIn("confirmTranslationPrivacy(this)", MOBILE_HOME)
         self.assertIn("confirmTranslationPrivacy(this, onCancel = { finish() })", code(TOOLS/"GameLingoScreenTranslationService.kt"))
         self.assertIn("GameLingoAbout.showPrivacy(activity)", code(TOOLS/"GameLingoSettings.kt"))
         self.assertIn("6 -> GameLingoAbout.showPrivacy(a)", code(TOOLS/"GameLingoTVSettings.kt"))
@@ -2084,14 +2078,13 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         tv_patch=code(TOOLS/"patch_tv_iphone.py")
         ios=code(IOS/"GameLingoTVReceiver.swift")
         android=code(TOOLS/"GameLingoTVPairing.kt")
-        tv_screen=code(TOOLS/"redesign_gamelingo.py")
         self.assertIn("listOf(PORT_TITULKY, 41990, 41991, 41992, 41993)",tv_patch)
         self.assertIn("reuseAddress = false",tv_patch)
         self.assertIn("firstNotNullOfOrNull",tv_patch)
         self.assertIn('casti[0] == "GLPORT1"',tv_patch)
         self.assertIn('GLPORT1\\\\tPORT\\\\t$prijimaciPort',tv_patch)
         self.assertIn("fun prijimaciPort()",tv_patch)
-        self.assertIn('PrijemService.prijimaciPort()',tv_screen)
+        self.assertIn('PrijemService.prijimaciPort()',TV_HOME)
         self.assertIn("private func discoverReceiverPort(",ios)
         self.assertIn('GLPORT1\\tQUERY',ios)
         self.assertIn("for candidate in 41989...41993",ios)
@@ -2217,7 +2210,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                        "hex(digest.digest()) == next.hash", "canRequestPackageInstalls()",
                        "PackageInstaller.STATUS_PENDING_USER_ACTION", "MAX_APK", "instanceFollowRedirects = false"):
             self.assertIn(marker, updater)
-        for marker in ("GameLingoTVUpdater.checkAtStartup", "GameLingoTVUpdater.show",
+        self.assertIn("GameLingoTVUpdater.checkAtStartup", TV_HOME)
+        for marker in ("GameLingoTVUpdater.show",
                        "REQUEST_INSTALL_PACKAGES", "gamelingo-updates/", 'android:exported="false"'):
             self.assertIn(marker, wiring)
         self.assertIn("create_tv_update_manifest.py", publisher)
@@ -2409,15 +2403,12 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                 apk_metadata(apk,tag,"1.2.3",badging,cert,"b"*64,"mobile")
 
     def test_tv_remote_control_and_receiver_modes(self):
-        screen=code(TOOLS/"polish_all_screens.py")
-        receiver=code(TOOLS/"redesign_gamelingo.py")
         tv=code(TOOLS/"GameLingoTVUi.kt")
-        wiring=code(TOOLS/"wire_android_devices.py")
         for marker in ("nextFocusRightId", "nextFocusLeftId",
                        "Překlad z telefonu", "Přímo na TV",
                        "volby.post", "GameLingoTVUi.tile(",
-                       "GameLingoTVUi.showSettings(this)"):
-            self.assertIn(marker,screen)
+                       "GameLingoTVSettings.show(this,"):
+            self.assertIn(marker,TV_HOME)
         for marker in ("isFocusable = true", "setOnFocusChangeListener",
                        "showWelcome(", "Jazyk hry", "Jazyk překladu",
                        "showSettings(", "R.drawable.gamelingo_xbox",
@@ -2425,8 +2416,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             self.assertIn(marker,tv)
         for marker in ("IPhoneTVPairing.startCode()", "PrijemService.statistikaPrijmu()",
                        "zpetNaVyber()", "GameLingoTVUi.action("):
-            self.assertIn(marker,receiver)
-        self.assertIn("GameLingoTVUi.showWelcome(this@MainActivity)",wiring)
+            self.assertIn(marker,TV_HOME)
+        self.assertIn("GameLingoTVUi.showWelcome(this@MainActivity)",TV_HOME)
 
     def test_shared_controls_preserve_phone_scale_and_tv_cards_can_grow(self):
         ui = code(TOOLS/"GameLingoTVUi.kt")
@@ -2440,18 +2431,16 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn("rows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, d(a, 110))", settings)
 
     def test_tv_audit_followup_has_reachable_controls_and_binary_gate(self):
-        receiver = code(TOOLS/"redesign_gamelingo.py")
-        direct = code(TOOLS/"direct_tv_mode.py")
         settings = code(TOOLS/"GameLingoTVSettings.kt")
         capture = code(TOOLS/"GameLingoScreenTranslationService.kt")
         fit = code(TOOLS/"GameLingoTVFit.kt")
         for value in ("GameLingoTVFit(this, obsah)", "GameLingoQRDisplay.bitmap", "paticka.addView(prijemDiag", "versionName"):
-            self.assertIn(value, receiver)
+            self.assertIn(value, TV_HOME)
         self.assertIn("cards.chunked(3)", settings)
         self.assertIn("GameLingoTVCaptionStyle.show", settings)
         self.assertIn("GameLingoTVProfiles.show", settings)
-        self.assertIn("GameLingoTVSettings.show(this,", direct)
-        self.assertIn("GameLingoScreenTranslationService.open(this)", direct)
+        self.assertIn("GameLingoTVSettings.show(this,", TV_HOME)
+        self.assertIn("GameLingoScreenTranslationService.open(this)", TV_HOME)
         self.assertIn("createScreenCaptureIntent", capture)
         self.assertIn("registerCallback", capture)
         self.assertNotIn("FLAG_SECURE", capture)
@@ -2511,7 +2500,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("fun greenBounds", layout)
         self.assertIn("wantFrame.getAndSet(0)", capture)
         self.assertIn("yellowEpoch", capture)
-        self.assertIn("GameLingoTVProfiles.chooseForStart(this)", code(TOOLS/"direct_tv_mode.py"))
+        self.assertIn("GameLingoTVProfiles.chooseForStart(this)", TV_HOME)
         self.assertIn("suppressStandaloneCapture(true)", capture)
         self.assertIn("settings.casPribehuProcenta", capture)
         self.assertIn("PribehovaRelace(", capture)
@@ -2551,12 +2540,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("Independent help glyph",code(TOOLS/"audit_tv_ui.py"))
 
     def test_tv_receiver_and_editor_fixed_header_and_separate_stop(self):
-        receiver = code(TOOLS/"redesign_gamelingo.py")
-        nav = code(TOOLS/"tv_navigation.py")
         editor = code(TOOLS/"GameLingoDirectTVLayout.kt")
-        self.assertIn('GameLingoTVUi.header(this, logo, zastav, GameLingoHelp.button(this, "tv"))',receiver)
-        self.assertNotIn("paticka.addView(zastav)",receiver)
-        self.assertIn("paticka.addView(zastavPrijem)",nav)
+        self.assertIn('GameLingoTVUi.header(this, logo, zastav, GameLingoHelp.button(this, "tv"))',TV_HOME)
+        self.assertNotIn("paticka.addView(zastav)",TV_HOME)
+        self.assertIn("paticka.addView(zastavPrijem)", TV_HOME)
         self.assertIn('val cancel = button("Zrušit"){dialog.dismiss()}',editor)
         self.assertIn("GameLingoTVUi.header(activity, heading, back",code(TOOLS/"GameLingoFirstRun.kt"))
 
@@ -2638,26 +2625,22 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("Obsolete accessibility implementation included", code(TOOLS/"verify_tv_ui_apk.py"))
 
     def test_tv_home_only_shows_real_saved_consoles_and_does_not_redirect(self):
-        home=code(TOOLS/"polish_all_screens.py")
-        wiring=code(TOOLS/"direct_tv_mode.py")
         for marker in ("GameLingoPlayStationConsoles.list(this)", "consoleCards.isNotEmpty()",
                        "Zatím nemáš přidanou žádnou konzoli.", "it.first !in hiddenXboxIds",
                        "else if (PrijemService.bezi) ukazPrijem() else hratSTelefonem()"):
-            self.assertIn(marker,home)
-        self.assertIn("Active phone reception stays in the background",wiring)
-        self.assertNotIn("Přidat PlayStation a spárovat osmimístným PINem",home)
+            self.assertIn(marker,TV_HOME)
+        self.assertIn("Active phone reception stays in the background",TV_HOME)
+        self.assertNotIn("Přidat PlayStation a spárovat osmimístným PINem",TV_HOME)
 
     def test_mobile_onboarding_resume_and_real_source_selection(self):
         first = code(TOOLS/"GameLingoFirstRun.kt")
-        wiring = code(TOOLS/"wire_android_devices.py")
-        home = code(TOOLS/"redesign_gamelingo.py")
         center = code(TOOLS/"GameLingoDeviceCenter.kt")
         self.assertIn('savedChoices.getInt("step", 0)', first)
         self.assertIn("activeDialog?.isShowing", first)
-        self.assertIn("resume incomplete onboarding on dashboard", wiring)
+        self.assertIn("if (telefon && !GameLingoFirstRun.completed(this)) ui.post", MOBILE_HOME)
         self.assertIn("store.zapamatujVyber(candidate.id)", first)
-        self.assertIn("RemotePlayService.preferXbox(this)", home)
-        self.assertIn('RemotePlayService.prepni(this, primaryFamily == "Xbox")', home)
+        self.assertIn("RemotePlayService.preferXbox(this)", MOBILE_HOME)
+        self.assertIn('RemotePlayService.prepni(this, primaryFamily == "Xbox")', MOBILE_HOME)
         self.assertIn("RemotePlayService.prepni(c, false)", center)
         self.assertIn("RemotePlayService.prepni(c, true)", center)
         self.assertIn("translationLanguageEditable", code(TOOLS/"GameLingoLanguages.kt"))
@@ -2679,17 +2662,17 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn('if(tenFoot) arrayOf(GameLingoLanguages.ui(c, "Použít")', center)
         self.assertIn('rename(c,"ps",ps.ip,ps.name)', center)
         self.assertIn('rename(c,"xbox",xbox.id,xbox.jmeno)', center)
-        wiring = code(TOOLS/"wire_android_devices.py")
-        self.assertIn("bytes.size != 8", wiring)
-        self.assertIn("android.util.Base64.encodeToString(bytes", wiring)
+        self.assertIn("bytes.size != 8", MOBILE_HOME)
+        self.assertIn("android.util.Base64.encodeToString(bytes", MOBILE_HOME)
 
     def test_android_playstation_registration_and_login_pin(self):
         wiring = code(TOOLS/"wire_android_devices.py")
         prompt = code(TOOLS/"GameLingoPSLoginPIN.kt")
-        for marker in ("psHost", "psType", "psName", "consoleName, ip",
-                       "requesting.setLoginPin(pin)", "session === requesting",
-                       "GameLingoPSLoginPIN.resume(this)", "GameLingoPSLoginPIN.pause(this)",
-                       "GameLingoPSLoginPIN.clear(this)"):
+        for screen in (MOBILE_HOME, TV_HOME):
+            for marker in ("psHost", "psType", "psName", "consoleName, ip",
+                           "GameLingoPSLoginPIN.resume(this)", "GameLingoPSLoginPIN.pause(this)"):
+                self.assertIn(marker, screen)
+        for marker in ("requesting.setLoginPin(pin)", "session === requesting", "GameLingoPSLoginPIN.clear(this)"):
             self.assertIn(marker, wiring)
         self.assertIn("InputFilter.LengthFilter(4)", prompt)
         self.assertIn("isSaveEnabled = false", prompt)
@@ -2727,7 +2710,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("GameLingoOCRConfig.displayMs",code(TOOLS/"direct_tv_mode.py"))
         self.assertIn("Náhled na TV",code(TOOLS/"GameLingoTVCaptionStyle.kt"))
         self.assertIn("Přejmenovat konzoli",code(TOOLS/"GameLingoDeviceCenter.kt"))
-        self.assertIn("GameLingoDeviceCenter.consoleName",code(TOOLS/"polish_all_screens.py"))
+        self.assertIn("GameLingoDeviceCenter.consoleName",TV_HOME)
 
     def test_caption_style_low_font_range_and_live_preview_safety(self):
         profiles = code(TOOLS/"GameLingoTVProfiles.kt")
@@ -2765,7 +2748,6 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_tv_mobile_downloads_use_public_prerelease_assets_and_two_home_actions(self):
         qr=code(TOOLS/"GameLingoQRDisplay.kt")
-        wiring=code(TOOLS/"wire_android_devices.py")
         for marker in ("GameLingoMobileDownloads", "/releases?per_page=20",
                        "GameLingo-iOS-", "GameLingo-Android-", "published_at",
                        'release.optBoolean("draft")', "QRCodeWriter().encode(target",
@@ -2775,7 +2757,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         for marker in ("GameLingoMobileDownloads.show(this)", "Stáhnout aplikaci",
                        'GameLingoTVUi.action(this, GameLingoLanguages.ui(this, "Zařízení"))', "dlazdiceTel.nextFocusDownId=stahnoutMobil.id",
                        "dlazdiceTv.nextFocusDownId=spravaZarizeni.id"):
-            self.assertIn(marker,wiring)
+            self.assertIn(marker,TV_HOME)
 
     def test_add_device_uses_shared_branded_picker(self):
         home = code(IOS/"GameLingoHome.swift")

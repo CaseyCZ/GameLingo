@@ -15,6 +15,9 @@ STRING = r'"((?:\\.|[^"\\])*)"'
 def text(path):
     return path.read_text(encoding="utf-8")
 
+MOBILE_HOME = text(TOOLS / "android-resources/mobile/MainActivity.kt")
+TV_HOME = text(TOOLS / "android-resources/tv/MainActivity.kt")
+
 def catalog_keys(path):
     return [json.loads('"' + encoded + '"') for encoded in
             re.findall(r"^\s*" + STRING + r"\s*=", text(path), re.M)]
@@ -127,9 +130,9 @@ class ReleaseLocalizationTests(unittest.TestCase):
     def test_android_catalog_and_audited_ui_calls(self):
         keys = android_keys()
         self.assert_unique(keys)
-        for name in ("redesign_gamelingo.py", "polish_all_screens.py",
+        for name in ("android-resources/mobile/MainActivity.kt", "android-resources/tv/MainActivity.kt",
                      "GameLingoTVSettings.kt", "GameLingoScreenTranslationService.kt",
-                     "direct_tv_mode.py", "tv_navigation.py"):
+                     "direct_tv_mode.py"):
             with self.subTest(file=name):
                 found = re.findall(
                     r"GameLingoLanguages\.ui\(\s*(?:this(?:@MainActivity)?|a|activity|c|context)\s*,\s*" + STRING,
@@ -170,7 +173,7 @@ class ReleaseLocalizationTests(unittest.TestCase):
         self.assertIn("putInt(MENU_PERCENT, value).apply()", ui)
         self.assertIn("GameLingoTVUi.setMenuPercent(a, next)", settings)
         self.assertIn("reopeningForScale = true", settings)
-        self.assertIn("private val SKALA: Float get() = GameLingoTVUi.menuScale(this)", direct)
+        self.assertIn("private val SKALA: Float get() = GameLingoTVUi.menuScale(this)", TV_HOME)
         self.assertNotIn("a.recreate()", settings)
 
     def test_tv_shared_header_focus_and_compact_about(self):
@@ -374,8 +377,7 @@ class ReleaseLocalizationTests(unittest.TestCase):
 
     def test_standard_region_editor_is_not_a_translation_session(self):
         wire = text(TOOLS / "wire_android_devices.py")
-        dashboard = text(TOOLS / "redesign_gamelingo.py")
-        self.assertIn('putExtra("gamelingo_editor_only", true)', dashboard)
+        self.assertIn('putExtra("gamelingo_editor_only", true)', MOBILE_HOME)
         self.assertIn("showStandaloneEditor()", wire)
         self.assertIn("editor never starts remote play", wire)
         self.assertIn("editor cannot stop live service", wire)
@@ -383,11 +385,11 @@ class ReleaseLocalizationTests(unittest.TestCase):
         self.assertIn("hide legacy LG setup in editor", wire)
 
     def test_mobile_onboarding_cannot_open_legacy_beta_on_rotation(self):
-        wire = text(TOOLS / "wire_android_devices.py")
         brand = text(TOOLS / "brand_android.py")
-        self.assertIn('if (nast.jazyk == null) nast.jazyk = GameLingoLanguages.systemApp(this)', wire)
-        self.assertIn('if (telefon && !GameLingoFirstRun.completed(this)) ui.post', wire)
-        self.assertIn('Legacy PlayCaption welcome is still reachable', wire)
+        self.assertIn('if (nast.jazyk == null) nast.jazyk = GameLingoLanguages.systemApp(this)', MOBILE_HOME)
+        self.assertIn('if (telefon && !GameLingoFirstRun.completed(this)) ui.post', MOBILE_HOME)
+        for screen in (MOBILE_HOME, TV_HOME):
+            self.assertNotIn("ukazBetu()", screen)
         self.assertIn('android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"', brand)
         self.assertIn("v.substringBefore('-')", text(TOOLS / "GameLingoHelp.kt"))
 
@@ -415,14 +417,13 @@ class ReleaseLocalizationTests(unittest.TestCase):
         style = text(IOS / "GameLingoStyle.swift")
         guide = text(IOS / "GameLingoSupport.swift")
         help_ui = text(TOOLS / "GameLingoHelp.kt")
-        wire = text(TOOLS / "wire_android_devices.py")
         selector = text(TOOLS / "GameLingoTVUi.kt").split("fun select(a: Activity", 1)[1].split("fun header(", 1)[0]
         self.assertIn("GLBackButton { sourcePicker = false; outputPicker = false; addDevicePicker = false }", home)
         self.assertIn('GLInterfaceText.localized("Nápověda: ") + GLInterfaceText.localized(title)', style)
         self.assertIn('t == "výstup titulků"', guide)
         self.assertIn("val dialogWidth = if (isTV(a))", selector)
-        self.assertIn('GameLingoLanguages.ui(this, "Stáhnout aplikaci")', wire)
-        self.assertIn('GameLingoLanguages.ui(this, "Zařízení")', wire)
+        self.assertIn('GameLingoLanguages.ui(this, "Stáhnout aplikaci")', TV_HOME)
+        self.assertIn('GameLingoLanguages.ui(this, "Zařízení")', TV_HOME)
         self.assertNotIn("PlayCaption", help_ui)
         self.assertIn("abs(y-h*.60f)", help_ui)
 

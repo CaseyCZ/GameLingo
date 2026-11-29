@@ -1,11 +1,6 @@
 """Reuse the TV updater in the mobile generated source; no divergent download implementation."""
 from pathlib import Path
 
-def one(text, old, new):
-    if text.count(old) != 1:
-        raise RuntimeError("Mobile update anchor changed: " + old[:90])
-    return text.replace(old, new, 1)
-
 def patch_mobile_update(folder):
     source = Path(__file__).with_name("GameLingoTVUpdater.kt").read_text(encoding="utf8")
     for old, new in (
@@ -31,10 +26,6 @@ def patch_mobile_update(folder):
 ''' + update_anchor, 1)
     about.write_text(about_text, encoding="utf8")
 
-    main = folder / "MainActivity.kt"
-    text = main.read_text(encoding="utf8")
-    text = one(text, "        GameLingoTVPairing.initialize(this)", "        GameLingoTVPairing.initialize(this)\n        GameLingoTVUpdater.checkAtStartup(this)")
-    main.write_text(text, encoding="utf8")
     manifest = folder.parents[3] / "AndroidManifest.xml"
     xml = manifest.read_text(encoding="utf8")
     if xml.count("</application>") != 1:

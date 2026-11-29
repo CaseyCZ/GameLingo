@@ -3,7 +3,6 @@
 import pathlib
 from sync_version import load_release
 import os
-import re
 import shutil
 import sys
 from tv_translation_policy import strip_dependency
@@ -35,7 +34,7 @@ def main():
     module = module.replace("@DEBUG_VERSION_SUFFIX@", "-tv" if mode == "tv" else "")
     gradle.write_text(module, encoding="utf8")
     shutil.copyfile(resources / mode / "values/strings.xml", root / "app/src/main/res/values/strings.xml")
-    main=root/"app/src/main/java/cz/titulky/tv/MainActivity.kt"
+    shutil.copyfile(resources / mode / "MainActivity.kt", root / "app/src/main/java/cz/titulky/tv/MainActivity.kt")
     if mode=="mobile":
         # Keep the live dashboard, settings dialogs and onboarding state on
         # rotation. The dedicated phone subtitle activity remains rotatable.
@@ -44,17 +43,6 @@ def main():
                     'android:name=".MainActivity"\n            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"')
     else:
         gradle.write_text(strip_dependency(gradle.read_text(encoding="utf8")), encoding="utf8")
-    original=main.read_text(encoding="utf8")
-    branded=original.replace('"PlayCaption"', '"GameLingo"')
-    branded=branded.replace("PlayCaption – hlavní obrazovka", "GameLingo – hlavní obrazovka")
-    if mode=="tv":
-        branded=branded.replace("TCL C835", "Google TV")
-        branded=branded.replace("TCL Android TV", "Google TV")
-    # Remove the upstream developer donation QR to avoid displaying its
-    # bank account as if donations were accepted by our new project.
-    branded,n=re.subn(r'const val PODPORA_QR = "[^"]+"',
-                      'const val PODPORA_QR = ""',branded,count=1)
-    if n!=1: raise RuntimeError("Expected exactly one original support QR")
     # Real Xbox / PlayStation glyphs bundled locally, not fragile Unicode PS/X.
     # Font Awesome Free Brands 6.7.2 © Fonticons, Inc. (CC BY 4.0).
     drawable = root/"app/src/main/res/drawable"
@@ -72,7 +60,6 @@ def main():
             '</vector>'
         )
         (drawable / f"gamelingo_{platform}.xml").write_text(vector, encoding="utf-8")
-    main.write_text(branded,encoding="utf8")
     print(f"Branded independent GameLingo {mode} app")
 if __name__=="__main__":
     main()

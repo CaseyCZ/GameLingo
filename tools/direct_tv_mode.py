@@ -1,6 +1,5 @@
 """Direct-on-TV rendering and shared console OCR and timing integration."""
 from pathlib import Path
-from tv_navigation import patch_navigation
 
 def patch_direct_tv(folder):
     service = folder / "RemotePlayService.kt"
@@ -218,120 +217,6 @@ def patch_direct_tv(folder):
             raise RuntimeError("Shared TV settings anchor changed: " + old)
         shared_text = shared_text.replace(old, new, 1)
     shared_settings.write_text(shared_text, encoding="utf8")
-
-    main = folder / "MainActivity.kt"
-    m = main.read_text(encoding="utf8")
-    def patch_main(old, new):
-        nonlocal m
-        if m.count(old) != 1:
-            raise RuntimeError("TV main anchor changed: " + old[:90])
-        m = m.replace(old, new, 1)
-
-    patch_main("        GameLingoTVPairing.initialize(this)",
-               "        GameLingoTVPairing.initialize(this)\n        GameLingoTVUpdater.checkAtStartup(this)")
-    patch_main("GameLingoTVUi.showSettings(this) { ukazHlavni() }",
-        """GameLingoTVSettings.show(this,
-                    onDevices = {
-                        GameLingoDeviceCenter.show(this, onXbox = { ukazPripojeniXbox() },
-                            onPlayStation = { ukazPripojeni() }, onTV = {
-                                if (!android.provider.Settings.canDrawOverlays(this)) pozadejOPovoleni()
-                                else if (PrijemService.bezi) ukazPrijem() else hratSTelefonem()
-                            },
-                            onUpdated = { ukazHlavni() })
-                    }, onUpdate = { ukazHlavni() })""")
-    patch_main('else if (jeSlabaTv()) varovaniSlabaTv() else hratTelevizi()',
-               'else vyberZdrojTelevize()')
-    patch_main('private fun hratTelevizi() {', """private fun vyberZdrojTelevize() {
-        GameLingoTVUi.select(this,GameLingoLanguages.ui(this, "Vyber zdroj překladu"),arrayOf("PlayStation 4 / 5", "Xbox Series / One", GameLingoLanguages.ui(this, "Samostatná TV"))) { index ->
-                if (index == 2) {
-                    if (!GameLingoScreenTranslationService.running && (RemotePlayService.aktivni || PrijemService.bezi)) {
-                        android.app.AlertDialog.Builder(this).setMessage(GameLingoLanguages.ui(this, "Nejdříve zastav překlad z konzole nebo telefonu."))
-                            .setPositiveButton("OK", null).show()
-                    } else {
-                        AutoStart.nastavZapnuto(this, false)
-                        GameLingoScreenTranslationService.open(this)
-                    }
-                } else if (RemotePlayService.aktivni) {
-                    android.app.AlertDialog.Builder(this).setMessage(GameLingoLanguages.ui(this, "Nejdřív zastav probíhající překlad."))
-                        .setPositiveButton("OK", null).show()
-                } else if (index == 0) vyberPrimouPS() else vyberPrimyXbox()
-            }
-    }
-
-    private fun spustPrimyZdroj(xbox: Boolean) {
-        if (GameLingoScreenTranslationService.running || PrijemService.bezi) {
-            android.app.AlertDialog.Builder(this).setMessage(GameLingoLanguages.ui(this, "Nejdříve zastav stávající překlad."))
-                .setPositiveButton("OK",null).show()
-            return
-        }
-        GameLingoTVProfiles.chooseForStart(this) {
-            GameLingoScreenTranslationService.stop(this)
-            getSharedPreferences("gamelingo", MODE_PRIVATE).edit()
-                .putString("directPlatform", if (xbox) "xbox" else "ps").apply()
-            RemotePlayService.prepni(this, xbox)
-            if (jeSlabaTv()) varovaniSlabaTv() else hratTelevizi()
-        }
-    }
-
-    private fun vyberPrimouPS() {
-        val consoles = GameLingoPlayStationConsoles.list(this)
-        if (consoles.isEmpty()) {
-            if (udaje.sparovano) spustPrimyZdroj(false) else ukazPripojeni()
-            return
-        }
-        GameLingoTVUi.select(this,GameLingoLanguages.ui(this, "Vyber PlayStation"),(consoles.map { it.type + " · " + it.name } + ("+ " + GameLingoLanguages.ui(this, "Přidat PlayStation"))).toTypedArray()) { index ->
-                if (index == consoles.size) ukazPripojeni()
-                else if (GameLingoPlayStationConsoles.select(this, consoles[index].ip)) spustPrimyZdroj(false)
-                else android.app.AlertDialog.Builder(this).setMessage(GameLingoLanguages.ui(this, "Konzoli se nepodařilo načíst.")).setPositiveButton("OK", null).show()
-            }
-    }
-
-    private fun vyberPrimyXbox() {
-        if (!XboxUcet.prihlasen(this)) { ukazPripojeniXbox(); return }
-        val loading = android.app.ProgressDialog.show(this, "Xbox", GameLingoLanguages.ui(this, "Hledám konzole…"), true, true)
-        Thread {
-            val result = runCatching { XboxSpojeni.konzole(this) }
-            ui.post {
-                if (isFinishing || isDestroyed || !loading.isShowing) return@post
-                loading.dismiss()
-                if (result.isFailure) {
-                    android.app.AlertDialog.Builder(this).setMessage(GameLingoLanguages.ui(this, "Seznam Xboxů se nepodařilo načíst."))
-                        .setPositiveButton("OK", null).show()
-                    return@post
-                }
-                val prefs = getSharedPreferences("gamelingo_devices", MODE_PRIVATE)
-                val hidden = prefs.getStringSet("hiddenXboxIds", emptySet()).orEmpty()
-                val consoles = result.getOrDefault(emptyList()).filterNot { it.id in hidden }
-                GameLingoTVUi.select(this,GameLingoLanguages.ui(this, "Vyber Xbox"),(consoles.map { it.jmeno } + ("+ " + GameLingoLanguages.ui(this, "Přidat Xbox"))).toTypedArray()) { index ->
-                        if (index == consoles.size) ukazPripojeniXbox()
-                        else {
-                            val x = consoles[index]
-                            prefs.edit().putString("selectedXboxId", x.id).apply()
-                            XboxUcet.ulozKonzoli(this, x.id, x.jmeno)
-                            spustPrimyZdroj(true)
-                        }
-                    }
-            }
-        }.start()
-    }
-
-    private fun hratTelevizi() {
-        GameLingoScreenTranslationService.stop(this)""")
-    # Always land on the dashboard. Opening the app must not redirect to
-    # the phone receiver merely because its background service is running.
-    patch_main('        if (!telefon && PrijemService.bezi) { ukazPrijem(); return }',
-               '        // Active phone reception stays in the background; its tile opens it explicitly.')
-    patch_main('private fun hratSTelefonem() {', """private fun hratSTelefonem() {
-        // Opening phone reception must not silently stop an active direct source.
-        if (GameLingoScreenTranslationService.running || RemotePlayService.aktivni) {
-            android.app.AlertDialog.Builder(this)
-                .setMessage(GameLingoLanguages.ui(this, "Nejdříve zastav stávající překlad."))
-                .setPositiveButton("OK", null).show()
-            return
-        }""")
-    patch_main("private val SKALA = 0.72f", "private val SKALA: Float get() = GameLingoTVUi.menuScale(this)")
-    m = patch_navigation(m)
-    main.write_text(m, encoding="utf8")
 
     # Receiver keys exist in the TV build only. Do not add dependencies on
     # receiver code to the shared Android-phone device manager.
