@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - Master
+      - feature/independence
     paths:
       - "ios/**"
       - "tools/**"
       - "tests/**"
       - "shared/**"
+      - "vendor/**"
       - ".github/workflows/audit-0.5-ci.yml"
   pull_request:
     branches: [Master]
@@ -17,6 +19,7 @@ on:
       - "tools/**"
       - "tests/**"
       - "shared/**"
+      - "vendor/**"
       - ".github/workflows/audit-0.5-ci.yml"
   workflow_dispatch:
 

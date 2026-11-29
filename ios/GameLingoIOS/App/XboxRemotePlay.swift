@@ -259,16 +259,12 @@ final class XboxRemotePlay: NSObject {
 
     private func waitUntilReady() async throws {
         let deadline = ProcessInfo.processInfo.systemUptime + 90
-        var transferDone = false
         while !ended, ProcessInfo.processInfo.systemUptime < deadline {
             let json = try await sessionRequest("state")
             let state = json["state"] as? String ?? ""
-            if state == "Provisioned" { return }
-            if state == "ReadyToConnect" && !transferDone {
-                transferDone = true
-                let token = try await authorization.transferToken()
-                _ = try await sessionRequest("connect", method: "POST", json: ["userToken": token])
-            }
+            // xHome is console Remote Play, not an xCloud allocation.
+            // Proceed to WebRTC only after the service reports readiness.
+            if state == "ReadyToConnect" || state == "Provisioned" { return }
             if state == "Failed" {
                 throw XboxError.message("Xbox zamítl Remote Play")
             }

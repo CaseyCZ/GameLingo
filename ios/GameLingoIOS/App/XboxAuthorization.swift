@@ -35,7 +35,7 @@ enum XboxError: LocalizedError {
 /// label separator, never a substring match.
 enum XboxEndpointPolicy {
     private static let fixedHosts: Set<String> = [
-        "login.microsoftonline.com", "login.live.com",
+        "login.microsoftonline.com",
         "user.auth.xboxlive.com", "xsts.auth.xboxlive.com"
     ]
 
@@ -117,7 +117,9 @@ private final class XboxNoRedirectDelegate: NSObject, URLSessionTaskDelegate, @u
 /// Tokeny zůstávají pouze na zařízení, nikdy se neposílají do GitHub logu.
 private enum SecureTokenStore {
     private static let tokenAccount = "microsoft_refresh"
-    private static let service = "cz.caseycz.playcaption.ios"
+    // OAuth refresh and pending device-code credentials are client-bound.
+    // Do not reuse the old client's Keychain records; preserve them for rollback.
+    private static let service = "cz.caseycz.gamelingo.xbox.oauth.v1"
 
     static func get(account: String = tokenAccount) -> String? {
         let query: [String: Any] = [
@@ -184,9 +186,8 @@ private enum PendingLoginStore {
 
 @MainActor
 final class XboxAuthorization: ObservableObject {
-    // Stejný veřejný OAuth client ID jako v referenční Android implementaci.
-    // Před veřejným vydáním musí být nahrazen vlastním registrovaným Microsoft App ID.
-    private let clientID = "1f907974-e22b-4810-a9de-d9647380c97e"
+    // GameLingo's registered public Microsoft client (not a secret).
+    private let clientID = "920f5337-cc81-4e3f-a391-cd9ec926c2b9"
     private let scope = "xboxlive.signin openid profile offline_access"
     @Published private(set) var signedIn = SecureTokenStore.get() != nil
     @Published private(set) var status = "Nepřihlášeno"
@@ -448,21 +449,6 @@ final class XboxAuthorization: ObservableObject {
         guard saveTokens(result) else { throw XboxError.message("Microsoft obnovu přihlášení odmítl. Přihlas se znovu.") }
         cachedAccess = (token, Date().addingTimeInterval(TimeInterval(result["expires_in"] as? Int ?? 3600) - 60))
         return token
-    }
-
-    func transferToken() async throws -> String {
-        _ = try await microsoftToken()
-        guard let refresh = SecureTokenStore.get() else { throw XboxError.message("Chybí přihlášení") }
-        // Xbox console transfer uses the legacy Live token endpoint in the
-        // working Android reference. The consumers/v2 endpoint is not interchangeable.
-        let result = try await tokenResponse([
-            "client_id": clientID, "grant_type": "refresh_token", "refresh_token": refresh,
-            "scope": "service::http://Passport.NET/purpose::PURPOSE_XBOX_CLOUD_CONSOLE_TRANSFER_TOKEN"
-        ], endpoint: "https://login.live.com/oauth20_token.srf")
-        guard let value = result["access_token"] as? String else {
-            throw XboxError.message("Xbox nevrátil token pro připojení ke konzoli")
-        }
-        return value
     }
 
     func streamingAccess() async throws -> XboxStreamingAccess {

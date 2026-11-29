@@ -10,3 +10,7 @@ Tato větev je oddělena od stabilizačního vydání. Nemění veřejná applic
 6. **PlayStation:** nejprve doložit úplný odpovídající zdroj a licence, sestavit Chiaki/shim ze zdroje, prověřit aktuální podporovanou kryptografii, ABI a 16KB kompatibilitu. Nativní výměnu oddělit od importu.
 
 Brány před merge: úspěšné CI všech tří aplikací, shoda zdrojového stromu a licencí, fyzický test párování a Xbox/PS Remote Play. Žádná změna vydání ani Masteru během této etapy.
+
+### Xbox OAuth – 29. 11. 2026
+
+Vlastní veřejný klient 920f5337-cc81-4e3f-a391-cd9ec926c2b9 prošel ručními testy device code, OAuth tokenů, refresh, Xbox Live, XSTS, xHome a načtení konzole. Legacy xCloud transfer scope nebyl předautorizován. Testovací iOS/Android xHome flow pokračuje na ReadyToConnect nebo Provisioned bez žádosti o tento scope. Nejde o potvrzenou kompatibilitu skutečného streamování. Nové přihlášení je nutné; staré credential záznamy se při upgradu nepoužijí. TV pairing, application ID, podpisy a ostatní profily se nemění. Před merge vyžadujeme fyzické testy alespoň 30 minut včetně reconnectu a obnovení aplikace.

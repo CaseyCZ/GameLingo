@@ -6,6 +6,7 @@ actual Sony/Microsoft login, Chiaki PS5 keys, Xbox WebRTC, TV discovery/receiver
 """
 from pathlib import Path
 import sys
+from patch_xbox_identity import apply as patch_xbox_identity
 
 SRC = Path("app/src/main/java/cz/titulky/tv")
 
@@ -550,6 +551,7 @@ def main():
         if 'fun proPredani(' in xbox_source or 'fun prevezmi(' in xbox_source:
             raise RuntimeError("Obsolete Xbox account migration remains")
         xbox.write_text(xbox_source, encoding="utf-8")
+        patch_xbox_identity(folder)
 
         # In the inherited fallback home screen this code used to hide the
         # only independent PS sign-in when a paired TV was discovered.

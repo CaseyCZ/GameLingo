@@ -209,6 +209,37 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         section = pipeline.split("func recognizeAutomaticZone", 1)[1].split("func recognize(", 1)[0]
         self.assertIn("request.minimumTextHeight", section)
 
+    def test_own_xbox_identity_and_xhome_ready_states(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("patch_xbox_identity", TOOLS/"patch_xbox_identity.py")
+        patch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(patch)
+        base = ROOT/"vendor/playcaption/app/src/main/java/cz/titulky/tv"
+        account = code(base/"XboxUcet.kt")
+        # Match the build: remove obsolete credential export before patching.
+        start = account.index('    /**\\n     * Pro „Vyhledat televizi“ v telefonu:')
+        end = account.index('    fun ulozKonzoli(', start)
+        account = patch.patch_account(account[:start] + account[end:])
+        session = patch.patch_session(code(base/"XboxSpojeni.kt"))
+        ios = code(IOS/"XboxAuthorization.swift")
+        remote = code(IOS/"XboxRemotePlay.swift")
+        self.assertIn(patch.CLIENT_ID, account)
+        self.assertIn(patch.CLIENT_ID, ios)
+        self.assertNotIn(patch.OLD_CLIENT_ID, account)
+        self.assertNotIn(patch.OLD_CLIENT_ID, ios)
+        self.assertIn('"refresh_gamelingo_v1"', account)
+        self.assertNotIn('getString("refresh",', account)
+        self.assertIn("cz.caseycz.gamelingo.xbox.oauth.v1", ios)
+        self.assertIn('"ReadyToConnect", "Provisioned" ->', session)
+        self.assertIn('state == "ReadyToConnect" || state == "Provisioned"', remote)
+        for source in (account, session, ios, remote):
+            self.assertNotIn("PURPOSE_XBOX_CLOUD_CONSOLE_TRANSFER_TOKEN", source)
+            self.assertNotIn("tokenPropojeni(", source)
+            self.assertNotIn("transferToken(", source)
+        self.assertIn("patch_xbox_identity(folder)", code(TOOLS/"wire_android_devices.py"))
+        self.assertIn("serverId", remote)
+        self.assertIn("serverId", session)
+
     def test_android_build_uses_verified_local_source(self):
         workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
         self.assertEqual(workflow.count("bash kit/tools/prepare_android_base.sh kit upstream"), 2)
