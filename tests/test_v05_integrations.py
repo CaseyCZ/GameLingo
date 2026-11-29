@@ -2238,6 +2238,14 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertEqual(metadata.count("SystemClock.elapsedRealtime() - started < 30000L"), 2)
         self.assertIn("out.size() + n <= limit", metadata)
 
+    def test_ocr_preprocessor_is_packaged_and_tested_on_all_platforms(self):
+        wiring = code(TOOLS/"wire_gamelingo_languages.py")
+        workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
+        self.assertIn('folder/"GameLingoOCRPreprocessor.kt"', wiring)
+        self.assertIn('unit_dir/"GameLingoOCRPreprocessorTest.kt"', wiring)
+        self.assertIn("GameLingoOCRPreprocessor.swift tests/OCRPreprocessorTests.swift", workflow)
+        self.assertEqual(workflow.count("--tests 'cz.titulky.tv.GameLingoOCRPreprocessorTest'"), 2)
+
     def test_android_ci_executes_all_game_lingo_jvm_test_classes(self):
         workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
         mobile = workflow.split("name: Run Android phone native regression tests", 1)[1].split("name: Verify Android mobile identity", 1)[0]

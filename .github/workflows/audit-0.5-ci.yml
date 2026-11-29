@@ -86,6 +86,10 @@ jobs:
         run: |
           swiftc ios/GameLingoIOS/App/PerformanceWindow.swift tests/PerformanceWindowTests.swift -o "$RUNNER_TEMP/performance-window-tests"
           "$RUNNER_TEMP/performance-window-tests"
+      - name: Test bounded OCR preprocessing analysis
+        run: |
+          swiftc ios/GameLingoIOS/App/GameLingoOCRPreprocessor.swift tests/OCRPreprocessorTests.swift -o "$RUNNER_TEMP/ocr-preprocessor-tests"
+          "$RUNNER_TEMP/ocr-preprocessor-tests"
       - name: Test independent adaptive OCR cadence
         run: |
           swiftc ios/GameLingoIOS/App/OCRCadence.swift ios/GameLingoIOS/App/YellowOCRFilter.swift ios/GameLingoIOS/App/DialogueWindow.swift tests/OCRCadenceTests.swift -o "$RUNNER_TEMP/ocr-cadence-tests"
@@ -317,6 +321,7 @@ jobs:
           --tests 'cz.titulky.tv.GameLingoCircuitBreakerTest'
           --tests 'cz.titulky.tv.GameLingoPerformanceWindowTest'
           --tests 'cz.titulky.tv.GameLingoOCRCadenceTest'
+          --tests 'cz.titulky.tv.GameLingoOCRPreprocessorTest'
           --tests 'cz.titulky.tv.GameLingoPairingQRTest'
           --tests 'cz.titulky.tv.GameLingoTranslationHistoryTest'
           --tests 'cz.titulky.tv.GameLingoGlossaryTest'
@@ -458,6 +463,7 @@ jobs:
           --tests 'cz.titulky.tv.GameLingoCircuitBreakerTest'
           --tests 'cz.titulky.tv.GameLingoPerformanceWindowTest'
           --tests 'cz.titulky.tv.GameLingoOCRCadenceTest'
+          --tests 'cz.titulky.tv.GameLingoOCRPreprocessorTest'
           --tests 'cz.titulky.tv.GameLingoPairingQRTest'
           --tests 'cz.titulky.tv.GameLingoTranslationHistoryTest'
           --tests 'cz.titulky.tv.GameLingoGlossaryTest'
