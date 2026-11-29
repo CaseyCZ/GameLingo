@@ -42,6 +42,10 @@ def patch_crypto(text):
     text = once(text, "https://www.openssl.org/source/openssl-1.1.1d.tar.gz",
                 "https://github.com/openssl/openssl/releases/download/openssl-" + OPENSSL + "/openssl-" + OPENSSL + ".tar.gz")
     text = once(text, "1e3a91bc1f9dfce01af26026f856e064eab4c8ee0a8f457b5ae30b40b8b711f2", OPENSSL_SHA)
+    # OpenSSL 3.x uses ANDROID_NDK_ROOT/ANDROID_NDK, not the old HOME
+    # variable. Override the runner's default NDK for every external step.
+    text = once(text, '"ANDROID_NDK_HOME=${ANDROID_NDK}"',
+                '"ANDROID_NDK_ROOT=${ANDROID_NDK}" "ANDROID_NDK=${ANDROID_NDK}" "CC=clang"')
     return once(text, '"--prefix=<INSTALL_DIR>" no-shared',
                 '"--prefix=<INSTALL_DIR>" --libdir=lib no-shared no-tests no-module')
 
