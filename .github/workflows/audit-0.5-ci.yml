@@ -47,7 +47,7 @@ permissions:
 jobs:
   run_link:
     name: Record current build link
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all')
     runs-on: ubuntu-latest
     permissions:
       statuses: write
@@ -136,7 +136,7 @@ jobs:
 
   ios:
     needs: quick
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'ios')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'ios')
     name: iPhone · unsigned IPA
     runs-on: macos-15
     timeout-minutes: 120
@@ -260,7 +260,7 @@ jobs:
 
   android_mobile:
     needs: quick
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'android')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'android')
     name: Android phone · PS5 / PS4 foundation
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -392,7 +392,7 @@ jobs:
 
   google_tv:
     needs: quick
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'tv')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'tv')
     name: Google TV · Orange V5 receiver
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -616,7 +616,7 @@ jobs:
   build_status:
     name: Report candidate build result
     needs: [run_link, quick, package]
-    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all') }}
+    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all') }}
     runs-on: ubuntu-latest
     permissions:
       statuses: write
