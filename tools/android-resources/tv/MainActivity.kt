@@ -1317,24 +1317,18 @@ class MainActivity : Activity() {
         // Always show a fresh one-time code when opening the receiver.
         // Existing phones remain paired when another phone confirms a new code.
         var shownCode: String? = IPhoneTVPairing.startCode()
-        val kodRadek = vodorovne().apply { gravity = Gravity.CENTER_VERTICAL }
-        val kodText = text("••••••••", 19f, Color.WHITE, tucne = true).apply {
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.MONOSPACE
-            background = zaobleni(Color.parseColor("#151B39"), 14f, fialova)
-            setPadding(dp(8), dp(5), dp(8), dp(5))
-        }
-        kodRadek.addView(kodText, LinearLayout.LayoutParams(-1, -2))
+        // QR first; the manual secret is never rendered beside it.
         val qrImage = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = GameLingoLanguages.ui(this@MainActivity, "Párovací QR kód")
         }
         var displayedQR: String? = null
-        val pinAndQr = vodorovne().apply { gravity = Gravity.CENTER_VERTICAL }
-        pinAndQr.addView(kodRadek, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        pinAndQr.addView(qrImage, LinearLayout.LayoutParams(dp(115), dp(115)).apply { leftMargin = dp(9) })
-        pravá.addView(pinAndQr, odsazeni(top = 4, bottom = 4))
-        pravá.addView(GameLingoTVUi.action(this, GameLingoLanguages.ui(this@MainActivity, "Zobrazit QR kód")) {
+        pravá.addView(qrImage, LinearLayout.LayoutParams(dp(180), dp(180)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(4); bottomMargin = dp(4)
+        })
+        val qrActions = vodorovne().apply { gravity = Gravity.CENTER_VERTICAL }
+        qrActions.addView(GameLingoTVUi.action(this, GameLingoLanguages.ui(this@MainActivity, "Zobrazit QR kód")) {
             val pin = IPhoneTVPairing.activeCode()
             val address = cm.activeNetwork?.let { cm.getLinkProperties(it) }
                 ?.linkAddresses?.firstOrNull { it.address is java.net.Inet4Address }?.address?.hostAddress
@@ -1342,7 +1336,11 @@ class MainActivity : Activity() {
             else android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert)
                 .setMessage(GameLingoLanguages.ui(this@MainActivity, "Vygeneruj nový PIN a ověř připojení k místní síti."))
                 .setPositiveButton("OK", null).show()
-        }, odsazeni(bottom = 4))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(9) })
+        qrActions.addView(GameLingoTVUi.action(this, GameLingoLanguages.ui(this@MainActivity, "Párovací kód z TV")) {
+            GameLingoQRDisplay.showManual(this)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        pravá.addView(qrActions, odsazeni(bottom = 4))
 
         val stavParovani = text("", 18f, Color.parseColor("#94A3B8"))
         pravá.addView(stavParovani, odsazeni(top = 12))
@@ -1494,8 +1492,8 @@ class MainActivity : Activity() {
                 if (qrKey != displayedQR) {
                     displayedQR = qrKey
                     qrImage.setImageBitmap(code?.let { GameLingoQRDisplay.bitmap(ipTv, it) })
+                    (qrImage.drawable as? android.graphics.drawable.BitmapDrawable)?.isFilterBitmap = false
                 }
-                kodText.text = code?.chunked(8)?.joinToString("\n") ?: "••••••••"
                 val phones = IPhoneTVPairing.phones(this@MainActivity)
                 val connectedCount = phones.count { it.connected }
                 val spojeno = connectedCount > 0

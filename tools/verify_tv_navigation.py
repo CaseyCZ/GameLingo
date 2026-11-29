@@ -74,6 +74,17 @@ assert re.search(r'val zastav = GameLingoTVUi\.action\(this, GameLingoLanguages\
 receiver = section(main, "private fun ukazPrijem()", "private val obnova:")
 assert 'GameLingoTVUi.header(this, logo, zastav, GameLingoHelp.button(this, "tv"))' in receiver
 assert "paticka.addView(zastav)" not in receiver
+assert "GameLingoQRDisplay.showManual(this)" in receiver
+assert "LinearLayout.LayoutParams(dp(180), dp(180))" in receiver
+assert "Gravity.CENTER_HORIZONTAL" in receiver
+assert "kodText" not in receiver and "pinAndQr" not in receiver
+qr = (folder / "GameLingoQRDisplay.kt").read_text(encoding="utf-8")
+manual = section(qr, "fun showManual(", "fun show(activity:")
+assert "IPhoneTVPairing.activeCode() != pin" in manual
+assert 'pin.chunked(8).joinToString("\\n")' in manual
+assert 'label.text = ""' in manual and "handler.removeCallbacks(tick)" in manual
+assert 'if (television) "" else pin.chunked(8)' in qr
+
 assert re.search(r'GameLingoLanguages\.ui\(this, "Zastavit příjem"\)\)\s*\{\s*zastavPrijemANavrat\(\)', main)
 assert 'val back = GameLingoTVUi.action(a, GameLingoLanguages.ui(a, "Zpět")) { dialog.dismiss() }' in settings
 assert 'dialog.setOnDismissListener {' in settings and 'if (!reopeningForScale && !openingDevices && !a.isFinishing && !a.isDestroyed) onUpdate()' in settings
