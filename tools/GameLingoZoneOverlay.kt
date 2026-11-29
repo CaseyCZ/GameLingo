@@ -53,8 +53,9 @@ internal class GameLingoZoneOverlay(private val context: Context, private val wm
                 PixelFormat.TRANSLUCENT).apply {
                 gravity = Gravity.TOP or Gravity.LEFT
                 // Touch devices keep the obscuring-opacity limit; TV remote focus is unaffected.
-                alpha = if(context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) &&
-                    !context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)) 1f else .8f
+                alpha = if(context.packageName == "cz.caseycz.gamelingo.tv" ||
+                    (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) &&
+                    !context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN))) 1f else .8f
             }
             if (runCatching { wm.addView(candidate, lp) }.isFailure) return
             root = candidate
@@ -123,7 +124,18 @@ internal class GameLingoZoneOverlay(private val context: Context, private val wm
                 val result=layout(low)
                 paint.color=bg
                 canvas.save()
-                canvas.clipRect(cover.left,cover.top,cover.right,cover.bottom)
+                // Blend only outside the fully opaque text cover. The original
+                // glyphs stay hidden; a small fringe reduces the visible seam.
+                canvas.clipRect(ox,oy,ox+fw,oy+fh)
+                if (block.background != null) {
+                    val feather=(fh*.002f).coerceIn(2f,6f)
+                    for (step in 3 downTo 1) {
+                        val extra=feather*step/3f
+                        paint.alpha=when(step){3->30;2->65;else->115}
+                        canvas.drawRect(cover.left-extra,cover.top-extra,cover.right+extra,cover.bottom+extra,paint)
+                    }
+                }
+                paint.alpha=255
                 canvas.drawRect(cover.left.toFloat(),cover.top.toFloat(),cover.right.toFloat(),cover.bottom.toFloat(),paint)
                 // Keep translated glyphs inside the source box; only the background may bleed.
                 canvas.clipRect(left,top,right,bottom)

@@ -36,6 +36,7 @@ internal class GameLingoAutomaticTracker {
     }
     fun observe(zone: String, blocks: List<AutoBlock>, now: Long) {
         expire(now)
+        val priorOrder = current.mapIndexed { index, track -> track.id to index }.toMap()
         val previous = current.filter { it.zone == zone }.toMutableList()
         val next = current.filter { it.zone != zone }.toMutableList()
         for (raw in blocks.take(32)) {
@@ -53,12 +54,18 @@ internal class GameLingoAutomaticTracker {
         val observed = next.filter { it.zone == zone }
         for (old in previous) {
             if (next.size >= 64) break
-            if (old.confirmations < 2 || observed.any { it.block.rect.overlaps(old.block.rect) }) continue
+            if (old.confirmations < 2) continue
+            val conflicting = observed.filter { it.block.rect.overlaps(old.block.rect) }
+            if (conflicting.any { it.confirmations >= 2 }) continue
+            if (conflicting.isNotEmpty()) {
+                next += old.copy(missingSince=old.missingSince ?: now)
+                continue
+            }
             val since = old.missingSince
             if (since != null && now-since >= 800L) continue
             next += old.copy(missingSince=since ?: now)
         }
-        current=next
+        current=next.sortedBy { priorOrder[it.id] ?: Int.MAX_VALUE }
     }
     companion object {
         private fun stableColor(a:Int?,b:Int?):Int? {
@@ -70,7 +77,8 @@ internal class GameLingoAutomaticTracker {
             val a=old.rect;val b=new.rect
             val delta=maxOf(kotlin.math.abs(a.left-b.left),kotlin.math.abs(a.top-b.top),
                 kotlin.math.abs(a.right-b.right),kotlin.math.abs(a.bottom-b.bottom))
-            return new.copy(rect=if(delta<=.002f)a else b,
+            val tolerance=(min(a.height,a.width)*.12f).coerceIn(.002f,.005f)
+            return new.copy(rect=if(delta<=tolerance)a else b,
                 background=stableColor(old.background,new.background),ink=stableColor(old.ink,new.ink))
         }
         fun normalize(text: String) = text.replace(Regex("[\\s\\p{Z}]+")," ").trim()

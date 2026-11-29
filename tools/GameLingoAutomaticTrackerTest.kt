@@ -75,8 +75,10 @@ class GameLingoAutomaticTrackerTest {
         t.observe("A",listOf(a,b),1803200)
         t.observe("A",listOf(a,b),1803300)
         t.observe("A",listOf(a.copy(text="Collect 2/5"),b),1803400)
+        assertTrue(t.tracks.any{it.block.text=="Collect 1/5"&&it.confirmations==2})
+        t.observe("A",listOf(a.copy(text="Collect 2/5"),b),1803500)
         assertTrue(t.tracks.none{it.block.text=="Collect 1/5"})
-        assertTrue(t.tracks.any{it.block.text=="Collect 2/5"})
+        assertTrue(t.tracks.any{it.block.text=="Collect 2/5"&&it.confirmations==2})
     }
     @Test fun smallPositionAndColorChangesDoNotFlicker(){
         val t=GameLingoAutomaticTracker()
@@ -107,15 +109,18 @@ class GameLingoAutomaticTrackerTest {
         assertEquals(id,t.tracks.single().id)
         assertEquals(2,t.tracks.single().confirmations)
         t.observe("A",listOf(block("Let US go.")),300)
-        assertNotEquals(id,t.tracks.single().id)
-        t.observe("A",emptyList(),310)
+        assertTrue(t.tracks.any{it.id==id&&it.confirmations==2})
+        t.observe("A",listOf(block("Let us go.")),310)
+        assertEquals(id,t.tracks.single().id)
+        t.observe("A",emptyList(),320)
+        t.observe("A",emptyList(),1200)
         assertTrue(t.tracks.isEmpty())
-        t.observe("A",listOf(block("Take 1!")),400)
+        t.observe("A",listOf(block("Take 1!")),1300)
         val number=t.tracks.single().id
-        t.observe("A",listOf(block("Take 2!")),500)
+        t.observe("A",listOf(block("Take 2!")),1400)
         assertNotEquals(number,t.tracks.single().id)
         val punctuation=t.tracks.single().id
-        t.observe("A",listOf(block("Take 2?")),600)
+        t.observe("A",listOf(block("Take 2?")),1500)
         assertNotEquals(punctuation,t.tracks.single().id)
     }
     @Test fun multilineLayoutUsesGeometryAndExplicitSpeakerBoundaries() {

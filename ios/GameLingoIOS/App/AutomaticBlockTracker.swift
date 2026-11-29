@@ -43,8 +43,9 @@ struct AutomaticBlockTracker {
         let dx1: CGFloat = abs(a.maxX - b.maxX)
         let dy1: CGFloat = abs(a.maxY - b.maxY)
         let jitter = max(max(dx0, dy0), max(dx1, dy1))
-        return .init(text: new.text, rect: jitter <= 0.002 ? a : b,
-                     layout: jitter <= 0.002 ? old.layout : new.layout,
+        let tolerance = min(0.005, max(0.002, min(a.height, a.width) * 0.12))
+        return .init(text: new.text, rect: jitter <= tolerance ? a : b,
+                     layout: jitter <= tolerance ? old.layout : new.layout,
                      background: stableColor(old.background, new.background),
                      ink: stableColor(old.ink, new.ink))
     }
@@ -56,6 +57,7 @@ struct AutomaticBlockTracker {
     }
     mutating func observe(zone: UUID, blocks: [AutomaticDialogueLayout.Block], now: TimeInterval) {
         expire(now: now)
+        let priorOrder = Dictionary(uniqueKeysWithValues: tracks.enumerated().map { ($0.element.id, $0.offset) })
         var previous = tracks.filter { $0.zone == zone }
         tracks.removeAll { $0.zone == zone }
         for raw in blocks.prefix(32) where tracks.count < Self.maxTracks {
@@ -85,11 +87,25 @@ struct AutomaticBlockTracker {
         // partial reads of a zone. A different block in its place is a change.
         let observed = tracks.filter { $0.zone == zone }
         for var old in previous where old.confirmations >= 2 && tracks.count < Self.maxTracks {
-            guard !observed.contains(where: { Self.overlaps($0.block.rect, old.block.rect) }) else { continue }
+            let conflicting = observed.filter { Self.overlaps($0.block.rect, old.block.rect) }
+            // One inconsistent OCR read is not a confirmed replacement.
+            // Preserve the last translated block until the new reading repeats.
+            if conflicting.contains(where: { $0.confirmations >= 2 }) { continue }
+            if !conflicting.isEmpty {
+                old.missingSince = old.missingSince ?? now
+                tracks.append(old)
+                continue
+            }
             if let since = old.missingSince {
                 if now - since >= Self.disappearanceGrace { continue }
             } else { old.missingSince = now }
             tracks.append(old)
         }
+        // Preserve existing display order even if Vision returns blocks in a different order.
+        tracks = tracks.enumerated().sorted {
+            let lhs = priorOrder[$0.element.id] ?? (priorOrder.count + $0.offset)
+            let rhs = priorOrder[$1.element.id] ?? (priorOrder.count + $1.offset)
+            return lhs < rhs
+        }.map(\.element)
     }
 }
