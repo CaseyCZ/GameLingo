@@ -2189,21 +2189,24 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         for script in ("wire_mobile_update.py", "direct_tv_mode.py"):
             self.assertIn('GameLingoLanguages.ui(activity, "Zkontrolovat aktualizace")', code(TOOLS/script))
 
-    def test_native_update_session_requires_verified_apk_and_system_consent(self):
-        updater = code(TOOLS/"GameLingoTVUpdater.kt")
-        for marker in ("PackageInstaller.SessionParams.MODE_FULL_INSTALL",
-                       "PackageInstaller.SessionParams.USER_ACTION_REQUIRED",
-                       'session.openWrite("base.apk", 0, size)', "session.fsync(out)",
-                       "hex(digest.digest()) == expectedHash", "session.commit(status.intentSender)",
-                       "PendingIntent.FLAG_MUTABLE", "PendingIntent.getBroadcast",
-                       "PackageInstaller.STATUS_PENDING_USER_ACTION", "PackageInstaller.STATUS_SUCCESS",
-                       "PackageInstaller.EXTRA_SESSION_ID", "intent.data != Uri.parse",
-                       "attempt.foreground", "attempt.activity.startActivity(confirmation)",
-                       "attempt.cancelled.set(true)", "abandonSession(id)"):
-            self.assertIn(marker, updater)
-        self.assertNotIn("FileProvider.getUriForFile", updater)
-        for script in ("direct_tv_mode.py", "wire_mobile_update.py"):
-            self.assertIn('<receiver android:name=".GameLingoInstallReceiver" android:exported="false"/>', code(TOOLS/script))
+    def test_native_update_requires_verified_apk_and_system_installer(self):
+        for path in (TOOLS/"GameLingoTVUpdater.kt",
+                     ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt",
+                     ROOT/"android/mobile/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt"):
+            updater = code(path)
+            for marker in ("Intent.ACTION_VIEW", "application/vnd.android.package-archive",
+                           "Intent.FLAG_GRANT_READ_URI_PERMISSION", "FileProvider.getUriForFile",
+                           "hex(digest.digest()) == expectedHash", "signers(archive) == signers(current)",
+                           "code(archive) > code(current)", "a.applicationContext.startActivity(intent)",
+                           "canRequestPackageInstalls()", "requestInstallPermission(a, apk)"):
+                self.assertIn(marker, updater)
+            for marker in ("PackageInstaller.SessionParams", "session.commit(", "GameLingoInstallReceiver"):
+                self.assertNotIn(marker, updater)
+        for platform in ("tv", "mobile"):
+            manifest = code(ROOT/"android"/platform/"app/src/main/AndroidManifest.xml")
+            self.assertIn("androidx.core.content.FileProvider", manifest)
+            self.assertIn('android:grantUriPermissions="true"', manifest)
+            self.assertNotIn("GameLingoInstallReceiver", manifest)
 
     def test_about_notices_and_update_installation_guards(self):
         about = code(TOOLS/"GameLingoAbout.kt")
@@ -2233,7 +2236,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             self.assertIn("a.hasWindowFocus()", permission)
             self.assertIn("unregisterActivityLifecycleCallbacks", permission)
             self.assertIn("hex(digest.digest()) == expectedHash", source)
-            self.assertIn("activeInstall === attempt", source)
+            self.assertIn("cancelled.get()", source)
 
     def test_tv_updater_requires_signed_newer_apk_and_system_consent(self):
         updater = code(TOOLS/"GameLingoTVUpdater.kt")
@@ -2242,7 +2245,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         for marker in ("code(archive) > code(current)", "archive.packageName == ID",
                        "signers(archive) == setOf(next.cert)", "signers(current) == setOf(next.cert)",
                        "hex(digest.digest()) == next.hash", "canRequestPackageInstalls()",
-                       "PackageInstaller.STATUS_PENDING_USER_ACTION", "MAX_APK", "instanceFollowRedirects = false"):
+                       "Intent.ACTION_VIEW", "MAX_APK", "instanceFollowRedirects = false"):
             self.assertIn(marker, updater)
         self.assertIn("GameLingoTVUpdater.checkAtStartup", TV_HOME)
         for marker in ("GameLingoTVUpdater.show",

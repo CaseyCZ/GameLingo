@@ -47,7 +47,6 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Zobrazeni titulku poslanych z telefonu" />
         </service>
         <activity android:name=".GameLingoCameraActivity" android:exported="false" android:screenOrientation="portrait" />
-        <receiver android:name=".GameLingoInstallReceiver" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/gamelingo_update_paths" />
         </provider>

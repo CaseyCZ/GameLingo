@@ -32,7 +32,7 @@ def patch_mobile_update(folder):
         raise RuntimeError("Mobile manifest application anchor changed")
     if 'android:name="android.permission.REQUEST_INSTALL_PACKAGES"' not in xml:
         xml = xml.replace("<application", '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application', 1)
-    xml = xml.replace("</application>", """    <receiver android:name=".GameLingoInstallReceiver" android:exported="false"/>\n        <provider android:name="androidx.core.content.FileProvider"
+    xml = xml.replace("</application>", """    <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates" android:exported="false"
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS"

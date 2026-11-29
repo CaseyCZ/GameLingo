@@ -9,10 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.pm.PackageInstaller
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -233,40 +229,10 @@ object GameLingoTVUpdater {
         }.apply { name = "gamelingo-tv-update-check"; isDaemon = true }.start()
     }
 
-    // The PackageInstaller callback is explicit and private to this app. A persisted
-    // session/nonce lets a final result survive replacement of the old app process.
-    private const val RESULT_ACTION = "cz.titulky.tv.GAMELINGO_INSTALL_RESULT"
-    private fun installPrefs(c: Context) = c.getSharedPreferences("gamelingo_install_session", Context.MODE_PRIVATE)
-    private class InstallAttempt(val activity: Activity, val progress: AlertDialog, val apk: File) {
-        val cancelled = AtomicBoolean(false)
-        @Volatile var sessionId = -1
-        @Volatile var foreground = true
-        var confirmationStarted = false
-        lateinit var observer: android.app.Application.ActivityLifecycleCallbacks
-    }
-    private var activeInstall: InstallAttempt? = null // main thread only
-
-    private fun finishAttempt(attempt: InstallAttempt) {
-        if (activeInstall !== attempt) return
-        activeInstall = null
-        attempt.activity.application.unregisterActivityLifecycleCallbacks(attempt.observer)
-        if (attempt.progress.isShowing) attempt.progress.dismiss()
-        working.set(false)
-    }
-
-    private fun abandon(c: Context, id: Int) {
-        if (id >= 0) runCatching { c.packageManager.packageInstaller.abandonSession(id) }
-    }
-
-    private fun clearSession(c: Context, id: Int) {
-        val prefs = installPrefs(c)
-        if (prefs.getInt("session", -1) == id) prefs.edit().remove("session").remove("nonce").apply()
-    }
-
     private fun install(a: Activity, apk: File) {
         if (!alive(a)) return
         if (busy()) { message(a, tr(a, "Nejdříve zastav překlad.")); return }
-        // Resolve source permission before committing a native installer session.
+        // Check permission before opening the system APK installer.
         if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
             requestInstallPermission(a, apk)
             return
@@ -321,184 +287,70 @@ object GameLingoTVUpdater {
             }.show()
     }
 
+    // Hand off the verified APK to the platform installer (ACTION_VIEW),
+    // with a read-only content URI. No app-owned installation session.
     private fun confirmInstall(a: Activity, apk: File) {
         if (!alive(a)) return
         if (busy()) { message(a, tr(a, "Nejdříve zastav překlad.")); return }
         if (!working.compareAndSet(false, true)) { message(a, tr(a, "Jiná aktualizace již probíhá.")); return }
-        val app = a.applicationContext
+        val cancelled = AtomicBoolean(false)
         val progress = AlertDialog.Builder(a).setTitle(tr(a, "Aktualizace GameLingo"))
             .setMessage(tr(a, "Čekám na systémový souhlas"))
-            .setNegativeButton(tr(a, "Zrušit"), null).create()
-        val attempt = InstallAttempt(a, progress, apk)
-        activeInstall = attempt
-        attempt.observer = object : android.app.Application.ActivityLifecycleCallbacks {
-            override fun onActivityCreated(activity: Activity, state: android.os.Bundle?) {}
-            override fun onActivityStarted(activity: Activity) {}
-            override fun onActivityResumed(activity: Activity) {
-                if (activity !== a) return
-                attempt.foreground = true
-                // Some TV installers return without a final callback after
-                // permission changes or cancellation. Release the UI lock
-                // only after returning to the initiating foreground screen.
-                if (attempt.confirmationStarted) a.window.decorView.postDelayed({
-                    if (activeInstall === attempt && alive(a) && attempt.foreground && a.hasWindowFocus()) {
-                        abandon(app, attempt.sessionId)
-                        clearSession(app, attempt.sessionId)
-                        finishAttempt(attempt)
-                        if (!busy()) {
-                            if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls())
-                                requestInstallPermission(a, attempt.apk)
-                            else message(a, tr(a, "Instalace nebyla povolena. APK je stažená; otevři aktualizaci znovu."))
-                        }
-                    }
-                }, 15000L)
-            }
-            override fun onActivityPaused(activity: Activity) {
-                if (activity !== a) return
-                attempt.foreground = false
-                if (!attempt.confirmationStarted) attempt.cancelled.set(true)
-            }
-            override fun onActivityStopped(activity: Activity) {}
-            override fun onActivitySaveInstanceState(activity: Activity, state: android.os.Bundle) {}
-            override fun onActivityDestroyed(activity: Activity) {
-                if (activity !== a) return
-                if (!attempt.confirmationStarted) attempt.cancelled.set(true)
-                finishAttempt(attempt)
-            }
-        }
-        a.application.registerActivityLifecycleCallbacks(attempt.observer)
-        progress.setOnCancelListener { attempt.cancelled.set(true) }
-        progress.show()
-        progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-            attempt.cancelled.set(true)
-            progress.dismiss()
-        }
+            .setNegativeButton(tr(a, "Zrušit")) { _, _ -> cancelled.set(true) }.show()
+        progress.setOnCancelListener { cancelled.set(true) }
         Thread {
-            var id = -1
-            var committed = false
             val result = runCatching {
                 require(apk.isFile && apk.length() in 1L..MAX_APK)
+                require(apk.canonicalFile.parentFile == File(a.cacheDir, "gamelingo-updates").canonicalFile)
                 val expectedHash = apk.name.removePrefix("verified-").removeSuffix(".apk")
                 require(hashPattern.matches(expectedHash) && apk.name == "verified-" + expectedHash + ".apk")
+                val digest = MessageDigest.getInstance("SHA-256")
+                val size = apk.length()
+                var copied = 0L
+                apk.inputStream().use { input ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        require(!cancelled.get() && alive(a)) { "Stahování zrušeno." }
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        copied += n
+                        require(copied <= size && copied <= MAX_APK)
+                        digest.update(buffer, 0, n)
+                    }
+                }
+                require(copied == size && hex(digest.digest()) == expectedHash) { "Kontrolní součet APK nesouhlasí." }
                 val archive = a.packageManager.getPackageArchiveInfo(apk.path, flags()) ?: error("APK není čitelná.")
                 val current = installed(a)
                 require(a.packageName == ID && archive.packageName == ID &&
                     code(archive) > code(current) && signers(archive).isNotEmpty() && signers(archive) == signers(current)) {
                     "Podpis, identita nebo verze APK nesouhlasí."
                 }
-                val installer = app.packageManager.packageInstaller
-                val prefs = installPrefs(app)
-                val previous = prefs.getInt("session", -1)
-                // A new explicit attempt may discard an orphaned, unconfirmed session.
-                // Do not replace a session still known to this process.
-                if (previous >= 0) {
-                    if (installer.getSessionInfo(previous) != null) abandon(app, previous)
-                    clearSession(app, previous)
-                }
-                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                    setAppPackageName(ID)
-                    setSize(apk.length())
-                    if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
-                }
-                id = installer.createSession(params)
-                attempt.sessionId = id
-                val nonce = java.util.UUID.randomUUID().toString()
-                check(prefs.edit().putInt("session", id).putString("nonce", nonce).commit())
-                installer.openSession(id).use { session ->
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    val size = apk.length()
-                    var copied = 0L
-                    apk.inputStream().use { input ->
-                        session.openWrite("base.apk", 0, size).use { out ->
-                            val buffer = ByteArray(65536)
-                            while (true) {
-                                require(!attempt.cancelled.get() && alive(a)) { "Stahování zrušeno." }
-                                val n = input.read(buffer)
-                                if (n < 0) break
-                                copied += n
-                                require(copied <= size && copied <= MAX_APK)
-                                digest.update(buffer, 0, n)
-                                out.write(buffer, 0, n)
-                            }
-                            require(copied == size && hex(digest.digest()) == expectedHash) { "Kontrolní součet APK nesouhlasí." }
-                            session.fsync(out)
+                androidx.core.content.FileProvider.getUriForFile(a, a.packageName + ".updates", apk)
+            }
+            a.runOnUiThread {
+                working.set(false)
+                if (!alive(a) || cancelled.get() || !progress.isShowing) return@runOnUiThread
+                val foreground = a.hasWindowFocus() || progress.window?.decorView?.hasWindowFocus() == true
+                progress.dismiss()
+                if (!foreground) return@runOnUiThread
+                if (busy()) { message(a, tr(a, "Nejdříve zastav překlad.")); return@runOnUiThread }
+                result.fold(onSuccess = { uri ->
+                    if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
+                        requestInstallPermission(a, apk)
+                    } else {
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            clipData = android.content.ClipData.newRawUri("GameLingo APK", uri)
                         }
+                        runCatching { a.applicationContext.startActivity(intent) }
+                            .onFailure { message(a, tr(a, "Systémový instalátor nelze otevřít.")) }
                     }
-                    require(!attempt.cancelled.get() && alive(a) && !busy()) { "Stahování zrušeno." }
-                    val callback = Intent(app, GameLingoInstallReceiver::class.java).apply {
-                        action = RESULT_ACTION
-                        data = Uri.parse("gamelingo-install://" + ID + "/" + id + "/" + nonce)
-                    }
-                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                        (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                    val status = PendingIntent.getBroadcast(app, id, callback, flags)
-                    session.commit(status.intentSender)
-                    committed = true
-                }
+                }, onFailure = {
+                    message(a, tr(a, "Aktualizace nebyla nainstalována:") + " " + (it.message ?: ""))
+                })
             }
-            if (!committed) {
-                abandon(app, id)
-                clearSession(app, id)
-                a.runOnUiThread {
-                    finishAttempt(attempt)
-                    if (alive(a) && !attempt.cancelled.get()) {
-                        message(a, tr(a, "Aktualizace nebyla nainstalována:") + " " +
-                            updateError(a, result.exceptionOrNull() ?: IllegalStateException()))
-                    }
-                }
-            }
-        }.apply { name = "gamelingo-native-install"; isDaemon = true }.start()
-    }
-
-    internal fun installResult(context: Context, intent: Intent) {
-        if (intent.action != RESULT_ACTION) return
-        val prefs = installPrefs(context)
-        val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
-        val nonce = prefs.getString("nonce", null) ?: return
-        if (id < 0 || prefs.getInt("session", -1) != id ||
-            intent.data != Uri.parse("gamelingo-install://" + ID + "/" + id + "/" + nonce)) return
-        val attempt = activeInstall?.takeIf { it.sessionId == id }
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirmation = if (Build.VERSION.SDK_INT >= 33)
-                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-            else {
-                @Suppress("DEPRECATION")
-                intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-            }
-            // Only open the system confirmation while the initiating activity is
-            // actively visible; otherwise retain the APK for a new explicit attempt.
-            if (attempt != null && alive(attempt.activity) && attempt.foreground &&
-                !attempt.cancelled.get() && !busy() && confirmation != null &&
-                (attempt.activity.hasWindowFocus() || attempt.progress.window?.decorView?.hasWindowFocus() == true)) {
-                attempt.confirmationStarted = true
-                attempt.progress.dismiss()
-                if (runCatching { attempt.activity.startActivity(confirmation) }.isSuccess) return
-            }
-            abandon(context, id)
-            clearSession(context, id)
-            attempt?.let {
-                finishAttempt(it)
-                if (alive(it.activity) && it.foreground && !it.cancelled.get())
-                    message(it.activity, tr(it.activity, "Systémový instalátor nelze otevřít."))
-            }
-            return
-        }
-        clearSession(context, id)
-        // Self-updates can kill the old process before this callback. Keep a
-        // non-sensitive status for the next start, not an assumption of success.
-        prefs.edit().putInt("last_status", status).apply()
-        if (attempt == null) return
-        val a = attempt.activity
-        finishAttempt(attempt)
-        if (!alive(a)) return
-        if (status == PackageInstaller.STATUS_SUCCESS) {
-            Toast.makeText(a, tr(a, "Nainstalováno:") + " " + runCatching { installed(a).versionName }.getOrDefault(""), Toast.LENGTH_LONG).show()
-        } else if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls() && attempt.foreground) {
-            requestInstallPermission(a, attempt.apk)
-        } else if (attempt.foreground) {
-            message(a, tr(a, "Aktualizace nebyla nainstalována:") + " (" + status + ")")
-        }
+        }.start()
     }
 
     private fun download(a: Activity, next: Update) {
@@ -585,12 +437,5 @@ object GameLingoTVUpdater {
                 }, onFailure = { file?.delete(); message(a, tr(a, "Aktualizace nebyla nainstalována:") + " " + updateError(a, it)) })
             }
         }.apply { name = "gamelingo-tv-update-download"; isDaemon = true }.start()
-    }
-}
-
-/** System callback only; non-exported in both generated manifests. */
-class GameLingoInstallReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        GameLingoTVUpdater.installResult(context, intent)
     }
 }

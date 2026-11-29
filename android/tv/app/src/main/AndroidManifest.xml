@@ -54,7 +54,6 @@
         </receiver>
         <activity android:name=".GameLingoScreenConsentActivity" android:exported="false" />
         <service android:name=".GameLingoScreenTranslationService" android:exported="false" android:foregroundServiceType="mediaProjection" />
-        <receiver android:name=".GameLingoInstallReceiver" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/gamelingo_update_paths" />
         </provider>
