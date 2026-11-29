@@ -20,3 +20,24 @@ Vlastní veřejný klient 920f5337-cc81-4e3f-a391-cd9ec926c2b9 prošel ručními
 Jednorázový import zdrojů úspěšně skončil v běhu 46262128013. Odstraňujeme již nepotřebný import workflow s oprávněním contents:write; zachováváme původní kontrolu, která povoluje pouze build a publish workflow. První nezávislé CI 46265898030 zastavila tato kontrola (186 strukturálních testů, jediný neúspěšný test). Nový běh musí ověřit všechny tři balíčky. Master beze změny.
 
 CI 46266193546: regresní testy prošly, Android/TV selhaly kvůli pořadí transformací zabezpečeného úložiště. Oprava zachovává šifrování Android Keystore, přejmenovává klíče až po bezpečnostní transformaci a izoluje expiraci nového klienta. Regresní test nyní ověřuje jejich skutečnou kombinaci.
+
+### Audit identifikátorů a migrace (body 4–6)
+
+Rozdělení podle kompatibility, nikoli globální nahrazování názvů:
+
+| Identifikátor | Rozhodnutí |
+|---|---|
+| iOS cz.caseycz.gamelingo.ios, Android cz.caseycz.gamelingo.mobile, TV cz.caseycz.gamelingo.tv | Zachovat přesně; aktualizace existujících instalací. |
+| iOS PlayCaptionTV / PlayCaptionDevice, label cz.caseycz.playcaption.udp | Přejmenovat v samostatném čistě refaktorovacím commitu po zeleném baseline CI. Projít všechny Swift reference, testy, XcodeGen a build skripty. |
+| iOS Keychain cz.caseycz.playcaption.tvpairing | Migrovat jednotlivé účty bez ztráty tajemství. Nejprve nový záznam, legacy číst jen při errSecItemNotFound. Potvrdit zápis před smazáním starého. Odpojení musí odstranit oba záznamy a zabránit obnovení odvolaného párování. Nepřejmenovávat naslepo. |
+| TV SharedPreferences playcaption_iphone_receiver | Zachovat do samostatné transakční migrace; AES-GCM alias cz.caseycz.gamelingo.tv.pairing.v1 již patří GameLingo. Prověřit AAD, reset a revokaci. |
+| Android gamelingo_tv_receiver a alias cz.caseycz.gamelingo.receiver.v1 | Již vlastní; neměnit. |
+| Android namespace cz.titulky.tv | Blokováno nativním ABI: vendor/playcaption/native/pcobraz.c exportuje Java_cz_titulky_tv_PametObraz_zapni, _stav, _barvy. Přesunout namespace až s kompatibilním vlastním shimem a kontrolou exportů pro arm64-v8a i armeabi-v7a. |
+| Chiaki com.metallic.chiaki.lib | Zachovat JNI kontrakt a původní atribuci; nesouvisí s veřejným applicationId. |
+| PLAYCAPTION_TV, PC* wire identifikátory | Zachovat jako verzované kompatibilní síťové identifikátory; změna není nutná pro vlastnictví aplikace. |
+
+Bod 5: nový OAuth klient má izolované klíče a vyžaduje nové přihlášení; žádný přenos starého refresh tokenu. Ostatní profily a párování migrovat samostatně. Fyzické akceptační testy: aktualizace bez odinstalování, starý telefon/nová TV a opačně, restart, odpojení a revokace, profily více konzolí. Při selhání zápisu nebo dešifrování nesmí být uživatel považován za úspěšně spárovaného.
+
+Bod 6: původní zdrojová dokumentace a build_chiaki.py jsou nyní ve vendor/playcaption/native. Lock uvádí NDK r21e; před výměnou je třeba ověřit přesný zdroj, licenční pokrytí, podporované kryptografické závislosti, JNI exporty a 16KB ELF/ZIP alignment. Staré binárky zatím neměnit.
+
+Pořadí: zelený nezávislý build → neperzistentní iOS názvy → migrace pairing storage s testy → vlastní nativní build a ABI → případná migrace Android namespace. Neoslabovat testy ani neměnit podpisové klíče.
