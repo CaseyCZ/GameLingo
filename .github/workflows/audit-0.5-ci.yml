@@ -11,7 +11,7 @@ on:
       - "tests/**"
       - "shared/**"
       - "vendor/**"
-      - ".github/workflows/audit-0.5-ci.yml"
+      - ".github/workflows/**"
   pull_request:
     branches: [Master]
     paths:
@@ -20,7 +20,7 @@ on:
       - "tests/**"
       - "shared/**"
       - "vendor/**"
-      - ".github/workflows/audit-0.5-ci.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 # Preserve the original workflow identity and versionCode run-number sequence.
