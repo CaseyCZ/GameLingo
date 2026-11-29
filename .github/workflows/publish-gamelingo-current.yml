@@ -106,13 +106,14 @@ jobs:
           test "$(gh api "repos/$REPO/branches/Master" --jq .commit.sha)" = "$SOURCE"
           mkdir -p release
           gh run download "$RUN" -R "$REPO" -n "GameLingo-v${GAMELINGO_VERSION}-dev-all-installers" -D release
-          files=(GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk SHA256SUMS.txt)
+          files=(GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk GameLingo-Windows-x64-Setup.exe GameLingo-Windows-x64-Portable.zip SHA256SUMS.txt)
           for name in "${files[@]}"; do test -s "release/$name"; done
           (cd release && sha256sum --strict -c SHA256SUMS.txt)
-          for name in "${files[@]:0:3}"; do
-            unzip -t "release/$name" >/dev/null
+          for name in "${files[@]:0:5}"; do
             (cd release && grep -Fx "$(sha256sum "$name")" SHA256SUMS.txt)
+            case "$name" in *.apk|*.ipa|*.zip) unzip -t "release/$name" >/dev/null;; *.exe) test "$(head -c 2 "release/$name")" = MZ;; esac
           done
+          python3 tools/release_notes.py --verify release/GameLingo-Windows-x64-Portable.zip
           python3 tools/create_tv_update_manifest.py "release/GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk" "$TAG" "$GAMELINGO_VERSION" release/GameLingo-TV-update.json
           python3 tools/create_tv_update_manifest.py "release/GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk" "$TAG" "$GAMELINGO_VERSION" release/GameLingo-Android-update.json --variant mobile
           python3 tools/create_ios_update_manifest.py "release/GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" "$TAG" "$GAMELINGO_VERSION" "$GAMELINGO_BUILD" release/GameLingo-iOS-update.json
@@ -121,7 +122,7 @@ jobs:
           # GameLingo ${GAMELINGO_VERSION} TEST
           Překlad herních titulků a textů v reálném čase.
 
-          - iOS (IPA k vlastnímu podepsání), Android a Google TV (APK).
+          - iOS (IPA k vlastnímu podepsání), Android a Google TV (APK), Windows x64 (nepodepsaný instalátor EXE a portable ZIP).
           - Aktualizace v aplikaci, nastavitelné OCR oblasti, profily a slovníky.
           - Testovací vydání; fyzické a licenční ověření není dokončeno. Používej důvěryhodnou domácí síť. Spárovaný přenos obsahu titulků používá AES-GCM; volitelný starší režim přijímače není šifrovaný.
 
@@ -156,11 +157,14 @@ jobs:
             done
           fi
           gh release view "$TAG" -R "$REPO" --json assets > published-assets.json
-          test "$(jq '.assets | length' published-assets.json)" = 7
+          test "$(jq '.assets | length' published-assets.json)" = 9
           for name in "${files[@]}"; do
             actual="$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .size' published-assets.json)"
             test "$actual" = "$(stat -c%s "release/$name")"
           done
+          # The Windows updater requires GitHub-provided SHA-256 asset metadata.
+          windows_digest="$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.assets[] | select(.name == "GameLingo-Windows-x64-Setup.exe") | .digest')"
+          test "$windows_digest" = "sha256:$(sha256sum release/GameLingo-Windows-x64-Setup.exe | cut -d' ' -f1)"
           mkdir -p published
           gh release download "$TAG" -R "$REPO" -D published
           for name in "${files[@]}"; do cmp "release/$name" "published/$name"; done

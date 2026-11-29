@@ -1,0 +1,87 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using Tesseract;
+using GameLingo.Core;
+
+namespace GameLingo.Windows;
+internal sealed class Capture : IDisposable
+{
+    private readonly TesseractEngine engine;
+    private readonly DesktopGpuCapture? gpu;
+    private readonly GameLingo.Core.FrameMemo<(Rectangle Region,bool Automatic)> memo=new(10);
+    // Exact pixel digest: never accept approximate similarity for subtitle characters.
+    private static string Fingerprint(Bitmap bitmap)
+    {
+        using var hash=System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var rect=new Rectangle(0,0,bitmap.Width,bitmap.Height);
+        var bits=bitmap.LockBits(rect,ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+        byte[]? row=null;
+        try{
+            int size=checked(bitmap.Width*4);
+            row=System.Buffers.ArrayPool<byte>.Shared.Rent(size);
+            for(int y=0;y<bitmap.Height;y++){
+                System.Runtime.InteropServices.Marshal.Copy(IntPtr.Add(bits.Scan0,checked(y*bits.Stride)),row,0,size);
+                hash.AppendData(row,0,size);
+            }
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }finally{bitmap.UnlockBits(bits);if(row!=null)System.Buffers.ArrayPool<byte>.Shared.Return(row,clearArray:true);}
+    }
+    public string Backend => gpu == null ? "GDI" : "DXGI / D3D11";
+    public Capture(string source, Rectangle bounds, bool useGpu)
+    {
+        var language=source switch{"en"=>"eng","de"=>"deu","fr"=>"fra","es"=>"spa","it"=>"ita","pt"=>"por",_=>throw new ArgumentException()};
+        engine=new TesseractEngine(Path.Combine(AppContext.BaseDirectory,"tessdata"),language,EngineMode.LstmOnly);
+        try { if(useGpu) gpu=new DesktopGpuCapture(bounds); } catch { engine.Dispose(); throw; }
+    }
+    public string? Read(Rectangle rect,bool automatic)
+    {
+        if(rect.Width<4||rect.Height<4||rect.Width>7680||rect.Height>4320)return "";
+        using var bitmap=gpu != null ? gpu.Read(rect) : ReadGdi(rect);
+        if(bitmap == null)return null;
+        // Bound work for 4K displays and scale small subtitle strips for OCR.
+        var scale=Math.Min(2.0,Math.Min(1920.0/rect.Width,1080.0/rect.Height));
+        using var scaled=new Bitmap(bitmap,Math.Max(1,(int)(rect.Width*scale)),Math.Max(1,(int)(rect.Height*scale)));
+        var key=(rect,automatic);var fingerprint=Fingerprint(scaled);
+        if(memo.TryGet(key,fingerprint,out var previous))return previous;
+        using var stream=new MemoryStream();scaled.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+        using var pix=Pix.LoadFromMemory(stream.ToArray());
+        using var page=engine.Process(pix,automatic?PageSegMode.SparseText:PageSegMode.SingleBlock);
+        string text=page.GetMeanConfidence()<.40f?"":page.GetText().Trim();
+        memo.Put(key,fingerprint,text);
+        return text;
+    }
+    public System.Collections.Generic.IReadOnlyList<TextLine>? DetectLines(Rectangle bounds)
+    {
+        // Only inspect the lower half of the explicitly selected source, never upload OCR data.
+        var rect=new Rectangle(bounds.X,bounds.Y+bounds.Height/2,bounds.Width,bounds.Height-bounds.Height/2);
+        using var bitmap=gpu != null ? gpu.Read(rect) : ReadGdi(rect);
+        if(bitmap==null)return null;
+        double scale=Math.Min(1.0,1920.0/rect.Width);
+        using var scaled=new Bitmap(bitmap,Math.Max(1,(int)(rect.Width*scale)),Math.Max(1,(int)(rect.Height*scale)));
+        using var stream=new MemoryStream();scaled.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+        using var pix=Pix.LoadFromMemory(stream.ToArray());
+        using var page=engine.Process(pix,PageSegMode.SparseText);
+        using var iter=page.GetIterator();
+        var lines=new System.Collections.Generic.List<TextLine>();
+        iter.Begin();
+        do {
+            var text=iter.GetText(PageIteratorLevel.TextLine)?.Trim();
+            if(string.IsNullOrEmpty(text)||!iter.TryGetBoundingBox(PageIteratorLevel.TextLine,out var box))continue;
+            var region=new GameLingo.Core.Region((double)box.X1/scaled.Width,
+                ((double)box.Y1/scaled.Height*rect.Height+rect.Y-bounds.Y)/bounds.Height,
+                (double)box.Width/scaled.Width,(double)box.Height/scaled.Height*rect.Height/bounds.Height);
+            lines.Add(new TextLine(region,text,iter.GetConfidence(PageIteratorLevel.TextLine)));
+        }while(lines.Count<100&&iter.Next(PageIteratorLevel.TextLine));
+        return lines;
+    }
+    private static Bitmap ReadGdi(Rectangle rect)
+    {
+        var bitmap=new Bitmap(rect.Width,rect.Height,PixelFormat.Format24bppRgb);
+        try{using var graphics=Graphics.FromImage(bitmap);graphics.CopyFromScreen(rect.Location,System.Drawing.Point.Empty,rect.Size,CopyPixelOperation.SourceCopy);return bitmap;}
+        catch{bitmap.Dispose();throw;}
+    }
+    public void ResetFrame(){gpu?.ResetFrame();memo.Clear();}
+    public void Dispose(){gpu?.Dispose();engine.Dispose();}
+}

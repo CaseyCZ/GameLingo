@@ -1,0 +1,371 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using GameLingo.Core;
+using Region=GameLingo.Core.Region;
+using Forms=System.Windows.Forms;
+using MessageBox=System.Windows.MessageBox;
+namespace GameLingo.Windows;
+
+public partial class MainWindow : Window
+{
+    private readonly Profiles store=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","profiles.json"));
+    private readonly TranslationMemory memory=new();
+    private List<Profile> profiles=[];
+    private Profile active=new();
+    private List<Zone> zones=[];
+    private readonly List<Overlay> overlays=[];
+    private CancellationTokenSource? session;
+    private CancellationTokenSource? updateSession;
+    private Forms.NotifyIcon? tray;
+    private nint hwnd;
+    private bool ready, hotkey, closing, storageOk=true;
+    private string ui="cs";
+    private string T(string cs,string en,string sk)=>ui=="en"?en:ui=="sk"?sk:cs;
+    private static readonly string[] fg=["#FFFFFF","#FACC15","#67E8F9","#86EFAC"];
+    private static readonly string[] bg=["#D9000000","#F0000000","#B51E293B","#00000000"];
+    public MainWindow()
+    {
+        InitializeComponent();
+        try{profiles=store.Load();}catch(Exception){profiles=[new()];storageOk=false;}
+        if(!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","profiles.json"))){
+            var language=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            profiles[0].Ui=language is "cs" or "sk"?language:"en";
+        }
+        Ui.ItemsSource=new[]{"cs","en","sk"};
+        GameLanguage.ItemsSource=Profile.Sources;TargetLanguage.ItemsSource=Profile.Targets;
+        ForegroundChoice.ItemsSource=fg;BackgroundChoice.ItemsSource=bg;
+        ready=true;
+        RefreshSourcesList(); RefreshProfiles(0);
+        if(!storageOk)Status.Text=T("Poškozený soubor profilů – ukládání blokováno.","Invalid profile file – saving blocked.","Poškodený súbor profilov – ukladanie blokované.");
+        SourceInitialized+=(_,_)=>{
+            hwnd=new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(hwnd).AddHook(WindowMessage);
+            hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
+            tray=new Forms.NotifyIcon{Icon=SystemIcons.Application,Text="GameLingo",Visible=true};
+            tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>{Stop();Restore();});
+            var menu=new Forms.ContextMenuStrip();
+            menu.Items.Add("GameLingo",null,(_,_)=>Dispatcher.Invoke(()=>{Stop();Restore();}));
+            menu.Items.Add("Stop / Zastavit",null,(_,_)=>Dispatcher.Invoke(Stop));
+            menu.Items.Add("Exit / Ukončit",null,(_,_)=>Dispatcher.Invoke(Close));
+            tray.ContextMenuStrip=menu;
+        };
+        StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&tray!=null)Hide();};
+        Closing+=(_,_)=>{closing=true;updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,1);if(tray!=null){tray.Visible=false;tray.Dispose();}};
+    }
+    private nint WindowMessage(nint h,int message,nint w,nint l,ref bool handled)
+    {
+        if(message==0x0312 && w==1){handled=true;Stop();Restore();}
+        return 0;
+    }
+    private void Restore(){Show();WindowState=WindowState.Normal;Activate();}
+    private void ApplyLanguage()
+    {
+        UiLabel.Text=T("Jazyk aplikace","App language","Jazyk aplikácie");
+        ProfileLabel.Text=T("Herní profily","Game profiles","Herné profily");
+        NewProfile.Content=T("Nový","New","Nový");SaveProfile.Content=T("Uložit","Save","Uložiť");DeleteProfile.Content=T("Smazat","Delete","Odstrániť");
+        SourceLabel.Text=T("Zdroj obrazu · monitor nebo viditelné okno","Capture source · monitor or visible window","Zdroj obrazu · monitor alebo viditeľné okno");
+        RefreshSources.Content=T("Obnovit seznam","Refresh sources","Obnoviť zoznam");
+        GameLabel.Text=T("Jazyk hry","Game language","Jazyk hry");TargetLabel.Text=T("Jazyk překladu","Target language","Jazyk prekladu");
+        GpuCapture.Content=T("GPU snímání (DXGI / D3D11)","GPU capture (DXGI / D3D11)","GPU snímanie (DXGI / D3D11)");
+        Automatic.Content=T("Automatický OCR (stabilizace textu)","Automatic OCR (text stabilization)","Automatické OCR (stabilizácia textu)");
+        Cache.Content=T("Překladová cache v paměti","In-memory translation cache","Prekladová cache v pamäti");
+        RegionsLabel.Text=T("Oblasti překladu (1–10)","Translation regions (1–10)","Oblasti prekladu (1–10)");
+        AddZone.Content=T("Přidat","Add","Pridať");RemoveZone.Content=T("Odebrat","Remove","Odobrať");
+        DetectRegion.Content=T("Najít oblast titulků automaticky","Find subtitle region automatically","Nájsť oblasť titulkov automaticky");
+        InputRegion.Content=T("Vybrat OCR","Select OCR","Vybrať OCR");OutputRegion.Content=T("Vybrat titulky","Select subtitles","Vybrať titulky");
+        StyleLabel.Text=T("Vzhled titulků","Subtitle appearance","Vzhľad titulkov");
+        SizeLabel.Text=T("Velikost písma","Font size","Veľkosť písma");
+        ForegroundLabel.Text=T("Barva textu","Text color","Farba textu");BackgroundLabel.Text=T("Pozadí","Background","Pozadie");
+        GlossaryLabel.Text=T("Slovník: originál | chybný překlad | správný překlad","Glossary: original | wrong translation | corrected translation","Slovník: originál | chybný preklad | správny preklad");
+        ConsentText.Text=T("Povolím odesílat OCR text a jazyky službě Google přes HTTPS. Nesnímej citlivý obsah.","Allow OCR text and language codes to be sent to Google over HTTPS. Avoid sensitive content.","Povolím odosielať OCR text a jazyky službe Google cez HTTPS. Nesnímaj citlivý obsah.");
+        StartButton.Content=T("▶ Spustit překlad","▶ Start translation","▶ Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");
+        ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");Updates.Content=T("Zkontrolovat aktualizace","Check for updates","Skontrolovať aktualizácie");
+        ReleasesButton.Content=T("Historie vydání","Release history","História vydaní");
+        Help.Text=T("Ctrl+Alt+F8 zastaví překlad. Používej okno nebo borderless fullscreen. Snímaná oblast nesmí překrývat titulky.","Ctrl+Alt+F8 stops translation. Use windowed or borderless fullscreen. Capture regions must not overlap subtitle regions.","Ctrl+Alt+F8 zastaví preklad. Použi okno alebo borderless fullscreen. Snímaná oblasť nesmie prekrývať titulky.");
+        RefreshZones(ZoneList.SelectedIndex);
+    }
+    private void UiChanged(object s,SelectionChangedEventArgs e){if(ready&&Ui.SelectedItem is string v){ui=v;ApplyLanguage();}}
+    private void RefreshSourcesList(){Display.ItemsSource=Native.Sources();Display.SelectedIndex=0;}
+    private void RefreshClicked(object s,RoutedEventArgs e)=>RefreshSourcesList();
+    private void DisplayChanged(object s,SelectionChangedEventArgs e){if(ready)Status.Text="—";}
+    private void RefreshProfiles(int index)
+    {
+        ProfileList.ItemsSource=null;ProfileList.ItemsSource=profiles;ProfileList.SelectedIndex=index;
+    }
+    private void ProfileChanged(object s,SelectionChangedEventArgs e)
+    {
+        if(!ready||ProfileList.SelectedItem is not Profile p)return;
+        active=p;ProfileName.Text=p.Name;GameLanguage.SelectedItem=p.Source;TargetLanguage.SelectedItem=p.Target;
+        Ui.SelectedItem=p.Ui;GpuCapture.IsChecked=p.GpuCapture;Automatic.IsChecked=p.Automatic;Cache.IsChecked=p.Cache;FontSizeSlider.Value=p.FontSize;
+        ForegroundChoice.SelectedItem=p.Foreground;BackgroundChoice.SelectedItem=p.Background;
+        Glossary.Text=string.Join(Environment.NewLine,p.Glossary.Select(g=>$"{g.Original} | {g.Incorrect} | {g.Correct}"));
+        zones=[..p.Zones];RefreshZones(0);
+    }
+    private Profile Current()
+    {
+        var rules=new List<GlossaryRule>();
+        foreach(var line in Glossary.Text.Split('\n',StringSplitOptions.RemoveEmptyEntries)){
+            if(string.IsNullOrWhiteSpace(line))continue;
+            var parts=line.Split('|',StringSplitOptions.TrimEntries);
+            if(parts.Length!=3)throw new InvalidDataException("Glossary: original | incorrect | correct");
+            rules.Add(new(parts[0],parts[1],parts[2]));
+        }
+        var p=new Profile{Name=ProfileName.Text.Trim(),Source=(string)GameLanguage.SelectedItem,Target=(string)TargetLanguage.SelectedItem,
+            Ui=ui,GpuCapture=GpuCapture.IsChecked==true,Automatic=Automatic.IsChecked==true,Cache=Cache.IsChecked==true,FontSize=FontSizeSlider.Value,
+            Foreground=(string)ForegroundChoice.SelectedItem,Background=(string)BackgroundChoice.SelectedItem,Zones=[..zones],Glossary=rules};
+        if(!p.Valid)throw new InvalidDataException("Invalid profile.");
+        return p;
+    }
+    private void NewProfileClicked(object s,RoutedEventArgs e){if(profiles.Count>=100)return;profiles.Add(new(){Name="Profile "+(profiles.Count+1),Ui=ui});RefreshProfiles(profiles.Count-1);}
+    private void SaveClicked(object s,RoutedEventArgs e)
+    {
+        try{if(!storageOk)throw new InvalidDataException("Original profile file is invalid.");
+            var index=ProfileList.SelectedIndex;var p=Current();var next=new List<Profile>(profiles);next[index]=p;store.Save(next);profiles=next;RefreshProfiles(index);Status.Text=T("Uloženo.","Saved.","Uložené.");}
+        catch(Exception ex){Status.Text=ex.Message;}
+    }
+    private void DeleteClicked(object s,RoutedEventArgs e)
+    {
+        if(profiles.Count<=1||!storageOk||MessageBox.Show(T("Smazat profil?","Delete profile?","Odstrániť profil?"),"GameLingo",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+        try{var next=new List<Profile>(profiles);next.RemoveAt(ProfileList.SelectedIndex);store.Save(next);profiles=next;RefreshProfiles(0);}catch(Exception ex){Status.Text=ex.Message;}
+    }
+    private void RefreshZones(int selected)
+    {
+        ZoneList.ItemsSource=zones.Select((z,i)=>$"{i+1:00}  ·  OCR {z.Input.X:P0}, {z.Input.Y:P0}  /  {T("Titulky","Subtitles","Titulky")} {z.Output.X:P0}, {z.Output.Y:P0}").ToList();
+        ZoneList.SelectedIndex=Math.Clamp(selected,0,Math.Max(0,zones.Count-1));
+    }
+    private void ZoneChanged(object s,SelectionChangedEventArgs e){}
+    private void AddZoneClicked(object s,RoutedEventArgs e){if(zones.Count<10){zones.Add(new(new(.1,.55,.8,.12),new(.1,.85,.8,.12)));RefreshZones(zones.Count-1);}}
+    private void RemoveZoneClicked(object s,RoutedEventArgs e){var i=ZoneList.SelectedIndex;if(zones.Count>1&&i>=0){zones.RemoveAt(i);RefreshZones(Math.Min(i,zones.Count-1));}}
+    private async void PickInput(object s,RoutedEventArgs e)=>await Pick(true);
+    private async void PickOutput(object s,RoutedEventArgs e)=>await Pick(false);
+    private async Task Pick(bool input)
+    {
+        if(Display.SelectedItem is not CaptureSource source||ZoneList.SelectedIndex<0)return;
+        var index=ZoneList.SelectedIndex;var bounds=source.Bounds();if(bounds.IsEmpty)return;
+        Hide();try{
+            await Task.Delay(180);
+            using var picker=new RegionPicker(bounds);
+            if(picker.ShowDialog()==Forms.DialogResult.OK && picker.Selected is Region region){
+                zones[index]=input?zones[index] with{Input=region}:zones[index] with{Output=region};RefreshZones(index);
+            }
+        }finally{Restore();}
+    }
+    private async void DetectClicked(object s,RoutedEventArgs e)
+    {
+        if(session!=null||updateSession!=null||Display.SelectedItem is not CaptureSource source||ZoneList.SelectedIndex<0)return;
+        if(GameLanguage.SelectedItem is not string language)return;
+        int index=ZoneList.SelectedIndex;bool useGpu=GpuCapture.IsChecked==true;
+        var initial=source.Bounds();
+        if(initial.IsEmpty||!Forms.SystemInformation.VirtualScreen.Contains(initial))return;
+        if(MessageBox.Show(T("Zobraz ve hře původní titulky. GameLingo během několika sekund prohledá spodní polovinu vybraného zdroje pouze lokálně. Výsledek před uložením potvrdíš.",
+            "Show original subtitles in the game. GameLingo will locally scan the lower half of the selected source for a few seconds. Confirm the result before saving.",
+            "Zobraz v hre pôvodné titulky. GameLingo niekoľko sekúnd lokálne preskúma spodnú polovicu zdroja. Výsledok pred uložením potvrdíš."),
+            "GameLingo",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
+        if(!hotkey){Status.Text=T("Klávesová zkratka není dostupná.","Stop hotkey unavailable.","Klávesová skratka nie je dostupná.");return;}
+        using var cts=new CancellationTokenSource();session=cts;Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;Hide();
+        try{
+            var candidate=await Task.Run(async()=>{
+                var token=cts.Token;await Task.Delay(1500,token);
+                using var capture=new Capture(language,initial,useGpu);
+                var samples=new List<IReadOnlyList<TextLine>>();
+                for(int i=0;i<5;i++){
+                    token.ThrowIfCancellationRequested();
+                    if(source.Bounds()!=initial||(source.Handle!=0&&Native.GetForegroundWindow()!=source.Handle))break;
+                    var lines=capture.DetectLines(initial);
+                    if(source.Bounds()!=initial||(source.Handle!=0&&Native.GetForegroundWindow()!=source.Handle))break;
+                    if(lines!=null)samples.Add(lines);
+                    if(i<4)await Task.Delay(700,token);
+                }
+                return SubtitleDetector.Suggest(samples);
+            },cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if(candidate==null){Status.Text=T("Titulky nenalezeny. Zkus jinou scénu nebo ruční oblast.","No subtitle region found. Try another scene or select manually.","Titulky nenájdené. Skús inú scénu alebo ručnú oblasť.");return;}
+            if(source.Bounds()!=initial)return;
+            var output=zones[index].Output;
+            if(zones.Any(z=>Overlap(candidate,z.Output))){
+                // Keep the existing output unless it conflicts with the detected input.
+                var alternatives=new[]{new Region(.12,.30,.76,.12),new Region(.12,.10,.76,.12),new Region(.12,.86,.76,.12)};
+                if(zones.Where((z,i)=>i!=index).Any(z=>Overlap(candidate,z.Output)))throw new InvalidOperationException("Detected region overlaps another subtitle output.");
+                output=alternatives.FirstOrDefault(r=>!Overlap(candidate,r)&&zones.Where((z,i)=>i!=index).All(z=>!Overlap(z.Input,r))) 
+                    ?? throw new InvalidOperationException("No free subtitle output region.");
+            }
+            if(Overlap(candidate,output))throw new InvalidOperationException("Overlapping regions.");
+            // Display the actual proposed rectangle on the selected source. The user must explicitly accept.
+            using var preview=new DetectionPreview(initial,Native.Pixels(initial,candidate),Native.Pixels(initial,output),
+                T("Použít nalezenou oblast? Enter = ano, Esc = zrušit","Use detected region? Enter = accept, Esc = cancel","Použiť nájdenú oblasť? Enter = áno, Esc = zrušiť"));
+            if(preview.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested){
+                zones[index]=new Zone(candidate,output);RefreshZones(index);
+                Status.Text=T("Oblast nalezena. Ulož profil.","Region found. Save your profile.","Oblasť nájdená. Ulož profil.");
+            }
+        }catch(OperationCanceledException){}catch(Exception ex){Status.Text=ex.Message;}
+        finally{session=null;if(!closing){Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}}
+    }
+    private static bool Overlap(Region a,Region b)=>a.X<b.X+b.W&&b.X<a.X+a.W&&a.Y<b.Y+b.H&&b.Y<a.Y+a.H;
+    private async void StartClicked(object s,RoutedEventArgs e)
+    {
+        if(session!=null||updateSession!=null)return;
+        if(!hotkey){Status.Text=T("Klávesová zkratka je obsazená.","Stop hotkey unavailable.","Klávesová skratka je obsadená.");return;}
+        if(Consent.IsChecked!=true){Status.Text=T("Nejprve povol online překlad.","Allow online translation first.","Najprv povoľ online preklad.");return;}
+        if(Display.SelectedItem is not CaptureSource source)return;
+        Profile p;
+        try{
+            p=Current();
+            if(source.Bounds().IsEmpty)throw new InvalidOperationException("Capture source unavailable.");
+            if(p.Zones.Any(a=>p.Zones.Any(b=>Overlap(a.Input,b.Output))))throw new InvalidOperationException(T("OCR a výstupní oblasti se nesmí překrývat.","OCR and output regions must not overlap.","OCR a výstupné oblasti sa nesmú prekrývať."));
+        }catch(Exception ex){Status.Text=ex.Message;return;}
+        if(!p.Cache)memory.Clear();
+        var cts=new CancellationTokenSource();session=cts;
+        Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;
+        try{
+            foreach(var zone in p.Zones){var overlay=new Overlay(p);overlay.Width=1;overlay.Height=1;overlay.Show();overlays.Add(overlay);}
+            Hide();
+            await Task.Delay(200,cts.Token);
+            await Task.Run(()=>Run(source,p,cts.Token),cts.Token);
+        }catch(OperationCanceledException){}catch(Exception ex){Status.Text=T("Překlad zastaven: ","Translation stopped: ","Preklad zastavený: ")+ex.GetType().Name+" · "+ex.Message;}
+        finally{
+            foreach(var overlay in overlays)overlay.Close();overlays.Clear();
+            session=null;cts.Dispose();
+            if(!closing){if(tray!=null)tray.Text="GameLingo";Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}
+        }
+    }
+    private async Task Run(CaptureSource source,Profile profile,CancellationToken token)
+    {
+        using var capture=new Capture(profile.Source,source.Bounds(),profile.GpuCapture);
+        Dispatcher.Invoke(()=>{Status.Text="Capture: "+capture.Backend;if(tray!=null)tray.Text="GameLingo · "+capture.Backend;});
+        using var translator=new GoogleTranslator();
+        var states=profile.Zones.Select(_=>new ZoneState()).ToArray();
+        var text=new string[states.Length];Array.Fill(text,"");
+        var last=new long[states.Length];var zoneIndex=0;
+        var previous=Rectangle.Empty;
+        // A single network request can run while OCR continues. Results carry an epoch and
+        // must still match the currently observed zone before any subtitle is shown.
+        Task<string>? pending=null;int pendingZone=0;string pendingSource="";int epoch=0,pendingEpoch=0;
+        long requestedAt=0;
+        bool SourceValid(Rectangle bounds)=>!bounds.IsEmpty&&source.Bounds()==bounds&&
+            (source.Handle==0||Native.GetForegroundWindow()==source.Handle);
+        void Reset()
+        {
+            epoch++;Array.Clear(text);Array.Clear(last);
+            states=profile.Zones.Select(_=>new ZoneState()).ToArray();capture.ResetFrame();
+        }
+        void Render(Rectangle bounds)
+        {
+            Dispatcher.Invoke(()=>{
+                if(token.IsCancellationRequested||closing)return;
+                bool valid=SourceValid(bounds);
+                for(int z=0;z<overlays.Count;z++){
+                    if(last[z]!=0&&Stopwatch.GetElapsedTime(last[z])>TimeSpan.FromSeconds(5)){
+                        text[z]="";states[z].InvalidateDisplay();
+                    }
+                    overlays[z].Render(valid?text[z]:"",valid?Native.Pixels(bounds,profile.Zones[z].Output):Rectangle.Empty);
+                }
+            });
+        }
+        try{
+            while(!token.IsCancellationRequested){
+                var bounds=source.Bounds();if(bounds.IsEmpty)break;
+                if(!SourceValid(bounds)){
+                    if(previous!=Rectangle.Empty){Reset();previous=Rectangle.Empty;}
+                    Render(Rectangle.Empty);await Task.Delay(250,token);continue;
+                }
+                if(bounds!=previous){Reset();previous=bounds;}
+                int i=zoneIndex++%states.Length;var zone=profile.Zones[i];
+                var rect=Native.Pixels(bounds,zone.Input);
+                if(!Forms.SystemInformation.VirtualScreen.Contains(rect))break;
+                string? raw=capture.Read(rect,profile.Automatic);
+                token.ThrowIfCancellationRequested();
+                if(raw==null||!SourceValid(bounds)){
+                    Reset();previous=Rectangle.Empty;Render(Rectangle.Empty);
+                    await Task.Delay(180,token);continue;
+                }
+                var state=states[i];
+                bool changed=state.Observe(raw,profile.Automatic);
+                if(state.Candidate!=state.Displayed){text[i]="";}
+                if(state.IsCurrent(state.Candidate))last[i]=Stopwatch.GetTimestamp();
+                if(changed&&state.Candidate.Length==0){state.Accept("");text[i]="";}
+                if(pending is {IsCompleted:true}){
+                    try{
+                        var translated=await pending;
+                        var z=pendingZone;var candidate=pendingSource;
+                        if(pendingEpoch==epoch&&Stopwatch.GetElapsedTime(requestedAt)<=TimeSpan.FromSeconds(5)&&SourceValid(bounds)){
+                            // Recheck the exact OCR crop after the request, not just a stale observation.
+                            var confirmed=capture.Read(Native.Pixels(bounds,profile.Zones[z].Input),profile.Automatic);
+                            if(confirmed!=null&&SourceValid(bounds)){
+                                states[z].Observe(confirmed,profile.Automatic);
+                                if(states[z].Accept(candidate)){
+                                    if(profile.Cache)memory.Put(profile.Source+"|"+profile.Target+"|"+candidate,translated);
+                                    text[z]=profile.ApplyGlossary(candidate,translated);last[z]=Stopwatch.GetTimestamp();
+                                }else{text[z]="";}
+                            }else{Reset();previous=Rectangle.Empty;}
+                        }
+                    }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+                    catch(Exception){text[pendingZone]="";}
+                    finally{pending=null;}
+                }
+                if(changed&&state.Candidate.Length>0&&pending==null&&SourceValid(bounds)&&ReferenceEquals(state,states[i])&&state.Candidate!=state.Displayed){
+                    var candidate=state.Candidate;
+                    var key=profile.Source+"|"+profile.Target+"|"+candidate;
+                    if(profile.Cache&&memory.TryGet(key,out var cached)){
+                        if(state.Accept(candidate)){text[i]=profile.ApplyGlossary(candidate,cached);last[i]=Stopwatch.GetTimestamp();}
+                    }else{
+                        pendingZone=i;pendingSource=candidate;pendingEpoch=epoch;requestedAt=Stopwatch.GetTimestamp();
+                        pending=translator.TranslateAsync(candidate,profile.Source,profile.Target,token);
+                    }
+                }
+                Render(bounds);
+                await Task.Delay(profile.Automatic?100:180,token);
+            }
+        }finally{
+            // Observe any in-flight request before disposing the HTTP client.
+            if(pending!=null){try{await pending;}catch(Exception){}}
+        }
+    }
+    private void Stop(){updateSession?.Cancel();session?.Cancel();foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
+    private void StopClicked(object s,RoutedEventArgs e)=>Stop();
+    private void ClearClicked(object s,RoutedEventArgs e){if(session!=null)return;memory.Clear();Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
+    private async void UpdatesClicked(object s,RoutedEventArgs e)
+    {
+        if(session!=null||updateSession!=null)return;
+        using var cts=new CancellationTokenSource();updateSession=cts;
+        Updates.IsEnabled=false;StartButton.IsEnabled=false;Options.IsEnabled=false;StopButton.IsEnabled=true;
+        try{
+            var assembly=typeof(MainWindow).Assembly.GetName().Version??new Version(0,0,0);
+            var current=new Version(assembly.Major,assembly.Minor,Math.Max(0,assembly.Build));
+            Status.Text=T("Hledám aktualizace…","Checking for updates…","Hľadám aktualizácie…");
+            using var updater=new WindowsUpdater();
+            var update=await updater.CheckAsync(current,cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if(update==null){
+                Status.Text=T("Novější ověřitelná Windows verze není dostupná.","No newer verifiable Windows release available.","Novšia overiteľná verzia Windows nie je dostupná.");
+                return;
+            }
+            if(MessageBox.Show(T("Nová verze "+update.Version+". Stáhnout instalátor? Vydání je testovací a instalátor může být nepodepsaný.",
+                "New version "+update.Version+". Download installer? This is a test release and the installer may be unsigned.",
+                "Nová verzia "+update.Version+". Stiahnuť inštalátor? Vydanie je testovacie a inštalátor môže byť nepodpísaný."),
+                "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            cts.Token.ThrowIfCancellationRequested();
+            var progress=new Progress<int>(percent=>{if(!closing&&updateSession==cts)Status.Text=T("Stahuji: ","Downloading: ","Sťahujem: ")+percent+" %";});
+            var file=await updater.DownloadAsync(update,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","Updates"),progress,cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            Status.Text=T("Staženo, SHA-256 ověřeno. Instalaci spusť ručně.","Downloaded; SHA-256 verified. Run the installer manually.","Stiahnuté, SHA-256 overené. Inštaláciu spusti ručne.");
+            if(MessageBox.Show(T("Integrita souboru ověřena. Podpis vydavatele tím není potvrzen. Otevřít složku instalátoru?",
+                "File integrity verified. This does not verify the publisher signature. Open installer folder?",
+                "Integrita súboru overená. Podpis vydavateľa tým nie je potvrdený. Otvoriť priečinok inštalátora?"),
+                "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Information)==MessageBoxResult.Yes)
+                Process.Start(new ProcessStartInfo(Path.GetDirectoryName(file)!){UseShellExecute=true});
+        }catch(OperationCanceledException){if(!closing)Status.Text=T("Aktualizace zrušena nebo vypršel čas.","Update cancelled or timed out.","Aktualizácia zrušená alebo vypršal čas.");}
+        catch(Exception ex){if(!closing)Status.Text=T("Aktualizace selhala: ","Update failed: ","Aktualizácia zlyhala: ")+ex.GetType().Name;}
+        finally{updateSession=null;if(!closing){Updates.IsEnabled=true;StartButton.IsEnabled=true;Options.IsEnabled=true;StopButton.IsEnabled=false;}}
+    }
+    private void ReleasesClicked(object s,RoutedEventArgs e)=>Process.Start(new ProcessStartInfo("https://github.com/CaseyCZ/GameLingo/releases"){UseShellExecute=true});
+}

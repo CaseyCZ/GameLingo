@@ -1,0 +1,89 @@
+using System.Net;
+using System.Text;
+using GameLingo.Core;
+
+static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+Check(new Profile().Valid,"Default profile invalid");
+Check(new Profile().GpuCapture,"Default GPU capture not enabled");
+Check(System.Text.Json.JsonSerializer.Deserialize<Profile>("{}")!.GpuCapture,"Old profiles lack default capture backend");
+Check(!System.Text.Json.JsonSerializer.Deserialize<Profile>("{\"GpuCapture\":false}")!.GpuCapture,"Explicit GDI mode not restored");
+Check(!new Region(0,0,2,1).Valid,"Oversized region accepted");
+Check(!new Region(double.NaN,0,.1,.1).Valid,"NaN accepted");
+var profile=new Profile{Glossary=[new("quest","úkol","mise")]};
+Check(profile.ApplyGlossary("quest","úkol")=="mise","Glossary not applied");
+Check(profile.ApplyGlossary("other","úkol")=="úkol","Glossary applied out of scope");
+var memory=new TranslationMemory(2);
+memory.Put("1","a");memory.Put("2","b");memory.Put("3","c");
+Check(memory.Count==2&&!memory.TryGet("1",out _),"Cache not bounded");
+memory.Clear();Check(memory.Count==0,"Cache not cleared");
+var state=new ZoneState();
+Check(!state.Observe("new   text",true),"Automatic mode failed to debounce");
+Check(state.Observe("new text",true),"Automatic stable text missing");
+Check(!state.Accept("old text"),"Stale result accepted");
+Check(state.Accept("new text"),"Current text rejected");
+Check(!state.Observe("new text",true),"Duplicate text accepted");
+Check(state.IsCurrent("new text"),"Persistent caption lost");
+state.InvalidateDisplay();
+Check(state.Observe("new text",true)&&state.Accept("new text"),"Expired caption cannot recover");
+Check(state.Observe("",false)&&state.Accept(""),"Empty subtitle not cleared");
+var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"profiles.json");
+try{
+    var store=new Profiles(path);
+    Check(store.Load().Count==1,"Default profile not created");
+    store.Save([profile]);
+    Check(store.Load()[0].Glossary[0].Correct=="mise","Profile roundtrip failed");
+    File.WriteAllText(path,"{bad json");
+    try{store.Load();throw new Exception("Corrupt profile accepted");}catch(InvalidDataException){}
+    Check(File.ReadAllText(path)=="{bad json","Corrupt file overwritten");
+}finally{Directory.Delete(Path.GetDirectoryName(path)!,true);}
+Check(GoogleTranslator.Parse(Encoding.UTF8.GetBytes("[[[\"A\",\"x\"],[\"B\",\"y\"]]]"))=="AB","Segment assembly failed");
+try{GoogleTranslator.Parse(Encoding.UTF8.GetBytes("[[[123]]]"));throw new Exception("Invalid response accepted");}catch(InvalidDataException){}
+using(var translator=new GoogleTranslator(new Stub())){
+    Check(await translator.TranslateAsync("Use 15 ↑","en","cs",CancellationToken.None)=="Použij 15 ↑","Protected tokens not restored");
+}
+var hud=new TextLine(new(.01,.80,.12,.035),"HEALTH 100",95);
+var dialogA=new TextLine(new(.28,.73,.44,.045),"We need to leave now.",90);
+var dialogB=new TextLine(new(.31,.74,.38,.045),"Come with me.",91);
+var extra=new TextLine(new(.30,.785,.40,.035),"Follow the road.",88);
+var detected=SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[hud,dialogA,extra],[hud,dialogB]});
+Check(detected is {Valid:true} && detected.X<.31 && detected.Y<.74 && detected.Y+detected.H>.80,"Centered multiline subtitle missed");
+Check(SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[hud],[hud]})==null,"Edge HUD accepted");
+Check(SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[dialogA],[]})==null,"Single sample accepted");
+Check(SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[dialogA with{Confidence=20}],[dialogB with{Confidence=20}]})==null,"Low confidence accepted");
+var installer=Encoding.UTF8.GetBytes("test only, not executable");
+var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(installer)).ToLowerInvariant();
+string tag="v0.5.13-test-1234abcd-r123";
+string url="https://github.com/CaseyCZ/GameLingo/releases/download/"+tag+"/"+WindowsUpdate.AssetName;
+string json=System.Text.Json.JsonSerializer.Serialize(new[]{new{draft=false,tag_name=tag,assets=new[]{new{name=WindowsUpdate.AssetName,state="uploaded",digest="sha256:"+hash,browser_download_url=url,size=installer.Length}}}});
+var update=WindowsUpdater.Select(json,new Version(0,5,12));
+Check(update is {Valid:true},"Valid new release not selected");
+Check(WindowsUpdater.Select(json,new Version(0,5,13))==null,"Same version selected");
+Check(WindowsUpdater.Select(json,new Version(0,5,14))==null,"Downgrade selected");
+Check(WindowsUpdater.Select(json.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong repository accepted");
+Check(WindowsUpdater.Select(json.Replace("sha256:","md5:"),new Version(0,5,12))==null,"Invalid digest algorithm accepted");
+Check(WindowsUpdater.Select(json.Replace("\"draft\":false","\"draft\":true"),new Version(0,5,12))==null,"Draft accepted");
+Check(!WindowsUpdater.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com.attacker.invalid/file")),"Untrusted redirect accepted");
+Check(!WindowsUpdater.AllowedRedirect(new Uri("http://release-assets.githubusercontent.com/file")),"Insecure redirect accepted");
+Check(WindowsUpdater.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com/file?token=test")),"GitHub CDN rejected");
+using(var input=new MemoryStream(installer)){
+    await WindowsUpdater.VerifyAsync(input,installer.Length,hash,CancellationToken.None);
+    try{await WindowsUpdater.VerifyAsync(input,installer.Length,new string('0',64),CancellationToken.None);throw new Exception("Tampered installer accepted");}catch(InvalidDataException){}
+    try{await WindowsUpdater.VerifyAsync(input,installer.Length+1,hash,CancellationToken.None);throw new Exception("Invalid installer size accepted");}catch(InvalidDataException){}
+}
+var frameMemo=new FrameMemo<int>(2);
+frameMemo.Put(1,"abc","Hello");
+Check(frameMemo.TryGet(1,"abc",out var recognized)&&recognized=="Hello","Identical frame OCR not reused");
+Check(!frameMemo.TryGet(1,"abd",out _),"Changed frame reused stale OCR");
+frameMemo.Put(2,"abc","");Check(frameMemo.TryGet(2,"abc",out var blank)&&blank=="","Blank frame not cached");
+frameMemo.Put(3,"abc","Next");Check(!frameMemo.TryGet(1,"abc",out _),"Frame memo not bounded");
+frameMemo.Clear();Check(!frameMemo.TryGet(3,"abc",out _),"Frame memo reset failed");
+Console.WriteLine("Windows core tests passed");
+
+sealed class Stub:HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+    {
+        if(request.RequestUri?.Host!="translate.googleapis.com"||request.RequestUri.Scheme!="https")throw new Exception("Invalid endpoint");
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("[[[\"Použij GLZ0QZX GLZ1QZX\",\"original\"]]]")});
+    }
+}

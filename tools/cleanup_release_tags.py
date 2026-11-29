@@ -29,10 +29,12 @@ def plan_cleanup(releases, tags):
         "GameLingo-Android-update.json",
         "GameLingo-iOS-update.json",
     }
+    if version >= (0, 5, 13):
+        expected.update({"GameLingo-Windows-x64-Setup.exe", "GameLingo-Windows-x64-Portable.zip"})
     assets = current["assets"]
     if (len(assets) != len(expected) or {a["name"] for a in assets} != expected
             or any(a["state"] != "uploaded" or a["size"] <= 0 for a in assets)):
-        raise ValueError("Current release does not have all seven uploaded assets")
+        raise ValueError("Current release does not have all required uploaded assets")
     protected = {r["tag_name"] for r in releases}
     tags = set(tags)
     if current["tag_name"] not in tags:

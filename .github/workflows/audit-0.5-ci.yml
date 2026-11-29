@@ -5,8 +5,10 @@ on:
     branches:
       - Master
       - fix/ps-16kb
+      - feature/windows-release
     paths:
       - "ios/**"
+      - "windows/**"
       - "android/**"
       - "tools/**"
       - "tests/**"
@@ -17,6 +19,7 @@ on:
     branches: [Master]
     paths:
       - "ios/**"
+      - "windows/**"
       - "android/**"
       - "tools/**"
       - "tests/**"
@@ -35,6 +38,7 @@ on:
           - ios
           - android
           - tv
+          - windows
 
 
 # Preserve the original workflow identity and versionCode run-number sequence.
@@ -143,7 +147,7 @@ jobs:
 
   ps_native_rebuild:
     name: PlayStation · pinned 16 KB native rebuild
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform != 'ios')
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || (inputs.platform == 'all' || inputs.platform == 'android' || inputs.platform == 'tv'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -591,9 +595,81 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  windows:
+    name: Windows · x64 installer and portable
+    needs: [quick]
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows')
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Read shared version
+        shell: pwsh
+        run: python tools/sync_version.py --github-env
+      - name: Test Windows core
+        run: dotnet run --project windows/GameLingo.Tests -c Release
+      - name: Download and verify pinned OCR models
+        shell: pwsh
+        run: ./windows/fetch-models.ps1
+      - name: Publish standalone Windows executable
+        shell: pwsh
+        run: |
+          $version = (Get-Content shared/version.json | ConvertFrom-Json).version
+          dotnet publish windows/GameLingo.Windows -c Release -r win-x64 --self-contained true -o windows/publish -p:Version=$version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path windows/publish/GameLingo.Windows.exe)) { throw "Executable missing" }
+          $binary = (Get-Item windows/publish/GameLingo.Windows.exe).VersionInfo
+          if ($binary.ProductVersion.Split("+")[0] -ne $version) { throw "Windows version mismatch" }
+          if (!(Test-Path windows/publish/tessdata/eng.traineddata)) { throw "OCR models missing" }
+      - name: Package portable and installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force windows/dist | Out-Null
+          Compress-Archive -Path windows/publish/* -DestinationPath windows/dist/GameLingo-Windows-x64-Portable.zip
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $compiler)) { throw "Inno Setup not available on runner" }
+          $version = (Get-Content shared/version.json | ConvertFrom-Json).version
+          & $compiler "/DBuildVersion=$version" windows/GameLingo.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path windows/dist/GameLingo-Windows-x64-Setup.exe)) { throw "Installer missing" }
+          Get-ChildItem windows/dist -File | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content windows/dist/SHA256SUMS.txt
+      - name: Verify Windows package checksums and contents
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $records = @(Get-Content windows/dist/SHA256SUMS.txt)
+          if ($records.Count -ne 2) { throw "Expected two checksum records" }
+          $seen = @{}
+          foreach ($line in $records) {
+            if ($line -notmatch '^([0-9a-f]{64})  (GameLingo-Windows-x64-(Setup\.exe|Portable\.zip))$') { throw "Invalid checksum record" }
+            $expected = $Matches[1]; $name = $Matches[2]
+            if ($seen.ContainsKey($name)) { throw "Duplicate checksum record" }
+            $seen[$name] = $true
+            if ((Get-FileHash "windows/dist/$name" -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "Hash mismatch" }
+          }
+          Expand-Archive windows/dist/GameLingo-Windows-x64-Portable.zip windows/verified
+          foreach ($file in @('GameLingo.Windows.exe','GameLingo.Core.dll','tessdata/eng.traineddata','tessdata/LICENSE','LICENSE','ATTRIBUTION.md','licenses/Vortice-MIT.txt')) {
+            if (!(Test-Path "windows/verified/$file")) { throw "Missing portable file: $file" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Windows-v${{ env.GAMELINGO_VERSION }}-dev
+          path: |
+            windows/dist/GameLingo-Windows-x64-Setup.exe
+            windows/dist/GameLingo-Windows-x64-Portable.zip
+          retention-days: 30
+          if-no-files-found: error
+
   package:
     name: Validate all packages and checksums
-    needs: [ios, android_mobile, google_tv]
+    needs: [ios, android_mobile, google_tv, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -611,7 +687,12 @@ jobs:
           test -s release/GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa
           test -s release/GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk
           test -s release/GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk
-          (cd release && sha256sum "GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" "GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk" "GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk" > SHA256SUMS.txt)
+          test -s release/GameLingo-Windows-x64-Setup.exe
+          test -s release/GameLingo-Windows-x64-Portable.zip
+          unzip -t release/GameLingo-Windows-x64-Portable.zip >/dev/null
+          python3 tools/release_notes.py --verify release/GameLingo-Windows-x64-Portable.zip
+          test "$(head -c 2 release/GameLingo-Windows-x64-Setup.exe)" = MZ
+          (cd release && sha256sum "GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" "GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk" "GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk" GameLingo-Windows-x64-Setup.exe GameLingo-Windows-x64-Portable.zip > SHA256SUMS.txt)
           cat release/SHA256SUMS.txt
       - name: Record license and native binary evidence
         run: |
