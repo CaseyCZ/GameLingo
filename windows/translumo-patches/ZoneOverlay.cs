@@ -26,7 +26,7 @@ internal sealed class ZoneOverlay : Window
         bounds=zone.EffectiveOutput;
         WindowStyle=WindowStyle.None;AllowsTransparency=true;Background=Brushes.Transparent;
         Topmost=true;ShowActivated=false;ShowInTaskbar=false;ResizeMode=ResizeMode.NoResize;
-        Width=1;Height=1;ClipToBounds=true;
+        Width=1;Height=1;
         caption=new TextBlock{Foreground=new SolidColorBrush(config.FontColor),FontSize=Math.Clamp(config.FontSize,10,200),
             FontWeight=config.FontBold?FontWeights.Bold:FontWeights.Normal,TextAlignment=config.TextAlignment,
             TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
@@ -46,7 +46,7 @@ internal sealed class ZoneOverlay : Window
         caption.Text=text;
         if(panel.Visibility!=Visibility.Visible){
             if(!SetWindowPos(new WindowInteropHelper(this).Handle,new IntPtr(-1),bounds.X,bounds.Y,bounds.Width,bounds.Height,0x0010|0x0040))
-                throw new InvalidOperationException("Unable to position subtitle overlay.");
+                throw new InvalidOperationException(UiText.T("Unable to position subtitle overlay.","Nelze umístit překryv titulků."));
             panel.Visibility=Visibility.Visible;
         }
     }

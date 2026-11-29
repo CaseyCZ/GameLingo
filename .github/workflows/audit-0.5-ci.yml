@@ -641,6 +641,12 @@ jobs:
           Set-Content windows/publish/TranslumoSource.txt 'https://github.com/ramjke/Translumo/tree/dc7fe322d68ec5d7d2664a0fa044770bdfe0141d'
           if (Test-Path windows/publish/python) { throw "Unexpected Python bundle" }
           if (Test-Path windows/publish/models) { throw "Unexpected model bundle" }
+      - name: Smoke test WPF overlay and Czech resources
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path windows/publish/Translumo.exe) -ArgumentList '--overlay-smoke-test' -PassThru
+          if (!$p.WaitForExit(30000)) { $p.Kill(); throw "WPF smoke test timed out" }
+          if ($p.ExitCode -ne 0) { throw "WPF overlay or Czech resource initialization failed" }
       - name: Stage canonical Windows release notes
         shell: pwsh
         run: |

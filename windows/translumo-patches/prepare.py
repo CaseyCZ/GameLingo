@@ -54,7 +54,25 @@ def app(s):
     s = replace(s, "            CheckIfPathsIsASCII();", "            // No bundled Python runtime in GameLingo.")
     s = replace(s, "services.AddTransient<IProcessingService, TranslationProcessingService>();",
         "services.AddSingleton<Translumo.GameLingo.ZoneSettings>();\n            services.AddSingleton<IProcessingService, Translumo.GameLingo.ZoneProcessingService>();")
-    return replace(s, "            base.OnExit(e);", "            _serviceProvider.GetService<IProcessingService>()?.StopProcessing();\n            base.OnExit(e);")
+    s = replace(s, "            base.OnExit(e);", '            if (Environment.GetCommandLineArgs().Contains("--overlay-smoke-test")) { base.OnExit(e); return; }\n            _serviceProvider.GetService<IProcessingService>()?.StopProcessing();\n            base.OnExit(e);')
+    return replace(s, "            base.OnStartup(e);", """            base.OnStartup(e);
+            if (e.Args.Contains("--overlay-smoke-test"))
+            {
+                try
+                {
+                    var rect = new global::GameLingo.Core.ScreenRect(10, 10, 300, 80);
+                    foreach (bool replaceOriginal in new[] { true, false })
+                    {
+                        var overlay = new Translumo.GameLingo.ZoneOverlay(new global::GameLingo.Core.ScreenZone(rect, rect, replaceOriginal), ChatWindowConfiguration.Default);
+                        overlay.Close();
+                    }
+                    LocalizationManager.ChangeAppCulture(new CultureInfo("cs-CZ"));
+                    if (LocalizationManager.GetValue("Str.Navigation.Languages") != "Jazyky") throw new InvalidOperationException("Czech resources failed");
+                    Shutdown(0);
+                }
+                catch (Exception) { Shutdown(1); }
+                return;
+            }""")
 edit("src/Translumo/App.xaml.cs", app)
 edit("src/Translumo/App.xaml", lambda s: replace(s, '>Translumo</system:String>', '>GameLingo</system:String>'))
 edit("src/Translumo/AssemblyInfo.cs", lambda s: s.replace('"1.1.0"', '"' + VERSION + '"').replace('AssemblyCompany("Translumo")', 'AssemblyCompany("GameLingo")').replace('AssemblyProduct("Translumo")', 'AssemblyProduct("GameLingo")').replace('AssemblyTitle("Translumo")', 'AssemblyTitle("GameLingo (based on Translumo)")'))
@@ -108,6 +126,8 @@ def lang_vm(s):
         }
 
 """)
+    s = replace(s, "AvailableTranslationLanguages.First(lang => lang.DisplayName == oldValue)", "AvailableTranslationLanguages.FirstOrDefault(lang => lang.DisplayName == oldValue)")
+    s = replace(s, "            availableLang.DisplayName = LocalizationManager.GetValue(key, false, OnLocalizedValueChanged, this);", "            if (availableLang != null) availableLang.DisplayName = LocalizationManager.GetValue(key, false, OnLocalizedValueChanged, this);")
     return s
 edit("src/Translumo/MVVM/ViewModels/LanguagesSettingsViewModel.cs", lang_vm)
 
@@ -115,12 +135,12 @@ def lang_view(s):
     start = '            <StackPanel Orientation="Horizontal">\n                <ComboBox\n                    Width="130"'
     a = s.index(start)
     b = s.rindex("        </StackPanel>")
-    return s[:a] + '            <TextBlock Text="Google online translation (no API key)" Margin="0,8,0,0"/>\n' + s[b:]
+    return s[:a] + '            <TextBlock Text="{DynamicResource Str.GameLingo.Google}" Margin="0,8,0,0"/>\n' + s[b:]
 edit("src/Translumo/MVVM/Views/LanguagesSettingsView.xaml", lang_view)
 edit("src/Translumo/MVVM/Views/OcrSettingsView.xaml", lambda s: section(s, '    <StackPanel HorizontalAlignment="Left">', '</UserControl>', '''    <StackPanel HorizontalAlignment="Left">
         <TextBlock Text="Windows OCR" FontWeight="Bold"/>
-        <TextBlock Text="Local recognition. Install the source OCR language in Windows Settings if needed." TextWrapping="Wrap"/>
-        <TextBlock Text="Select-area hotkey opens the 1–10 zone editor." TextWrapping="Wrap" Margin="0,12,0,0"/>
+        <TextBlock Text="{DynamicResource Str.GameLingo.OcrHelp}" TextWrapping="Wrap"/>
+        <TextBlock Text="{DynamicResource Str.GameLingo.ZoneHelp}" TextWrapping="Wrap" Margin="0,12,0,0"/>
     </StackPanel>
 '''))
 
@@ -165,6 +185,25 @@ def ocr(s):
 
 """)
 edit("src/Translumo.OCR/WindowsOCR/WindowsOCREngine.cs", ocr)
+
+
+# Complete Czech dictionary, with equal key coverage across shipped languages.
+import xml.etree.ElementTree as ET
+locale = APP / "Resources/Localization"
+shutil.copyfile(PATCHES / "lang.cs-CZ.xaml", locale / "lang.cs-CZ.xaml")
+for lang in ("en-US", "ru-RU", "zh-CN"):
+    p = locale / ("lang." + lang + ".xaml")
+    content = p.read_text(encoding="utf-8-sig")
+    p.write_text(replace(content, "</ResourceDictionary>", "    <system:String x:Key=\"Str.GameLingo.Google\">Google online translation (no API key)</system:String>\n    <system:String x:Key=\"Str.GameLingo.OcrHelp\">Local recognition. Install the source OCR language in Windows Settings if needed.</system:String>\n    <system:String x:Key=\"Str.GameLingo.ZoneHelp\">Select-area hotkey opens the 1–10 zone editor.</system:String>\n" + "</ResourceDictionary>"), encoding="utf-8")
+key_attr = "{http://schemas.microsoft.com/winfx/2006/xaml}Key"
+def locale_keys(path):
+    keys = [child.attrib[key_attr] for child in ET.parse(path).getroot() if key_attr in child.attrib]
+    assert len(keys) == len(set(keys)), "Duplicate localization key: " + str(path)
+    return set(keys)
+assert locale_keys(locale / "lang.cs-CZ.xaml") == locale_keys(locale / "lang.en-US.xaml"), "Czech localization incomplete"
+edit("src/Translumo/Utils/LocalizationManager.cs", lambda s: replace(s, 'new CultureInfo("zh-CN")', 'new CultureInfo("zh-CN"), new CultureInfo("cs-CZ")'))
+edit("src/Translumo/Configuration/SystemConfiguration.cs", lambda s: replace(s, "LocalizationManager.GetSystemLocalization().Name", '"cs-CZ"'))
+# Existing profiles retain their explicit UI choice, selectable in the language menu.
 
 # Preserve upstream assets and copyright; use our per-monitor manifest.
 shutil.copyfile(ROOT / "windows/GameLingo.Windows/app.manifest", APP / "app.manifest")

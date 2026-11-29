@@ -38,7 +38,7 @@ public sealed class ZoneProcessingService : IProcessingService
     private bool AllowOnline()
     {
         if(consent)return true;
-        consent=MessageBox.Show("Only selected OCR text and language codes are sent to Google over HTTPS. Do not capture sensitive content. Continue?","GameLingo",MessageBoxButton.OKCancel)==MessageBoxResult.OK;
+        consent=MessageBox.Show(UiText.T("Only selected OCR text and language codes are sent to Google over HTTPS. Do not capture sensitive content. Continue?","Google obdrží přes HTTPS pouze rozpoznaný text a kódy jazyků. Nesnímejte citlivý obsah. Pokračovat?"),"GameLingo",MessageBoxButton.OKCancel)==MessageBoxResult.OK;
         return consent;
     }
     private (LanguageDescriptor Descriptor,string Source,string Target) LanguagesForSession()
@@ -46,9 +46,9 @@ public sealed class ZoneProcessingService : IProcessingService
         var desc=languageService.GetLanguageDescriptor(languages.TranslateFromLang);
         var target=languageService.GetLanguageDescriptor(languages.TranslateToLang).IsoCode;
         if(!Profile.Sources.Contains(desc.IsoCode)||!Profile.Targets.Contains(target))
-            throw new InvalidOperationException("Select a supported source and target language.");
+            throw new InvalidOperationException(UiText.T("Select a supported source and target language.","Vyberte podporovaný jazyk hry a překladu."));
         var installed=OcrEngine.AvailableRecognizerLanguages.FirstOrDefault(l=>l.LanguageTag.Split('-')[0].Equals(desc.IsoCode,StringComparison.OrdinalIgnoreCase));
-        if(installed==null)throw new InvalidOperationException("Install the Windows OCR language in Windows Settings: "+desc.Code);
+        if(installed==null)throw new InvalidOperationException(UiText.T("Install the Windows OCR language in Windows Settings: ","Nainstalujte jazyk OCR v nastavení Windows: ")+desc.Code);
         // Original WindowsOCREngine uses descriptor.Code; use the installed regional variant.
         var copy=new LanguageDescriptor{Language=desc.Language,Code=installed.LanguageTag,IsoCode=desc.IsoCode,UseSpaceRemover=desc.UseSpaceRemover};
         return(copy,desc.IsoCode,target);
@@ -66,7 +66,7 @@ public sealed class ZoneProcessingService : IProcessingService
             appearance.ExcludeFromCaptue=true;
             foreach(var zone in config.Zones){
                 var overlay=new ZoneOverlay(zone,appearance);overlays.Add(overlay);overlay.Show();
-                if(!overlay.Excluded)throw new InvalidOperationException("Windows cannot exclude the overlay from capture. Translation not started.");
+                if(!overlay.Excluded)throw new InvalidOperationException(UiText.T("Windows cannot exclude the overlay from capture. Translation not started.","Windows nedokáže vyloučit překryv ze snímání. Překlad nebyl spuštěn."));
             }
             var cts=new CancellationTokenSource();session=cts;
             mediator.ClearTexts();
@@ -103,7 +103,7 @@ public sealed class ZoneProcessingService : IProcessingService
     {
         await Task.Delay(200,token);
         using IScreenCapturer capture=config.Gpu?factory.CreateCapturer(false):new BitBltScreenCapture(captureConfig);
-        if(capture==null)throw new InvalidOperationException("Capture unavailable.");
+        if(capture==null)throw new InvalidOperationException(UiText.T("Capture unavailable.","Snímání obrazovky není dostupné."));
         if(!config.Gpu)capture.Initialize();
         var engine=new WindowsOCREngine(lang.Descriptor);
         using var translator=new GoogleTranslator();
@@ -137,7 +137,7 @@ public sealed class ZoneProcessingService : IProcessingService
                 // Fail closed if capture appears to include the application's own translated text.
                 if(config.Zones[i].ReplaceOriginal&&shown[i].Length>0&&raw!=state.Candidate&&
                     (raw==Normalize(shown[i])||shown[i].Split('\n').Any(l=>Normalize(l)==raw)))
-                    throw new InvalidOperationException("Overlay was detected in OCR. Use a separate output region.");
+                    throw new InvalidOperationException(UiText.T("Overlay was detected in OCR. Use a separate output region.","OCR zachytil vlastní překlad. Použijte samostatnou výstupní oblast."));
                 state.Observe(raw,true);
                 if(!state.IsCurrent(state.Candidate)){Render(i,"");state.InvalidateDisplay();}
                 if(state.Candidate.Length>0&&state.CanTranslate(true)&&memo.TryGet(state.Candidate,out var cached)){
