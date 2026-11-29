@@ -639,6 +639,15 @@ jobs:
       - name: Apply GameLingo multi-zone patches
         shell: pwsh
         run: python windows/translumo-patches/prepare.py
+      - name: Download original pinned Translumo prediction models
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'Translumo-components.zip'
+          Invoke-WebRequest -Uri 'https://github.com/ramjke/Translumo/releases/download/v.0.8.5/_components_v.1.0.0.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLower() -ne 'cd2999b5db179d8ebc13069a1397d1b81e612ea327978a356def132dba324535') { throw 'Upstream components digest mismatch' }
+          python windows/translumo-patches/stage_prediction.py $archive windows/prediction
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish original Translumo-based Windows application
         shell: pwsh
         run: |
@@ -656,7 +665,9 @@ jobs:
           Copy-Item windows/README.md windows/publish/WINDOWS-README.md
           Set-Content windows/publish/TranslumoSource.txt 'https://github.com/ramjke/Translumo/tree/dc7fe322d68ec5d7d2664a0fa044770bdfe0141d'
           if (Test-Path windows/publish/python) { throw "Unexpected Python bundle" }
-          if (Test-Path windows/publish/models) { throw "Unexpected model bundle" }
+          New-Item -ItemType Directory -Force windows/publish/models | Out-Null
+          Copy-Item windows/prediction windows/publish/models/Prediction -Recurse
+          if (!(Test-Path windows/publish/models/Prediction/eng)) { throw "Original prediction model missing" }
       - name: Smoke test WPF overlay and Czech resources
         shell: pwsh
         run: |
@@ -700,7 +711,7 @@ jobs:
             if ((Get-FileHash "windows/dist/$name" -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "Hash mismatch" }
           }
           Expand-Archive windows/dist/GameLingo-Windows-x64-Portable.zip windows/verified
-          foreach ($file in @('Translumo.exe','Translumo.dll','GameLingo.Core.dll','LICENSE','ATTRIBUTION.md','TranslumoSource.txt','licenses/Translumo-Apache-2.0.txt')) {
+          foreach ($file in @('Translumo.exe','Translumo.dll','GameLingo.Core.dll','LICENSE','ATTRIBUTION.md','TranslumoSource.txt','licenses/Translumo-Apache-2.0.txt','models/Prediction/eng')) {
             if (!(Test-Path "windows/verified/$file")) { throw "Missing portable file: $file" }
           }
       - uses: actions/upload-artifact@v4

@@ -38,3 +38,7 @@ At user direction the existing feature/windows-release Windows packaging job is 
 ### Translation failure / cooldown regression
 
 Observed repeated cooldown messages on actual Windows game screenshot. Use upstream Translumo-style Google POST (no text in URL), respect Retry-After on HTTP 429/503, gate OCR translation scheduling during cooldown while continuing OCR/cache, report a single failure until successful translation and clear the error then. No added provider or paid API. Network cause of the initial failed request is not established from the screenshot; mock tests cover POST and rate-limit gating; live endpoint availability must be tested on device.
+
+### Original default with opt-in enhancements
+
+Default processing routes to the actual upstream service, with its original OCR, prediction, capture and Google translator. Worker completion tracking prevents switching modes while the prior main worker is still active. Original models are restored via pinned official archive SHA-256; legacy Python 3.8/EasyOCR and paid providers/TTS excluded. Embedded options in original OCR page; no custom settings window. Original history is on by default. Optional whole-primary-screen mode uses separate geometry reader, non-overlap and 40-line bound, approximate local background color, stable text/cache and original Google translator. Manual zones remain optional. Model redistribution and real game acceptance still outstanding; no claim of identical performance for automatic mode.

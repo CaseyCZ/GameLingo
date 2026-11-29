@@ -23,6 +23,7 @@ public sealed record TranslumoZoneOptions(List<ScreenZone> Zones,bool History=fa
 public sealed record PositionedText(ScreenRect Bounds,string Text,int BackgroundRgb=0);
 public static class TextPlacement
 {
+    public static bool SamePosition(PositionedText a,PositionedText b)=>a.Text==b.Text&&Math.Abs(a.Bounds.X-b.Bounds.X)<=4&&Math.Abs(a.Bounds.Y-b.Bounds.Y)<=4&&Math.Abs(a.Bounds.Width-b.Bounds.Width)<=6&&Math.Abs(a.Bounds.Height-b.Bounds.Height)<=6;
     public static IReadOnlyList<PositionedText> Select(IEnumerable<PositionedText> lines,ScreenRect screen)
     {
         var result=new List<PositionedText>();

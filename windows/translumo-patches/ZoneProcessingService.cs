@@ -214,13 +214,13 @@ public sealed class ZoneProcessingService : IProcessingService
                     catch(Exception ex){retry=DateTime.UtcNow.AddSeconds(5);if(!failure){mediator.SendText(UiText.T("Translation unavailable.","Překlad nedostupný.")+" "+ex.Message,false);failure=true;}}
                     finally{pending=null;requested=null;}
                 }
-                var stable=detected.Where(x=>previous.Contains(x)).ToArray();
+                var stable=detected.Where(x=>previous.Any(p=>TextPlacement.SamePosition(p,x))).ToArray();
                 var wanted=stable.Where(x=>memory.TryGet(x.Text,out var value)&&value!=x.Text).ToHashSet();
                 Application.Current.Dispatcher.Invoke(()=>{
                     if(token.IsCancellationRequested)return;
-                    foreach(var key in visible.Keys.Where(k=>!wanted.Contains(k)).ToArray()){visible[key].Close();overlays.Remove(visible[key]);visible.Remove(key);}
+                    foreach(var key in visible.Keys.Where(k=>!wanted.Any(w=>TextPlacement.SamePosition(k,w))).ToArray()){visible[key].Close();overlays.Remove(visible[key]);visible.Remove(key);}
                     foreach(var key in wanted){
-                        if(visible.ContainsKey(key)||!memory.TryGet(key.Text,out var value))continue;
+                        if(visible.Keys.Any(k=>TextPlacement.SamePosition(k,key))||!memory.TryGet(key.Text,out var value))continue;
                         var zone=new ScreenZone(key.Bounds,key.Bounds,true);
                         var overlay=new ZoneOverlay(zone,appearance,key.BackgroundRgb);
                         overlays.Add(overlay);overlay.Show();

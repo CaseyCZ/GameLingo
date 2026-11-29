@@ -166,9 +166,9 @@
         "Opravy rozhraní TV a ovládání překryvu."
       ],
       "windows": [
-        "Windows aplikace je nyní založena přímo na Translumo, s lokálním Windows OCR a výchozím GDI.",
-        "Až deset zón, překrytí původního textu nebo samostatný výstup, volitelná historie tří překladů.",
-        "Před veřejným vydáním zbývá ověřit překrytí ve hrách a licence všech závislostí."
+        "Původní Translumo je výchozí režim, včetně původního Windows OCR, překladače a snímání.",
+        "Volitelné úpravy v nastavení OCR: automatické překrytí více textů na hlavní obrazovce, ruční zóny a vypnutí historie.",
+        "Praktické testování her a ověření licencí modelů zbývá."
       ]
     },
     "en": {
@@ -181,9 +181,9 @@
         "TV interface and overlay control fixes."
       ],
       "windows": [
-        "The Windows application is now based directly on Translumo, with local Windows OCR and default GDI capture.",
-        "Up to ten zones, original-text replacement or separate output, optional three-caption history.",
-        "Physical game overlay testing and full dependency-license verification remain before public release."
+        "Original Translumo is the default, including original Windows OCR, translator and capture.",
+        "Optional OCR settings: automatic multiple text overlays on the primary screen, manual zones and history toggle.",
+        "Physical game testing and model-license verification remain."
       ]
     },
     "sk": {
@@ -196,9 +196,9 @@
         "Opravy rozhrania TV a ovládania prekrytia."
       ],
       "windows": [
-        "Windows aplikácia je teraz založená priamo na Translumo, s lokálnym Windows OCR a predvoleným GDI.",
-        "Až desať zón, prekrytie pôvodného textu alebo samostatný výstup, voliteľná história troch prekladov.",
-        "Pred verejným vydaním zostáva overiť prekrytie v hrách a licencie všetkých závislostí."
+        "Pôvodné Translumo je predvolený režim vrátane pôvodného Windows OCR, prekladača a snímania.",
+        "Voliteľné úpravy v nastavení OCR: automatické prekrytie viacerých textov na hlavnej obrazovke, ručné zóny a vypnutie histórie.",
+        "Praktické testovanie hier a overenie licencií modelov zostáva."
       ]
     }
   }
