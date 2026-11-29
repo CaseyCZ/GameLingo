@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - Master
-      - feature/independence
     paths:
       - "ios/**"
       - "tools/**"
@@ -22,9 +21,22 @@ on:
       - "vendor/**"
       - ".github/workflows/**"
   workflow_dispatch:
+    inputs:
+      platform:
+        description: "Select build scope (all required before integration/release)"
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - ios
+          - android
+          - tv
+
 
 # Preserve the original workflow identity and versionCode run-number sequence.
-# PRs run only read-only regression checks; trusted branch builds package apps.
+# PRs run read-only regression checks; Master pushes build all platforms.
+# Feature branches use explicit manual app builds; native experiments run separately.
 concurrency:
   group: gamelingo-audit-${{ github.ref }}
   cancel-in-progress: true
@@ -35,7 +47,7 @@ permissions:
 jobs:
   run_link:
     name: Record current build link
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all')
     runs-on: ubuntu-latest
     permissions:
       statuses: write
@@ -124,7 +136,7 @@ jobs:
 
   ios:
     needs: quick
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'ios')
     name: iPhone · unsigned IPA
     runs-on: macos-15
     timeout-minutes: 120
@@ -248,7 +260,7 @@ jobs:
 
   android_mobile:
     needs: quick
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'android')
     name: Android phone · PS5 / PS4 foundation
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -380,7 +392,7 @@ jobs:
 
   google_tv:
     needs: quick
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'tv')
     name: Google TV · Orange V5 receiver
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -601,60 +613,10 @@ jobs:
           retention-days: 30
 
 
-  ps_native_candidate:
-    name: PlayStation · isolated native candidate (not packaged)
-    needs: [quick]
-    if: github.ref == 'refs/heads/feature/independence' && github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Prepare pinned source and toolchain
-        run: |
-          set -euo pipefail
-          python -m pip install cmake==3.27.9 ninja==1.11.1.3 protobuf==3.20.3
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          test -n "$SDK_ROOT"
-          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "ndk;28.2.13676358"
-          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 -o "$RUNNER_TEMP/protoc.zip" https://github.com/protocolbuffers/protobuf/releases/download/v3.20.3/protoc-3.20.3-linux-x86_64.zip
-          test "$(stat -c%s "$RUNNER_TEMP/protoc.zip")" = 1713886
-          sha256sum "$RUNNER_TEMP/protoc.zip"
-          unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
-          echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
-          git init "$RUNNER_TEMP/chiaki-source"
-          git -C "$RUNNER_TEMP/chiaki-source" remote add origin https://github.com/505e06b2/Chiaki-TV.git
-          git -C "$RUNNER_TEMP/chiaki-source" fetch --depth=1 origin f814cf69d636f149ad5a3cfffd19cb22da90beda
-          git -C "$RUNNER_TEMP/chiaki-source" checkout --detach FETCH_HEAD
-          git -C "$RUNNER_TEMP/chiaki-source" submodule init android/app/src/main/cpp/oboe third-party/gf-complete third-party/jerasure third-party/nanopb
-          git -C "$RUNNER_TEMP/chiaki-source" config submodule.third-party/gf-complete.url https://github.com/streetpea/gf-complete.git
-          git -C "$RUNNER_TEMP/chiaki-source" config submodule.third-party/jerasure.url https://github.com/streetpea/jerasure.git
-          git -C "$RUNNER_TEMP/chiaki-source" submodule update --init --depth 1 android/app/src/main/cpp/oboe third-party/gf-complete third-party/jerasure third-party/nanopb
-      - name: Build and validate native candidate
-        run: |
-          set -euo pipefail
-          python tools/build_ps_native_candidate.py "$RUNNER_TEMP/chiaki-source" "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/ps-native-candidate"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GameLingo-PS-native-candidate-NOT-FOR-RELEASE
-          path: |
-            ${{ runner.temp }}/ps-native-candidate/jniLibs/
-            ${{ runner.temp }}/ps-native-candidate/manifest.json
-            ${{ runner.temp }}/ps-native-candidate/source-changes.patch
-            ${{ runner.temp }}/ps-native-candidate/oboe-changes.patch
-          if-no-files-found: error
-          retention-days: 7
-
   build_status:
     name: Report candidate build result
     needs: [run_link, quick, package]
-    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' }}
+    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all') }}
     runs-on: ubuntu-latest
     permissions:
       statuses: write

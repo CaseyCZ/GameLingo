@@ -56,6 +56,8 @@ def patch_oboe_asserts(oboe):
         "PolyphaseResampler.cpp": "#include <math.h>",
         "PolyphaseResamplerMono.cpp": '#include "PolyphaseResamplerMono.h"',
         "PolyphaseResamplerStereo.cpp": '#include "PolyphaseResamplerStereo.h"',
+        "SincResampler.cpp": "#include <math.h>",
+        "SincResamplerStereo.cpp": "#include <math.h>",
     }
     for name, anchor in entries.items():
         path = oboe / "src/flowgraph/resampler" / name

@@ -55,3 +55,7 @@ První kandidátní CI 46267648561: host audio regrese, sestavení a kontrola AR
 CI #528: OpenSSL 3.5.9 Configure nyní prošel. Kandidát selhal na chybějící deklaraci assert ve třech souborech Oboe. Oprava přidává pouze standardní hlavičku cassert, beze změny audio chování; diff submodulu bude samostatnou součástí kandidátního artefaktu. Produkční knihovny zůstávají beze změny.
 
 Interní iOS názvy sjednoceny: GameLingoIOSApp.swift, GameLingoTVReceiver.swift, GameLingoTVReceiver a GameLingoDiscoveredTV; všechny nalezené reference a strukturální testy upraveny. Licenční atribuce, wire protokol, application ID a uživatelská data neměněny. Android JNI namespace zůstává do ověření vlastního nativního jádra.
+
+### CI rozděleno na základě zpětné vazby
+
+Push do feature/independence s úpravami nativního kandidáta spouští pouze GameLingo · PlayStation native candidate, vlastní rychlé testy a sestavení ARM knihoven. Automatický kompletní build zůstává na Master. Ve feature větvi lze ručně spustit Build & Test s platformou ios, android, tv nebo all; pouze all sestavuje kompletní balíček a zapisuje integrační status. Před integrací je nutné spustit all na přesné finální revizi. CI #529 odhalil další dva Oboe soubory bez cassert; doplněny stejné hlavičky a jejich test. Protoc archiv kontrolován proti digestu pozorovanému v předchozím CI (nikoli nezávisle publikovanému hashi). Žádná výměna produkčních nativních knihoven.
