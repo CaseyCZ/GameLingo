@@ -46,6 +46,8 @@ jobs:
               data["build"] += 1
               p.write_text(json.dumps(data, indent=2) + "\n")
           PY
+          # Validate the exact proposed version before changing Master or starting a build.
+          python3 tools/release_notes.py --check
           SOURCE="$GITHUB_SHA"
           if ! git diff --quiet -- shared/version.json; then
             git config user.name "github-actions[bot]"
@@ -181,6 +183,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RESULT: ${{ job.status }}
         run: |
+          if [ -z "${RELEASE_SOURCE:-}" ]; then exit 0; fi
           state=failure
           if [ "$RESULT" = success ]; then state=success; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$RELEASE_SOURCE" -X POST -f state="$state" -f context=gamelingo/current-test-release -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

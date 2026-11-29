@@ -12,13 +12,15 @@ PLATFORMS = {"common", "ios", "android", "tv"}
 ASSET = "GameLingoReleaseNotes.json"
 
 
-def load_catalog():
+def load_catalog(required_version=None):
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     locale_manifest = json.loads((ROOT / "shared/locales/manifest.json").read_text(encoding="utf-8"))
     locales = {entry["code"] for entry in locale_manifest["languages"]}
-    current = json.loads((ROOT / "shared/version.json").read_text(encoding="utf-8"))["version"]
+    current = required_version if required_version is not None else json.loads(
+        (ROOT / "shared/version.json").read_text(encoding="utf-8"))["version"]
     if current not in catalog:
-        raise ValueError("Missing release notes for " + current)
+        raise ValueError("Missing release notes for " + current +
+                         "; add localized entries to shared/release-notes.json before advancing the version")
     for version, languages in catalog.items():
         if not re.fullmatch(r"\d+\.\d+\.\d+", version) or set(languages) != locales:
             raise ValueError("Invalid release note version or locale coverage: " + version)

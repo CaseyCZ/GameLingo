@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-from release_notes import stage as stage_release_notes
+from release_notes import load_catalog, stage as stage_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / "shared/version.json"
@@ -80,6 +80,7 @@ def main():
         PROJECT.write_text(ios_project(PROJECT.read_text(encoding="utf8"), release), encoding="utf8")
     elif args.bump:
         result = bumped(release, args.bump)
+        load_catalog(required_version=result["version"])
         VERSION_FILE.write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
         print(f'Next version: {result["version"]} (build {result["build"]})')
     else:

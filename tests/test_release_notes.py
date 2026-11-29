@@ -26,6 +26,16 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertNotIn('== "0.5.9"', swift)
         self.assertNotIn('=="0.5.9"', kotlin)
 
+    def test_version_without_notes_is_rejected_before_publish(self):
+        with self.assertRaisesRegex(ValueError, "Missing release notes"):
+            load_catalog(required_version="999.999.999")
+        publisher = (ROOT / ".github/workflows/publish-gamelingo-current.yml").read_text()
+        self.assertLess(publisher.index("python3 tools/release_notes.py --check"),
+                        publisher.index("git add shared/version.json"))
+        sync = (ROOT / "tools/sync_version.py").read_text()
+        self.assertLess(sync.index('load_catalog(required_version=result["version"])'),
+                        sync.index("VERSION_FILE.write_text"))
+
     def test_asset_staging_and_package_verification(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
