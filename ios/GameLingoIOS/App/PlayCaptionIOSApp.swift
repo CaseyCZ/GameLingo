@@ -1133,7 +1133,7 @@ final class CaptionAppModel: ObservableObject {
         let source = gameLanguage, target = targetLanguage
         for track in automaticTracker.tracks where automaticTasks.count < 2 {
             let id = track.id
-            guard track.confirmations >= 2, automaticTranslations[id] == nil,
+            guard track.confirmations >= 2, track.missingSince == nil, automaticTranslations[id] == nil,
                   automaticTasks[id] == nil, now >= (automaticRetries[id] ?? 0),
                   now - track.lastSeen <= AutomaticBlockTracker.staleAfter else { continue }
             let original = track.block.text
@@ -1146,7 +1146,7 @@ final class CaptionAppModel: ObservableObject {
                 else { return }
                 self.automaticTasks.removeValue(forKey: id)
                 let finished = ProcessInfo.processInfo.systemUptime
-                if finished - current.lastSeen <= AutomaticBlockTracker.staleAfter,
+                if current.missingSince == nil, finished - current.lastSeen <= AutomaticBlockTracker.staleAfter,
                    (!self.skipOldTranslations || finished - now <= self.maxTranslationAge),
                    case .success(let raw) = outcome, !raw.isEmpty {
                     let corrected = self.glossaryTranslation(original: original, translated: raw,

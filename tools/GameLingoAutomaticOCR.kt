@@ -231,14 +231,14 @@ internal class GameLingoAutomaticOCR(
     }
     private fun translate(now:Long) {
         if(!alive()||translating)return
-        val t=tracker.tracks.firstOrNull{it.confirmations>=2&&it.id !in translations&&now>=(retries[it.id]?:0L)}?:return
+        val t=tracker.tracks.firstOrNull{it.confirmations>=2&&it.missingSince==null&&it.id !in translations&&now>=(retries[it.id]?:0L)}?:return
         translating=true
         fun completed(value:String?) {
             ui.post {
                 translating=false
                 if(!alive())return@post
                 val at=SystemClock.elapsedRealtime()
-                if(tracker.tracks.any{it.id==t.id&&at-it.seen<=5000L}){
+                if(tracker.tracks.any{it.id==t.id&&it.missingSince==null&&at-it.seen<=5000L}){
                     if(!value.isNullOrBlank() && !GameLingoOCRConfig.expired(context, at-now)) {
                         val corrected = GameLingoGlossaryStore.apply(context,t.block.text,value,source,target)
                         translations[t.id] = corrected

@@ -10,12 +10,13 @@ struct AutomaticBlockTracker {
         var block: AutomaticDialogueLayout.Block
         var confirmations: Int
         var lastSeen: TimeInterval
+        var missingSince: TimeInterval? = nil
     }
     private(set) var tracks: [Track] = []
     static let maxTracks = 64
     static let staleAfter: TimeInterval = 5
     static func normalized(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
     static func overlaps(_ a: CGRect, _ b: CGRect) -> Bool {
         let i = a.intersection(b)
@@ -49,13 +50,29 @@ struct AutomaticBlockTracker {
     }
     mutating func reset() { tracks.removeAll() }
     mutating func expire(now: TimeInterval) {
-        tracks.removeAll { now - $0.lastSeen > Self.staleAfter }
+        tracks.removeAll {
+            now < $0.lastSeen || now - $0.lastSeen > Self.staleAfter ||
+                ($0.missingSince.map { now < $0 || now - $0 >= 0.8 } ?? false)
+        }
     }
     mutating func observe(zone: UUID, blocks: [AutomaticDialogueLayout.Block], now: TimeInterval) {
         expire(now: now)
+        // A single successful empty read may be motion blur. Preserve only
+        // confirmed tracks for a bounded interval; never refresh lastSeen.
+        if blocks.isEmpty {
+            for i in tracks.indices where tracks[i].zone == zone && tracks[i].confirmations >= 2 {
+                if tracks[i].missingSince == nil { tracks[i].missingSince = now }
+            }
+            tracks.removeAll { $0.zone == zone && $0.confirmations < 2 }
+            return
+        }
         var previous = tracks.filter { $0.zone == zone }
         tracks.removeAll { $0.zone == zone }
-        for block in blocks.prefix(8) where tracks.count < Self.maxTracks {
+        for raw in blocks.prefix(8) where tracks.count < Self.maxTracks {
+            let text = Self.normalized(raw.text)
+            guard !text.isEmpty else { continue }
+            let block = AutomaticDialogueLayout.Block(text: text, rect: raw.rect, layout: raw.layout,
+                                                       background: raw.background, ink: raw.ink)
             if tracks.contains(where: {
                 $0.zone == zone && Self.normalized($0.block.text) == Self.normalized(block.text) &&
                 Self.overlaps($0.block.rect, block.rect)
@@ -68,6 +85,7 @@ struct AutomaticBlockTracker {
                 old.block = Self.stabilized(old.block, block)
                 old.confirmations = min(2, old.confirmations + 1)
                 old.lastSeen = now
+                old.missingSince = nil
                 tracks.append(old)
             } else {
                 tracks.append(Track(id: UUID(), zone: zone, block: block, confirmations: 1, lastSeen: now))

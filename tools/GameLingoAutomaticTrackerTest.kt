@@ -41,6 +41,15 @@ class GameLingoAutomaticTrackerTest {
         assertTrue(t.tracks.all{it.confirmations==2})
         t.observe("B",listOf(a),210)
         t.observe("A",emptyList(),220)
+        assertEquals(3,t.tracks.size)
+        assertTrue(t.tracks.filter{it.zone=="A"}.all{it.missingSince==220L && it.seen==200L})
+        t.observe("A",listOf(a,b),300)
+        assertEquals(ids,t.tracks.filter{it.zone=="A"}.map{it.id}.toSet())
+        assertTrue(t.tracks.all{it.missingSince==null})
+        t.observe("A",emptyList(),400)
+        t.observe("A",emptyList(),700)
+        t.expire(1199);assertEquals(3,t.tracks.size)
+        t.expire(1200)
         assertEquals(1,t.tracks.size);assertEquals("B",t.tracks.single().zone)
         t.expire(5300);assertTrue(t.tracks.isEmpty())
     }
@@ -61,6 +70,28 @@ class GameLingoAutomaticTrackerTest {
         assertEquals(a.copy(rect=AutoRect(0f,.65f,1f,1f),centered=true),restored[0])
         assertEquals(b,restored[1])
         assertEquals(b.copy(rect=AutoRect(.2f,.2f,.8f,.45f)),b.restoreArea())
+    }
+    @Test fun whitespaceDuplicatesButNotCaseNumbersOrPunctuation(){
+        val t=GameLingoAutomaticTracker()
+        val r=AutoRect(.2f,.2f,.4f,.3f)
+        fun block(s:String)=AutoBlock(s,r)
+        t.observe("A",listOf(block("Let us go."),block("Let  us go.")),100)
+        assertEquals(1,t.tracks.size)
+        val id=t.tracks.single().id
+        t.observe("A",listOf(block("Let us\n go.")),200)
+        assertEquals(id,t.tracks.single().id)
+        assertEquals(2,t.tracks.single().confirmations)
+        t.observe("A",listOf(block("Let US go.")),300)
+        assertNotEquals(id,t.tracks.single().id)
+        t.observe("A",emptyList(),310)
+        assertTrue(t.tracks.isEmpty())
+        t.observe("A",listOf(block("Take 1!")),400)
+        val number=t.tracks.single().id
+        t.observe("A",listOf(block("Take 2!")),500)
+        assertNotEquals(number,t.tracks.single().id)
+        val punctuation=t.tracks.single().id
+        t.observe("A",listOf(block("Take 2?")),600)
+        assertNotEquals(punctuation,t.tracks.single().id)
     }
     @Test fun changedTextCannotReuseTranslation(){
         val t=GameLingoAutomaticTracker()

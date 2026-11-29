@@ -26,20 +26,36 @@ internal data class AutoBlock(val text: String, val rect: AutoRect, val backgrou
     }
 }
 internal class GameLingoAutomaticTracker {
-    data class Track(val id: String, val zone: String, val block: AutoBlock, val confirmations: Int, val seen: Long)
+    data class Track(val id: String, val zone: String, val block: AutoBlock, val confirmations: Int, val seen: Long, val missingSince: Long? = null)
     private var current = emptyList<Track>()
     val tracks: List<Track> get() = current
     fun clear() { current = emptyList() }
-    fun expire(now: Long) { current = current.filter { now-it.seen <= 5000L } }
+    fun expire(now: Long) {
+        current = current.filter { track ->
+            now >= track.seen && now-track.seen <= 5000L &&
+                (track.missingSince?.let { now >= it && now-it < 800L } ?: true)
+        }
+    }
     fun observe(zone: String, blocks: List<AutoBlock>, now: Long) {
         expire(now)
+        // Brief blur must not flicker a confirmed translation. Unconfirmed
+        // noise is removed immediately; missing tracks cannot start OCR output.
+        if (blocks.isEmpty()) {
+            current = current.filter { it.zone != zone || it.confirmations >= 2 }.map {
+                if (it.zone == zone && it.missingSince == null) it.copy(missingSince=now) else it
+            }
+            return
+        }
         val previous = current.filter { it.zone == zone }.toMutableList()
         val next = current.filter { it.zone != zone }.toMutableList()
-        for (block in blocks.take(8)) {
+        for (raw in blocks.take(8)) {
+            val text = normalize(raw.text)
+            if (text.isEmpty()) continue
+            val block = raw.copy(text=text)
             if (next.size >= 64) break
             if (next.any { it.zone == zone && same(it.block,block) }) continue
             val index = previous.indexOfFirst { same(it.block,block) }
-            next += if(index >= 0) previous.removeAt(index).let { it.copy(block=stabilized(it.block,block),confirmations=min(2,it.confirmations+1),seen=now) }
+            next += if(index >= 0) previous.removeAt(index).let { it.copy(block=stabilized(it.block,block),confirmations=min(2,it.confirmations+1),seen=now,missingSince=null) }
                 else Track(UUID.randomUUID().toString(),zone,block,1,now)
         }
         current=next
@@ -57,7 +73,7 @@ internal class GameLingoAutomaticTracker {
             return new.copy(rect=if(delta<=.002f)a else b,
                 background=stableColor(old.background,new.background),ink=stableColor(old.ink,new.ink))
         }
-        fun normalize(text: String) = text.trim().replace(Regex("\\s+")," ").lowercase(java.util.Locale.ROOT)
+        fun normalize(text: String) = text.replace(Regex("[\\s\\p{Z}]+")," ").trim()
         fun same(a: AutoBlock,b: AutoBlock) = normalize(a.text)==normalize(b.text) && a.rect.overlaps(b.rect)
     }
 }
