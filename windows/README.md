@@ -1,13 +1,29 @@
-# GameLingo Windows
+# GameLingo Windows — Translumo-based candidate
 
-Native standalone Windows x64 application. No phone, TV pairing, Remote Play, microphone or game injection. Requires Windows 10 2004+ or Windows 11 and the Visual C++ 2015–2022 x64 runtime if the OCR native runtime needs it.
+This Windows build now uses the **original Translumo WPF application**, pinned to
+https://github.com/ramjke/Translumo/tree/dc7fe322d68ec5d7d2664a0fa044770bdfe0141d .
+The shared Windows job checks out that exact source, applies the checked-in
+`translumo-patches/prepare.py` and three C# files, and publishes the resulting
+Translumo executable under the existing GameLingo installer name. The former
+GameLingo.Windows project is retained as source history, not the packaged UI.
 
-Select a monitor or foreground visible game window, select OCR and subtitle rectangles, set source and target language, explicitly allow online translation and start. Ctrl+Alt+F8 stops capture; tray icon restores the window. Use borderless fullscreen. Up to ten zones. Each zone can place translation separately or replace the original text in its OCR rectangle. Different zones must not overlap any other output. Original replacement requires DXGI and successful Windows capture exclusion (WDA_EXCLUDEFROMCAPTURE); GDI replacement is blocked. Actual exclusion by the selected capture driver must be verified in physical testing; use separate output if original replacement does not work. The replacement fills its rectangle with opaque black. Dialogue history is off by default; enabling it retains up to three consecutive translated lines per zone in memory, hidden when there is no current subtitle and reset on source changes. Profiles and glossary rules are stored in LocalAppData/GameLingo/Windows. Cache is bounded and in memory, never persisted. No screenshot is sent or saved. Google receives OCR text/language codes via the same unofficial HTTPS endpoint as existing GameLingo; it may impose limits or change. Do not capture sensitive content.
+Use the original Translumo select-area hotkey to open the new zone editor.
+Add up to ten regions: choose separate output or replace original text. Choose
+dialogue history (last three accepted translations) if wanted; it is off by
+default. GDI/BitBlt is the default, with optional upstream DXGI. Windows OCR
+must be installed for the selected game language. No Python model bundle,
+TTS or paid translation provider is used. Text only is sent to the existing
+GameLingo Google HTTPS translator after consent. Start/stop using the original
+Translumo hotkeys. Separate outputs must not intersect any capture region or
+other output. Original replacement requires successful Windows display
+affinity exclusion, not DXGI. Driver-specific exclusion, clipping and actual
+latency require physical testing. If the overlay is read back, the session
+stops; choose a separate output if needed.
 
-Default capture uses DXGI Desktop Duplication on the display adapter with Direct3D 11, a retained GPU frame, and a reusable CPU-readable crop. GPU mode requires one unrotated display containing the source. GDI is an explicit setting, not an automatic fallback on GPU errors or protected content. Access loss stops capture; reselect the display and restart. This is desktop duplication, not Windows Graphics Capture. Occluded windows are not independently captured; a selected window must stay foreground. Multi-monitor, HDR, refresh rate, anti-cheat, screen exclusion and latency require physical testing. Windows OCR is preferred when the source language OCR capability is installed. Otherwise the bundled local Tesseract engine is used. Install missing Windows OCR language features in Windows Settings if desired; no automatic elevated installation. Automatic OCR means temporal stabilization within configured zones (and sparse text mode for the Tesseract fallback), not continuous region discovery. Update button checks the official GitHub release API for a newer Windows x64 installer with a valid SHA-256 asset digest. The installer is downloaded with explicit confirmation, exact size/digest validation and Internet-zone marking; the application opens the download folder only. No unsigned executable is automatically launched. The shared release pipeline requires both Windows packages from the exact tested source revision. Updates are offered only after a newer release containing the installer is published. No compatibility or performance guarantee. Distributed Windows binaries are unsigned test artifacts; physical acceptance remains open.
-
-Build: The Windows job in GameLingo Build & Test downloads pinned OCR language models, checks Git blob IDs, tests core and packages a self-contained Windows x64 ZIP. No paid APIs.
-
-Automatic region detection: explicitly start a local scan while original game subtitles are visible. It samples the lower half of the selected source, groups centered text lines and requires repeated geometry. Yellow input and green output rectangles are shown for explicit Enter/Esc confirmation. Save the profile after confirmation. This is a heuristic, not guaranteed HUD exclusion, and does not continuously scan the entire desktop.
-
-See [Windows audit](AUDIT.md) for current review and outstanding physical acceptance gates.
+The application uses the original Translumo settings UI and fresh isolated
+GameLingo/Translumo settings. Old Windows profiles are not migrated. The
+upstream update check is disabled in this candidate; install the new test
+package manually. Existing original-project licensing and upstream Apache
+2.0 license are included. Upstream transitive dependency/asset licensing and
+vulnerability review remain a release gate. No publication from Master is
+authorized by this work.

@@ -613,19 +613,34 @@ jobs:
         run: python tools/sync_version.py --github-env
       - name: Test Windows core
         run: dotnet run --project windows/GameLingo.Tests -c Release
-      - name: Download and verify pinned OCR models
+      - name: Checkout pinned original Translumo application
+        uses: actions/checkout@v4
+        with:
+          repository: ramjke/Translumo
+          ref: dc7fe322d68ec5d7d2664a0fa044770bdfe0141d
+          path: windows/translumo-source
+          persist-credentials: false
+      - name: Apply GameLingo multi-zone patches
         shell: pwsh
-        run: ./windows/fetch-models.ps1
-      - name: Publish standalone Windows executable
+        run: python windows/translumo-patches/prepare.py
+      - name: Publish original Translumo-based Windows application
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $version = (Get-Content shared/version.json | ConvertFrom-Json).version
-          dotnet publish windows/GameLingo.Windows -c Release -r win-x64 --self-contained true -o windows/publish -p:Version=$version
+          dotnet publish windows/translumo-source/src/Translumo/Translumo.csproj -c Release -r win-x64 --self-contained true -o windows/publish -p:SkipBinariesExtract=true -p:PublishSingleFile=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path windows/publish/GameLingo.Windows.exe)) { throw "Executable missing" }
-          $binary = (Get-Item windows/publish/GameLingo.Windows.exe).VersionInfo
+          if (!(Test-Path windows/publish/Translumo.exe)) { throw "Executable missing" }
+          $binary = (Get-Item windows/publish/Translumo.dll).VersionInfo
           if ($binary.ProductVersion.Split("+")[0] -ne $version) { throw "Windows version mismatch" }
-          if (!(Test-Path windows/publish/tessdata/eng.traineddata)) { throw "OCR models missing" }
+          New-Item -ItemType Directory -Force windows/publish/licenses | Out-Null
+          Copy-Item windows/translumo-source/LICENSE windows/publish/licenses/Translumo-Apache-2.0.txt
+          Copy-Item LICENSE,ATTRIBUTION.md windows/publish/
+          Copy-Item windows/THIRD_PARTY.md windows/publish/WINDOWS-THIRD-PARTY.md
+          Copy-Item windows/README.md windows/publish/WINDOWS-README.md
+          Set-Content windows/publish/TranslumoSource.txt 'https://github.com/ramjke/Translumo/tree/dc7fe322d68ec5d7d2664a0fa044770bdfe0141d'
+          if (Test-Path windows/publish/python) { throw "Unexpected Python bundle" }
+          if (Test-Path windows/publish/models) { throw "Unexpected model bundle" }
       - name: Stage canonical Windows release notes
         shell: pwsh
         run: |
@@ -663,7 +678,7 @@ jobs:
             if ((Get-FileHash "windows/dist/$name" -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "Hash mismatch" }
           }
           Expand-Archive windows/dist/GameLingo-Windows-x64-Portable.zip windows/verified
-          foreach ($file in @('GameLingo.Windows.exe','GameLingo.Core.dll','tessdata/eng.traineddata','tessdata/LICENSE','LICENSE','ATTRIBUTION.md','licenses/Vortice-MIT.txt','licenses/Translumo-Apache-2.0.txt')) {
+          foreach ($file in @('Translumo.exe','Translumo.dll','GameLingo.Core.dll','LICENSE','ATTRIBUTION.md','TranslumoSource.txt','licenses/Translumo-Apache-2.0.txt')) {
             if (!(Test-Path "windows/verified/$file")) { throw "Missing portable file: $file" }
           }
       - uses: actions/upload-artifact@v4

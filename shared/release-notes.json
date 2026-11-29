@@ -166,11 +166,9 @@
         "Opravy rozhraní TV a ovládání překryvu."
       ],
       "windows": [
-        "Lokální OCR, GPU snímání a překlad přímo přes obraz hry bez telefonu.",
-        "Až deset oblastí, automatické vyhledání titulků, profily a slovníky.",
-        "Kontrola aktualizací a ověření staženého instalátoru. Fyzické ověření ve hrách ještě zbývá.",
-        "Windows OCR převzaté a upravené z Translumo je výchozí; Tesseract zůstává zálohou při chybějícím jazyku.",
-        "Každá zóna může překrýt původní text nebo zobrazit překlad samostatně. Volitelná historie posledních tří překladů."
+        "Windows aplikace je nyní založena přímo na Translumo, s lokálním Windows OCR a výchozím GDI.",
+        "Až deset zón, překrytí původního textu nebo samostatný výstup, volitelná historie tří překladů.",
+        "Před veřejným vydáním zbývá ověřit překrytí ve hrách a licence všech závislostí."
       ]
     },
     "en": {
@@ -183,11 +181,9 @@
         "TV interface and overlay control fixes."
       ],
       "windows": [
-        "Local OCR, GPU capture and translation directly over the game without a phone.",
-        "Up to ten regions, automatic subtitle discovery, profiles and glossaries.",
-        "Update checks and installer integrity verification. Physical game testing is still pending.",
-        "Adapted Translumo Windows OCR is preferred; Tesseract remains the fallback when the OCR language is missing.",
-        "Each zone can replace original text or show translation separately. Optional history of the last three translations."
+        "The Windows application is now based directly on Translumo, with local Windows OCR and default GDI capture.",
+        "Up to ten zones, original-text replacement or separate output, optional three-caption history.",
+        "Physical game overlay testing and full dependency-license verification remain before public release."
       ]
     },
     "sk": {
@@ -200,11 +196,9 @@
         "Opravy rozhrania TV a ovládania prekrytia."
       ],
       "windows": [
-        "Lokálne OCR, GPU snímanie a preklad priamo cez obraz hry bez telefónu.",
-        "Až desať oblastí, automatické vyhľadanie titulkov, profily a slovníky.",
-        "Kontrola aktualizácií a overenie stiahnutého inštalátora. Praktické testovanie hier ešte zostáva.",
-        "Windows OCR prevzaté a upravené z Translumo je predvolené; Tesseract zostáva zálohou pri chýbajúcom jazyku.",
-        "Každá zóna môže prekryť pôvodný text alebo zobraziť preklad samostatne. Voliteľná história posledných troch prekladov."
+        "Windows aplikácia je teraz založená priamo na Translumo, s lokálnym Windows OCR a predvoleným GDI.",
+        "Až desať zón, prekrytie pôvodného textu alebo samostatný výstup, voliteľná história troch prekladov.",
+        "Pred verejným vydaním zostáva overiť prekrytie v hrách a licencie všetkých závislostí."
       ]
     }
   }

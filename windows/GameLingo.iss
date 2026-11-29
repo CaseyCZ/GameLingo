@@ -18,6 +18,6 @@ CloseApplications=yes
 [Files]
 Source: "publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
-Name: "{group}\GameLingo"; Filename: "{app}\GameLingo.Windows.exe"
+Name: "{group}\GameLingo"; Filename: "{app}\Translumo.exe"
 [Run]
-Filename: "{app}\GameLingo.Windows.exe"; Description: "Launch GameLingo"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Translumo.exe"; Description: "Launch GameLingo"; Flags: nowait postinstall skipifsilent
