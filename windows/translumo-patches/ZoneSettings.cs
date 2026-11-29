@@ -15,6 +15,9 @@ public sealed class ZoneSettings
     private readonly string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Translumo","zones.json");
     private TranslumoZoneOptions options=new(new List<ScreenZone>());
     private bool invalid;
+    private AutomaticDiagnostics diagnostics=AutomaticDiagnostics.Empty;
+    internal void PublishDiagnostics(AutomaticDiagnostics value)=>System.Threading.Volatile.Write(ref diagnostics,value);
+    internal AutomaticDiagnostics Diagnostics=>System.Threading.Volatile.Read(ref diagnostics);
     public ZoneSettings()
     {
         try{if(File.Exists(path)){
@@ -96,6 +99,35 @@ public sealed class ZoneSettings
         AddButton(controls,UiText.T("Separate output","Samostatný výstup"),()=>Add(false));
         AddButton(controls,UiText.T("Remove","Odebrat"),()=>{if(list.SelectedIndex>=0){draft.Zones.RemoveAt(list.SelectedIndex);Refresh();}});
         root.Children.Add(optional);
+        var diagnosticPanel=new StackPanel{Margin=new Thickness(0,6,0,6)};
+        var diagnosticText=new TextBlock{TextWrapping=TextWrapping.Wrap};
+        diagnosticPanel.Children.Add(new TextBlock{Text=UiText.T("Automatic mode diagnostics (local)","Diagnostika automatického režimu (lokální)"),FontWeight=FontWeights.Bold});
+        diagnosticPanel.Children.Add(diagnosticText);
+        void RefreshDiagnostics(){
+            var d=Diagnostics;
+            string state=d.Phase switch{
+                "running"=>UiText.T("Running","Aktivní"),
+                "paused"=>UiText.T("Waiting for selected game window","Čeká na vybrané herní okno"),
+                "recovering"=>UiText.T("Recovering capture/OCR","Obnovuje snímání/OCR"),
+                "stopped"=>UiText.T("Stopped","Zastaveno"),
+                _=>UiText.T("Idle","Neaktivní")
+            };
+            diagnosticText.Text=state+" · "+UiText.T("WGC / Windows OCR / Google","WGC / Windows OCR / Google")+
+                "\n"+UiText.T("Frames / OCR reads","Snímky / OCR čtení")+": "+d.Frames+" / "+d.OcrReads+
+                "\n"+UiText.T("Capture/OCR / overlay / translation failures","Chyby snímání/OCR / překryvu / překladu")+": "+d.CaptureFailures+" / "+d.OverlayFailures+" / "+d.TranslationFailures+
+                "\n"+UiText.T("Visible blocks / processing / delay","Viditelné bloky / zpracování / prodleva")+": "+d.Visible+" / "+d.WorkMs+" ms / "+d.DelayMs+" ms"+
+                "\n"+UiText.T("Session duration","Délka relace")+": "+d.ElapsedSeconds+" s";
+        }
+        AddButton(diagnosticPanel,UiText.T("Refresh diagnostics","Obnovit diagnostiku"),RefreshDiagnostics);
+        AddButton(diagnosticPanel,UiText.T("Open local logs","Otevřít lokální protokoly"),()=>{
+            try{
+                var logs=Path.Combine(Environment.CurrentDirectory,"Logs");
+                if(!Directory.Exists(logs)){status.Text=UiText.T("No local log directory yet.","Lokální protokoly zatím nejsou vytvořeny.");return;}
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(logs){UseShellExecute=true});
+            }catch(Exception ex){status.Text=ex.Message;}
+        });
+        RefreshDiagnostics();
+        root.Children.Add(diagnosticPanel);
         root.Children.Add(status);
         AddButton(root,UiText.T("Save options","Uložit úpravy"),()=>{
             if(service.IsStarted){status.Text=UiText.T("Stop translation first.","Nejprve zastavte překlad.");return;}
@@ -109,7 +141,7 @@ public sealed class ZoneSettings
                 options=next;AutomaticTarget=source.SelectedItem as CaptureTarget;draft=Snapshot();status.Text=UiText.T("Saved. Start translation with the original hotkey.","Uloženo. Překlad spusťte původní klávesovou zkratkou.");
             }catch(Exception ex){status.Text=ex.Message;}
         });
-        void Update(){optional.Visibility=mode.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;sourcePanel.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;history.IsEnabled=mode.SelectedIndex==0;}
+        void Update(){optional.Visibility=mode.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;sourcePanel.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;history.IsEnabled=mode.SelectedIndex==0;diagnosticPanel.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;}
         mode.SelectionChanged+=(_,_)=>Update();Update();Refresh();
         return root;
     }

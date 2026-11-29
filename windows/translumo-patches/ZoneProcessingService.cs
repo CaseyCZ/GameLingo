@@ -92,7 +92,13 @@ public sealed class ZoneProcessingService : IProcessingService
         if(!Application.Current.Dispatcher.CheckAccess()){Application.Current.Dispatcher.Invoke(StopProcessing);return;}
         session?.Cancel();CloseOverlays();
     }
-    private void CloseOverlays(){foreach(var overlay in overlays)overlay.Close();overlays.Clear();}
+    // All WPF window changes run on the UI thread. Cleanup is idempotent.
+    private void CloseOverlay(ZoneOverlay overlay)
+    {
+        if(!overlays.Remove(overlay))return;
+        try{overlay.Close();}catch(Exception ex){logger.LogWarning(ex,"Overlay cleanup failed");}
+    }
+    private void CloseOverlays(){foreach(var overlay in overlays.ToArray())CloseOverlay(overlay);}
     private async Task RunSession(TranslumoZoneOptions config,(LanguageDescriptor Descriptor,string Source,string Target) lang,CancellationTokenSource cts,bool once)
     {
         try{
@@ -196,7 +202,11 @@ public sealed class ZoneProcessingService : IProcessingService
         var health=new CaptureFrameHealth();
         bool captureWarning=false;
         IReadOnlyList<PositionedText> detected=null;
-        var engine=new PositionedWindowsOcr(descriptor);
+        PositionedWindowsOcr engine=null;
+        var pacing=new AutomaticRuntimePolicy(config.Stability);
+        long frames=0,ocrReads=0,captureFailures=0,overlayFailures=0,translationFailures=0,workMs=0;
+        int delayMs=250;
+        var overlayRetry=new Dictionary<PositionedText,long>(ReferenceEqualityComparer.Instance);
         using var translator=new GoogleTranslator();
         var translations=new AutomaticTranslationBook(config.UseTranslationCache);
         Task<string> pending=null;
@@ -210,15 +220,17 @@ public sealed class ZoneProcessingService : IProcessingService
         bool newObservation=false;
         var clock=Stopwatch.StartNew();
         health.Start(0);
+        void Publish(string phase)=>settings.PublishDiagnostics(new AutomaticDiagnostics(phase,frames,ocrReads,captureFailures,overlayFailures,translationFailures,visible.Count,delayMs,workMs,clock.ElapsedMilliseconds/1000));
+        Publish("running");
         long nextOpen=0;
         bool fresh=false;
         void ClearVisible(){
             Application.Current.Dispatcher.Invoke(()=>{
-                foreach(var entry in visible.Values){if(overlays.Remove(entry))entry.Close();}
+                foreach(var entry in visible.Values)CloseOverlay(entry);
                 visible.Clear();
             });
             tracker=new AutomaticPlacementTracker(config.Stability,config.CompareSimilarText);detected=null;lastFingerprint=null;
-            translations.ClearLive();requestCancellation?.Cancel();latestFrame=null;
+            translations.ClearLive();requestCancellation?.Cancel();latestFrame=null;overlayRetry.Clear();
         }
         void CloseCapture(){
             try{capture?.Dispose();}catch(Exception ex){logger.LogWarning(ex,"WGC disposal failed");}
@@ -232,12 +244,13 @@ public sealed class ZoneProcessingService : IProcessingService
                 var bounds=source.Bounds();
                 if(bounds?.ValidPositioned!=true||!CaptureSources.Foreground(source)){
                     if(capture!=null||detected!=null){ClearVisible();CloseCapture();screen=null;}
+                    Publish("paused");
                     await Task.Delay(350,token);continue;
                 }
                 if(screen!=bounds){ClearVisible();CloseCapture();screen=bounds;health.Start(now);nextOpen=now;}
                 try{
                     if(capture==null){
-                        if(now<nextOpen){await Task.Delay(150,token);continue;}
+                        if(now<nextOpen){Publish("recovering");await Task.Delay(150,token);continue;}
                         capture=new GraphicsSourceCapture(source);
                         health.Reopen(now);
                     }
@@ -247,19 +260,22 @@ public sealed class ZoneProcessingService : IProcessingService
                     token.ThrowIfCancellationRequested();
                     if(source.Bounds()!=screen||!CaptureSources.Foreground(source)){ClearVisible();CloseCapture();screen=null;continue;}
                     if(bytes!=null){
+                        frames++;
                         var fingerprint=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
                         if(detected==null||fingerprint!=lastFingerprint){
-                            detected=engine.Read(bytes,screen);lastFingerprint=fingerprint;
+                            engine??=new PositionedWindowsOcr(descriptor);
+                            detected=engine.Read(bytes,screen);ocrReads++;lastFingerprint=fingerprint;
                             latestFrame=config.Background==AutomaticBackground.Custom?null:bytes;
                             surfaceDirty=true;
                         }
                         newObservation=true;
-                        health.Frame(clock.ElapsedMilliseconds);fresh=true;
+                        health.Frame(clock.ElapsedMilliseconds);fresh=true;pacing.Recovered();
                         if(captureWarning){mediator.ClearTexts();captureWarning=false;}
                     }else{
                         if(!health.CanRetain(now)&&detected!=null)ClearVisible();
                         if(health.NeedsReconnect(now)){
-                            CloseCapture();nextOpen=now+500;
+                            CloseCapture();nextOpen=clock.ElapsedMilliseconds+500;
+                            Publish("recovering");
                             await Task.Delay(150,token);continue;
                         }
                     }
@@ -268,7 +284,10 @@ public sealed class ZoneProcessingService : IProcessingService
                 }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
                 catch(Exception ex){
                     logger.LogWarning(ex,"WGC/OCR interrupted; reconnecting selected source");
-                    CloseCapture();ClearVisible();health.Start(now);nextOpen=now+1000;
+                    captureFailures++;
+                    CloseCapture();ClearVisible();engine=null;
+                    health.Start(clock.ElapsedMilliseconds);nextOpen=clock.ElapsedMilliseconds+pacing.FailureDelayMs();
+                    Publish("recovering");
                     if(!captureWarning){
                         mediator.SendText(UiText.T("Capture interrupted; reconnecting.","Snímání přerušeno, obnovuji spojení."),false);
                         captureWarning=true;
@@ -293,6 +312,7 @@ public sealed class ZoneProcessingService : IProcessingService
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
                     catch(OperationCanceledException) when(requestCancellation.IsCancellationRequested){}
                     catch(Exception ex){
+                        translationFailures++;
                         logger.LogWarning(ex,"Automatic translation request failed; respecting provider cooldown");
                         if(!failure){
                             mediator.SendText(UiText.T("Translation temporarily unavailable; will retry.","Překlad je dočasně nedostupný; pokus zopakuji."),false);
@@ -305,7 +325,8 @@ public sealed class ZoneProcessingService : IProcessingService
                 var observed=new HashSet<PositionedText>(tracker.Observed,ReferenceEqualityComparer.Instance);
                 var updates=new Dictionary<PositionedText,(ScreenRect Bounds,BackgroundPatch Patch)>(ReferenceEqualityComparer.Instance);
                 // Generate small local surfaces on the capture worker, not on the WPF dispatcher.
-                var needsSurface=wanted.Where(k=>observed.Contains(k)&&(!visible.ContainsKey(k)||surfaceDirty)).ToArray();
+                foreach(var key in overlayRetry.Keys.Where(k=>!wanted.Contains(k)).ToArray())overlayRetry.Remove(key);
+                var needsSurface=wanted.Where(k=>observed.Contains(k)&&(!overlayRetry.TryGetValue(k,out var until)||now>=until)&&(!visible.ContainsKey(k)||surfaceDirty)).ToArray();
                 if(needsSurface.Length>0){
                     using var stream=latestFrame==null?null:new System.IO.MemoryStream(latestFrame,false);
                     using var image=stream==null?null:new Bitmap(stream);
@@ -326,26 +347,39 @@ public sealed class ZoneProcessingService : IProcessingService
                         updates[key]=(boundsForOverlay,patch);
                     }
                 }
+                bool monitorUnsafe=false;
+                // Recheck after potentially expensive OCR/patch construction, before publishing on screen.
+                if(source.Bounds()!=screen||!CaptureSources.Foreground(source)){ClearVisible();CloseCapture();screen=null;continue;}
                 Application.Current.Dispatcher.Invoke(()=>{
                     if(token.IsCancellationRequested)return;
-                    foreach(var key in visible.Keys.Where(k=>!wanted.Contains(k)).ToArray()){visible[key].Close();overlays.Remove(visible[key]);visible.Remove(key);}
+                    foreach(var key in visible.Keys.Where(k=>!wanted.Contains(k)).ToArray()){CloseOverlay(visible[key]);visible.Remove(key);}
                     foreach(var key in wanted){
-                        if(visible.TryGetValue(key,out var existing)){
-                            if(updates.TryGetValue(key,out var update)&&update.Patch!=null)existing.UpdateBackground(update.Patch);
-                            continue;
+                        if(overlayRetry.TryGetValue(key,out var until)&&now<until)continue;
+                        ZoneOverlay overlay=null;
+                        try{
+                            if(visible.TryGetValue(key,out overlay)){
+                                if(updates.TryGetValue(key,out var update)&&update.Patch!=null)overlay.UpdateBackground(update.Patch);
+                                overlayRetry.Remove(key);continue;
+                            }
+                            if(!updates.TryGetValue(key,out var prepared)||!translations.TryGet(key,out var value))continue;
+                            var zone=new ScreenZone(prepared.Bounds,prepared.Bounds,true);
+                            int? fallback=config.Background==AutomaticBackground.Custom?null:key.BackgroundRgb;
+                            overlay=new ZoneOverlay(zone,appearance,fallback,prepared.Patch,key.Bounds);
+                            overlays.Add(overlay);overlay.Show();
+                            // Never retry unsafe monitor capture with a visible overlay.
+                            if(source.Monitor&&!overlay.Excluded){
+                                monitorUnsafe=true;CloseOverlay(overlay);break;
+                            }
+                            overlay.Render(value);visible.Add(key,overlay);overlayRetry.Remove(key);
+                        }catch(Exception ex){
+                            if(overlay!=null)CloseOverlay(overlay);
+                            visible.Remove(key);overlayFailures++;
+                            overlayRetry[key]=clock.ElapsedMilliseconds+2000;
+                            logger.LogWarning(ex,"One automatic overlay failed; retry after two seconds");
                         }
-                        if(!updates.TryGetValue(key,out var prepared)||!translations.TryGet(key,out var value))continue;
-                        var zone=new ScreenZone(key.Bounds,prepared.Bounds,true);
-                        // EffectiveOutput for a replacement is Input; use the expanded surface as both.
-                        zone=new ScreenZone(prepared.Bounds,prepared.Bounds,true);
-                        int? fallback=config.Background==AutomaticBackground.Custom?null:key.BackgroundRgb;
-                        var overlay=new ZoneOverlay(zone,appearance,fallback,prepared.Patch,key.Bounds);
-                        overlays.Add(overlay);overlay.Show();
-                        // Window capture is independent of top-level overlays. Monitor capture additionally requires exclusion.
-                        if(source.Monitor&&!overlay.Excluded)throw new InvalidOperationException(UiText.T("Monitor exclusion failed. Select the game window.","Vyloučení překryvu monitoru selhalo. Vyberte herní okno."));
-                        overlay.Render(value);visible.Add(key,overlay);
                     }
                 });
+                if(monitorUnsafe)throw new InvalidOperationException(UiText.T("Monitor exclusion failed. Select the game window.","Vyloučení překryvu monitoru selhalo. Vyberte herní okno."));
                 if(pending==null&&translator.CanRequest){
                     requested=translations.Next();
                     if(requested!=null){
@@ -353,7 +387,10 @@ public sealed class ZoneProcessingService : IProcessingService
                         pending=translator.TranslateAsync(requested.Text,sourceLanguage,targetLanguage,requestCancellation.Token);
                     }
                 }
-                await Task.Delay(250,token);
+                workMs=clock.ElapsedMilliseconds-now;
+                delayMs=pacing.DelayMs(workMs,surfaceDirty);
+                Publish("running");
+                await Task.Delay(delayMs,token);
             }
         }finally{
             CloseCapture();
@@ -362,6 +399,8 @@ public sealed class ZoneProcessingService : IProcessingService
                 try{await pending;}catch(Exception ex){logger.LogDebug(ex,"Pending translation ended during shutdown");}
             }
             requestCancellation?.Dispose();
+            latestFrame=null;
+            settings.PublishDiagnostics(new AutomaticDiagnostics("stopped",frames,ocrReads,captureFailures,overlayFailures,translationFailures,0,delayMs,workMs,clock.ElapsedMilliseconds/1000));
         }
     }
 }

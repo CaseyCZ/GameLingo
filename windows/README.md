@@ -30,3 +30,5 @@ Automatic capture source is selected in the existing OCR settings and is session
 Automatic translation uses the existing GameLingo Google POST client, with optional session-local exact-text cache, bounded request duration and rate-limit cooldown. Only OCR text and language codes are sent, after consent. Original and manual translation modes retain their original provider paths. No new paid service or external AI API.
 
 Automatic appearance offers Natural (local approximate edge reconstruction with feathered margin), Solid (median sampled color) and Custom (configured colors). Natural does not recover arbitrary hidden texture. Changes stay within the optional automatic mode.
+
+Automatic runtime diagnostics are available in the same optional settings panel. Capture/OCR retries back off up to 8 seconds; individual overlay rendering errors retry separately. The automatic loop adapts processing delay to work cost and idle image content. Unsafe monitor feedback still stops translation.

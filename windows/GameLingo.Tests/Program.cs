@@ -237,6 +237,20 @@ Check(large.Width<=256&&large.Height<=64&&large.Bgra.Length<=256*64*4,"Backgroun
 var edge=new ScreenRect(0,0,100,20);
 Check(BackgroundReconstruction.Build(edge,edge,new ScreenRect(0,0,100,80),(x,y)=>0xEEEEEE,true).BackgroundRgb==0xEEEEEE,"Screen edge reconstruction failed");
 Check(System.Text.Json.JsonSerializer.Deserialize<TranslumoZoneOptions>("{\"Zones\":[]}")!.Background==AutomaticBackground.Natural,"Default appearance not natural");
+var runtimePolicy=new AutomaticRuntimePolicy(AutomaticOcrStability.Balanced);
+Check(runtimePolicy.DelayMs(10,true)==250,"Normal automatic pace changed");
+int idleDelay=0;
+for(int j=0;j<30;j++)idleDelay=runtimePolicy.DelayMs(10,false);
+Check(idleDelay==600,"Idle pacing not bounded");
+Check(runtimePolicy.DelayMs(10,true)==250,"Changed frame did not restore speed");
+Check(runtimePolicy.DelayMs(1800,true)==900,"Expensive OCR not throttled");
+Check(runtimePolicy.DelayMs(long.MaxValue,false)<=1000,"Delay overflow");
+Check(runtimePolicy.FailureDelayMs()==1000&&runtimePolicy.FailureDelayMs()==2000&&runtimePolicy.FailureDelayMs()==4000&&runtimePolicy.FailureDelayMs()==8000&&runtimePolicy.FailureDelayMs()==8000,"Recovery backoff not bounded");
+runtimePolicy.Recovered();
+Check(runtimePolicy.FailureDelayMs()==1000,"Successful recovery did not reset backoff");
+Check(new AutomaticRuntimePolicy(AutomaticOcrStability.Fast).DelayMs(0,true)==180,"Fast pace wrong");
+Check(new AutomaticRuntimePolicy(AutomaticOcrStability.Stable).DelayMs(0,true)==330,"Stable pace wrong");
+Check(AutomaticDiagnostics.Empty.Phase=="idle"&&AutomaticDiagnostics.Empty.Frames==0,"Initial diagnostics wrong");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler
