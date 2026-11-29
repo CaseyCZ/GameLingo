@@ -242,7 +242,7 @@ object GameLingoTVUpdater {
 
     private fun requestInstallPermission(a: Activity, apk: File) {
         if (!alive(a) || busy()) return
-        android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert).setTitle(tr(a, "Povolení instalace"))
+        AlertDialog.Builder(a).setTitle(tr(a, "Povolení instalace"))
             .setMessage(tr(a, "Povol instalaci z GameLingo v nastavení TV. Po návratu bude možné pokračovat bez dalšího stahování."))
             .setNegativeButton(tr(a, "Zrušit"), null)
             .setPositiveButton(tr(a, "Otevřít nastavení")) { _, _ ->
@@ -268,7 +268,7 @@ object GameLingoTVUpdater {
                                 return
                             }
                             if (Build.VERSION.SDK_INT >= 26 && a.packageManager.canRequestPackageInstalls()) {
-                                android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert)
+                                AlertDialog.Builder(a)
                                     .setTitle(tr(a, "Aktualizace GameLingo"))
                                     .setMessage(tr(a, "Pokračovat"))
                                     .setNegativeButton(tr(a, "Zrušit"), null)

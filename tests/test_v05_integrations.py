@@ -2208,6 +2208,14 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             self.assertIn('android:grantUriPermissions="true"', manifest)
             self.assertNotIn("GameLingoInstallReceiver", manifest)
 
+    def test_updater_dialog_theme_is_platform_specific(self):
+        shared = code(TOOLS/"GameLingoTVUpdater.kt")
+        mobile = code(ROOT/"android/mobile/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt")
+        tv = code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt")
+        for source in (shared, mobile):
+            self.assertNotIn("R.style.GameLingoTVAlert", source)
+        self.assertIn("R.style.GameLingoTVAlert", tv)
+
     def test_about_notices_and_update_installation_guards(self):
         about = code(TOOLS/"GameLingoAbout.kt")
         updater = code(TOOLS/"GameLingoTVUpdater.kt")
