@@ -22,6 +22,7 @@
    <ListBox x:Name="ZoneList" Height="90" SelectionChanged="ZoneChanged"/>
    <UniformGrid Columns="2"><Button x:Name="AddZone" Click="AddZoneClicked"/><Button x:Name="RemoveZone" Click="RemoveZoneClicked"/></UniformGrid>
    <UniformGrid Columns="2"><Button x:Name="InputRegion" Click="PickInput" Foreground="#FACC15"/><Button x:Name="OutputRegion" Click="PickOutput" Foreground="#86EFAC"/></UniformGrid>
+   <Button x:Name="DetectRegion" Click="DetectClicked" Foreground="#67D7FF"/>
    <TextBlock x:Name="StyleLabel" FontSize="17" FontWeight="SemiBold" Margin="0,12,0,4"/>
    <TextBlock x:Name="SizeLabel"/><Slider x:Name="FontSizeSlider" Minimum="12" Maximum="100" TickFrequency="2" IsSnapToTickEnabled="True" Value="36"/>
    <UniformGrid Columns="2"><StackPanel><TextBlock x:Name="ForegroundLabel"/><ComboBox x:Name="ForegroundChoice"/></StackPanel><StackPanel Margin="8,0,0,0"><TextBlock x:Name="BackgroundLabel"/><ComboBox x:Name="BackgroundChoice"/></StackPanel></UniformGrid>

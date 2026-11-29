@@ -35,7 +35,7 @@ internal sealed class DesktopGpuCapture : IDisposable
                         if(desc.Rotation!=ModeRotation.Identity)throw new NotSupportedException("Rotated display: choose GDI.");
                         using var output1=output.QueryInterface<IDXGIOutput1>();
                         D3D11.D3D11CreateDevice(adapter,DriverType.Unknown,DeviceCreationFlags.BgraSupport,
-                            new[]{FeatureLevel.Level_11_0},out var d,out var ctx).CheckError();
+                            new[]{FeatureLevel.Level_11_0},out ID3D11Device d,out ID3D11DeviceContext ctx).CheckError();
                         device=d;context=ctx;duplication=output1.DuplicateOutput(device);outputBounds=candidate;return;
                     }
                 }

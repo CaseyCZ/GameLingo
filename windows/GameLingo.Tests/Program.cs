@@ -38,6 +38,15 @@ try{GoogleTranslator.Parse(Encoding.UTF8.GetBytes("[[[123]]]"));throw new Except
 using(var translator=new GoogleTranslator(new Stub())){
     Check(await translator.TranslateAsync("Use 15 ↑","en","cs",CancellationToken.None)=="Použij 15 ↑","Protected tokens not restored");
 }
+var hud=new TextLine(new(.01,.80,.12,.035),"HEALTH 100",95);
+var dialogA=new TextLine(new(.28,.73,.44,.045),"We need to leave now.",90);
+var dialogB=new TextLine(new(.31,.74,.38,.045),"Come with me.",91);
+var extra=new TextLine(new(.30,.785,.40,.035),"Follow the road.",88);
+var detected=SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[hud,dialogA,extra],[hud,dialogB]});
+Check(detected is {Valid:true} && detected.X<.31 && detected.Y<.74 && detected.Y+detected.H>.80,"Centered multiline subtitle missed");
+Check(SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[hud],[hud]})==null,"Edge HUD accepted");
+Check(SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[dialogA],[]})==null,"Single sample accepted");
+Check(SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[dialogA with{Confidence=20}],[dialogB with{Confidence=20}]})==null,"Low confidence accepted");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

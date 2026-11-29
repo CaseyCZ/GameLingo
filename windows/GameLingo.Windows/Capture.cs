@@ -31,6 +31,30 @@ internal sealed class Capture : IDisposable
         if(page.GetMeanConfidence()<.40f)return "";
         return page.GetText().Trim();
     }
+    public System.Collections.Generic.IReadOnlyList<TextLine>? DetectLines(Rectangle bounds)
+    {
+        // Only inspect the lower half of the explicitly selected source, never upload OCR data.
+        var rect=new Rectangle(bounds.X,bounds.Y+bounds.Height/2,bounds.Width,bounds.Height-bounds.Height/2);
+        using var bitmap=gpu != null ? gpu.Read(rect) : ReadGdi(rect);
+        if(bitmap==null)return null;
+        double scale=Math.Min(1.0,1920.0/rect.Width);
+        using var scaled=new Bitmap(bitmap,Math.Max(1,(int)(rect.Width*scale)),Math.Max(1,(int)(rect.Height*scale)));
+        using var stream=new MemoryStream();scaled.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+        using var pix=Pix.LoadFromMemory(stream.ToArray());
+        using var page=engine.Process(pix,PageSegMode.SparseText);
+        using var iter=page.GetIterator();
+        var lines=new System.Collections.Generic.List<TextLine>();
+        iter.Begin();
+        do {
+            var text=iter.GetText(PageIteratorLevel.TextLine)?.Trim();
+            if(string.IsNullOrEmpty(text)||!iter.TryGetBoundingBox(PageIteratorLevel.TextLine,out var box))continue;
+            var region=new GameLingo.Core.Region((double)box.X1/scaled.Width,
+                ((double)box.Y1/scaled.Height*rect.Height+rect.Y-bounds.Y)/bounds.Height,
+                (double)box.Width/scaled.Width,(double)box.Height/scaled.Height*rect.Height/bounds.Height);
+            lines.Add(new TextLine(region,text,iter.GetConfidence(PageIteratorLevel.TextLine)));
+        }while(lines.Count<100&&iter.Next(PageIteratorLevel.TextLine));
+        return lines;
+    }
     private static Bitmap ReadGdi(Rectangle rect)
     {
         var bitmap=new Bitmap(rect.Width,rect.Height,PixelFormat.Format24bppRgb);

@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         Cache.Content=T("Překladová cache v paměti","In-memory translation cache","Prekladová cache v pamäti");
         RegionsLabel.Text=T("Oblasti překladu (1–10)","Translation regions (1–10)","Oblasti prekladu (1–10)");
         AddZone.Content=T("Přidat","Add","Pridať");RemoveZone.Content=T("Odebrat","Remove","Odobrať");
+        DetectRegion.Content=T("Najít oblast titulků automaticky","Find subtitle region automatically","Nájsť oblasť titulkov automaticky");
         InputRegion.Content=T("Vybrat OCR","Select OCR","Vybrať OCR");OutputRegion.Content=T("Vybrat titulky","Select subtitles","Vybrať titulky");
         StyleLabel.Text=T("Vzhled titulků","Subtitle appearance","Vzhľad titulkov");
         SizeLabel.Text=T("Velikost písma","Font size","Veľkosť písma");
@@ -156,6 +157,56 @@ public partial class MainWindow : Window
                 zones[index]=input?zones[index] with{Input=region}:zones[index] with{Output=region};RefreshZones(index);
             }
         }finally{Restore();}
+    }
+    private async void DetectClicked(object s,RoutedEventArgs e)
+    {
+        if(session!=null||Display.SelectedItem is not CaptureSource source||ZoneList.SelectedIndex<0)return;
+        if(GameLanguage.SelectedItem is not string language)return;
+        int index=ZoneList.SelectedIndex;bool useGpu=GpuCapture.IsChecked==true;
+        var initial=source.Bounds();
+        if(initial.IsEmpty||!Forms.SystemInformation.VirtualScreen.Contains(initial))return;
+        if(MessageBox.Show(T("Zobraz ve hře původní titulky. GameLingo během několika sekund prohledá spodní polovinu vybraného zdroje pouze lokálně. Výsledek před uložením potvrdíš.",
+            "Show original subtitles in the game. GameLingo will locally scan the lower half of the selected source for a few seconds. Confirm the result before saving.",
+            "Zobraz v hre pôvodné titulky. GameLingo niekoľko sekúnd lokálne preskúma spodnú polovicu zdroja. Výsledok pred uložením potvrdíš."),
+            "GameLingo",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
+        if(!hotkey){Status.Text=T("Klávesová zkratka není dostupná.","Stop hotkey unavailable.","Klávesová skratka nie je dostupná.");return;}
+        using var cts=new CancellationTokenSource();session=cts;Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;Hide();
+        try{
+            var candidate=await Task.Run(async()=>{
+                var token=cts.Token;await Task.Delay(1500,token);
+                using var capture=new Capture(language,initial,useGpu);
+                var samples=new List<IReadOnlyList<TextLine>>();
+                for(int i=0;i<5;i++){
+                    token.ThrowIfCancellationRequested();
+                    if(source.Bounds()!=initial||(source.Handle!=0&&Native.GetForegroundWindow()!=source.Handle))break;
+                    var lines=capture.DetectLines(initial);
+                    if(source.Bounds()!=initial||(source.Handle!=0&&Native.GetForegroundWindow()!=source.Handle))break;
+                    if(lines!=null)samples.Add(lines);
+                    if(i<4)await Task.Delay(700,token);
+                }
+                return SubtitleDetector.Suggest(samples);
+            },cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if(candidate==null){Status.Text=T("Titulky nenalezeny. Zkus jinou scénu nebo ruční oblast.","No subtitle region found. Try another scene or select manually.","Titulky nenájdené. Skús inú scénu alebo ručnú oblasť.");return;}
+            if(source.Bounds()!=initial)return;
+            var output=zones[index].Output;
+            if(zones.Any(z=>Overlap(candidate,z.Output))){
+                // Keep the existing output unless it conflicts with the detected input.
+                var alternatives=new[]{new Region(.12,.30,.76,.12),new Region(.12,.10,.76,.12),new Region(.12,.86,.76,.12)};
+                if(zones.Where((z,i)=>i!=index).Any(z=>Overlap(candidate,z.Output)))throw new InvalidOperationException("Detected region overlaps another subtitle output.");
+                output=alternatives.FirstOrDefault(r=>!Overlap(candidate,r)&&zones.Where((z,i)=>i!=index).All(z=>!Overlap(z.Input,r))) 
+                    ?? throw new InvalidOperationException("No free subtitle output region.");
+            }
+            if(Overlap(candidate,output))throw new InvalidOperationException("Overlapping regions.");
+            // Display the actual proposed rectangle on the selected source. The user must explicitly accept.
+            using var preview=new DetectionPreview(initial,Native.Pixels(initial,candidate),Native.Pixels(initial,output),
+                T("Použít nalezenou oblast? Enter = ano, Esc = zrušit","Use detected region? Enter = accept, Esc = cancel","Použiť nájdenú oblasť? Enter = áno, Esc = zrušiť"));
+            if(preview.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested){
+                zones[index]=new Zone(candidate,output);RefreshZones(index);
+                Status.Text=T("Oblast nalezena. Ulož profil.","Region found. Save your profile.","Oblasť nájdená. Ulož profil.");
+            }
+        }catch(OperationCanceledException){}catch(Exception ex){Status.Text=ex.Message;}
+        finally{session=null;if(!closing){Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}}
     }
     private static bool Overlap(Region a,Region b)=>a.X<b.X+b.W&&b.X<a.X+a.W&&a.Y<b.Y+b.H&&b.Y<a.Y+a.H;
     private async void StartClicked(object s,RoutedEventArgs e)
