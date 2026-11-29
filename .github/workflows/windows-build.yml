@@ -46,6 +46,24 @@ jobs:
           Get-ChildItem windows/dist -File | ForEach-Object {
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content windows/dist/SHA256SUMS.txt
+      - name: Verify Windows package checksums and contents
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($line in Get-Content windows/dist/SHA256SUMS.txt) {
+            if ($line -notmatch '^([0-9a-f]{64})  (GameLingo-Windows-x64-(Setup\.exe|Portable\.zip))
+        with:
+          name: GameLingo-Windows-development-x64
+          path: windows/dist/*
+          if-no-files-found: error
+) { throw "Invalid checksum record" }
+            $expected = $Matches[1]; $name = $Matches[2]
+            if ((Get-FileHash "windows/dist/$name" -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "Hash mismatch" }
+          }
+          Expand-Archive windows/dist/GameLingo-Windows-x64-Portable.zip windows/verified
+          foreach ($file in @('GameLingo.Windows.exe','GameLingo.Core.dll','tessdata/eng.traineddata','tessdata/LICENSE','LICENSE','ATTRIBUTION.md','licenses/Vortice-MIT.txt')) {
+            if (!(Test-Path "windows/verified/$file")) { throw "Missing portable file: $file" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Windows-development-x64

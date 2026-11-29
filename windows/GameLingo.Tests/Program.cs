@@ -70,6 +70,13 @@ using(var input=new MemoryStream(installer)){
     try{await WindowsUpdater.VerifyAsync(input,installer.Length,new string('0',64),CancellationToken.None);throw new Exception("Tampered installer accepted");}catch(InvalidDataException){}
     try{await WindowsUpdater.VerifyAsync(input,installer.Length+1,hash,CancellationToken.None);throw new Exception("Invalid installer size accepted");}catch(InvalidDataException){}
 }
+var frameMemo=new FrameMemo<int>(2);
+frameMemo.Put(1,"abc","Hello");
+Check(frameMemo.TryGet(1,"abc",out var recognized)&&recognized=="Hello","Identical frame OCR not reused");
+Check(!frameMemo.TryGet(1,"abd",out _),"Changed frame reused stale OCR");
+frameMemo.Put(2,"abc","");Check(frameMemo.TryGet(2,"abc",out var blank)&&blank=="","Blank frame not cached");
+frameMemo.Put(3,"abc","Next");Check(!frameMemo.TryGet(1,"abc",out _),"Frame memo not bounded");
+frameMemo.Clear();Check(!frameMemo.TryGet(3,"abc",out _),"Frame memo reset failed");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

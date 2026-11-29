@@ -75,11 +75,13 @@ internal sealed class DesktopGpuCapture : IDisposable
             try{
                 var bits=bitmap.LockBits(new Rectangle(0,0,region.Width,region.Height),ImageLockMode.WriteOnly,bitmap.PixelFormat);
                 try{
-                    int bytes=checked(region.Width*4);var row=new byte[bytes];
+                    int bytes=checked(region.Width*4);var row=System.Buffers.ArrayPool<byte>.Shared.Rent(bytes);
+                    try{
                     for(int i=0;i<region.Height;i++){
                         Marshal.Copy(IntPtr.Add(map.DataPointer,checked(i*(int)map.RowPitch)),row,0,bytes);
                         Marshal.Copy(row,0,IntPtr.Add(bits.Scan0,checked(i*bits.Stride)),bytes);
                     }
+                    }finally{System.Buffers.ArrayPool<byte>.Shared.Return(row,clearArray:true);}
                 }finally{bitmap.UnlockBits(bits);}
                 return bitmap;
             }catch{bitmap.Dispose();throw;}

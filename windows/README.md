@@ -9,3 +9,5 @@ Default capture uses DXGI Desktop Duplication on the display adapter with Direct
 Build: GitHub Actions Windows workflow downloads pinned OCR language models, checks Git blob IDs, tests core and packages a self-contained Windows x64 ZIP. No paid APIs.
 
 Automatic region detection: explicitly start a local scan while original game subtitles are visible. It samples the lower half of the selected source, groups centered text lines and requires repeated geometry. Yellow input and green output rectangles are shown for explicit Enter/Esc confirmation. Save the profile after confirmation. This is a heuristic, not guaranteed HUD exclusion, and does not continuously scan the entire desktop.
+
+See [Windows audit](AUDIT.md) for current review and outstanding physical acceptance gates.
