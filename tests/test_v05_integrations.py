@@ -2238,6 +2238,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertEqual(metadata.count("SystemClock.elapsedRealtime() - started < 30000L"), 2)
         self.assertIn("out.size() + n <= limit", metadata)
 
+    def test_android_ci_executes_all_game_lingo_jvm_test_classes(self):
+        workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
+        mobile = workflow.split("name: Run Android phone native regression tests", 1)[1].split("name: Verify Android mobile identity", 1)[0]
+        tv = workflow.split("name: Run Google TV native regression tests", 1)[1].split("name: Compile receiver Keystore device tests", 1)[0]
+        # Device/instrumentation tests are not JVM tests; the zone packet is TV-only.
+        device_only = {"GameLingoTranslationCacheTest", "IPhoneTVPairingKeystoreTest"}
+        shared = {path.stem for path in TOOLS.glob("GameLingo*Test.kt")} - device_only - {"GameLingoZonePacketTest"}
+        for name in shared:
+            self.assertIn("--tests 'cz.titulky.tv." + name + "'", mobile)
+            self.assertIn("--tests 'cz.titulky.tv." + name + "'", tv)
+        self.assertNotIn("GameLingoZonePacketTest", mobile)
+        self.assertIn("--tests 'cz.titulky.tv.GameLingoZonePacketTest'", tv)
+
     def test_mobile_and_ios_updates_share_release_contract(self):
         import runpy
         import tempfile

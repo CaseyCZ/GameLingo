@@ -18,6 +18,21 @@ import CryptoKit
         let first = GLWireCrypto.seal(secret: key, id: id, payload: text)!
         let second = GLWireCrypto.seal(secret: key, id: id, payload: text)!
         precondition(first != second)
+        // The current pairing code is 128-bit hex, not only the legacy 256-bit key.
+        let pairing = String(repeating: "ab", count: 16)
+        for payload in [Data([0]), Data("Příliš žluťoučký kůň 🐎".utf8), Data(repeating: 0xa5, count: 8192)] {
+            let sealed = GLWireCrypto.seal(secret: pairing, id: id, payload: payload)!
+            precondition(GLWireCrypto.open(secret: pairing, id: id, encoded: sealed) == payload)
+        }
+        for invalid in ["", "ab", String(repeating: "gg", count: 16)] {
+            precondition(GLWireCrypto.seal(secret: invalid, id: id, payload: text) == nil)
+            precondition(GLWireCrypto.open(secret: invalid, id: id, encoded: expected) == nil)
+        }
+        precondition(GLWireCrypto.seal(secret: key, id: id, payload: Data()) == nil)
+        precondition(GLWireCrypto.seal(secret: key, id: id, payload: Data(repeating: 0, count: 8193)) == nil)
+        for invalid in ["", String(repeating: "!", count: 40), String(repeating: "A", count: 11001), String(expected.dropLast(4))] {
+            precondition(GLWireCrypto.open(secret: key, id: id, encoded: invalid) == nil)
+        }
         print("GLWireCryptoTests passed")
     }
 }

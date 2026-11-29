@@ -309,9 +309,21 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
-      - name: Run Android native automatic tracker tests
+      - name: Run Android phone native regression tests
         working-directory: upstream
-        run: ./gradlew :app:testDebugUnitTest --tests 'cz.titulky.tv.GameLingoAutomaticTrackerTest' --no-daemon --stacktrace
+        run: >-
+          ./gradlew :app:testDebugUnitTest
+          --tests 'cz.titulky.tv.GameLingoAutomaticTrackerTest'
+          --tests 'cz.titulky.tv.GameLingoCircuitBreakerTest'
+          --tests 'cz.titulky.tv.GameLingoPerformanceWindowTest'
+          --tests 'cz.titulky.tv.GameLingoOCRCadenceTest'
+          --tests 'cz.titulky.tv.GameLingoPairingQRTest'
+          --tests 'cz.titulky.tv.GameLingoTranslationHistoryTest'
+          --tests 'cz.titulky.tv.GameLingoGlossaryTest'
+          --tests 'cz.titulky.tv.GameLingoWireCryptoTest'
+          --tests 'cz.titulky.tv.GameLingoDialogueTextTest'
+          --tests 'cz.titulky.tv.GameLingoFrameGateTest'
+          --no-daemon --stacktrace
       - name: Verify Android mobile identity
         run: |
           set -euo pipefail
@@ -438,27 +450,22 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
-      - name: Test native zone tracker and bounded TV packet
+      - name: Run Google TV native regression tests
         working-directory: upstream
-        run: ./gradlew :app:testDebugUnitTest --tests 'cz.titulky.tv.GameLingoAutomaticTrackerTest' --tests 'cz.titulky.tv.GameLingoZonePacketTest' --no-daemon --stacktrace
-      - name: Run Android circuit breaker unit tests
-        working-directory: upstream
-        run: ./gradlew :app:testDebugUnitTest --tests 'cz.titulky.tv.GameLingoCircuitBreakerTest' --no-daemon --stacktrace
-      - name: Test Android bounded diagnostic performance window
-        working-directory: upstream
-        run: ./gradlew :app:testDebugUnitTest --tests 'cz.titulky.tv.GameLingoPerformanceWindowTest' --no-daemon --stacktrace
-      - name: Test Android OCR mode cadence
-        working-directory: upstream
-        run: ./gradlew :app:testDebugUnitTest --tests 'cz.titulky.tv.GameLingoOCRCadenceTest' --no-daemon --stacktrace
-      - name: Test QR payload and real QR round trip
-        working-directory: upstream
-        run: ./gradlew :app:testDebugUnitTest --tests 'cz.titulky.tv.GameLingoPairingQRTest' --no-daemon --stacktrace
-      - name: Test Android bounded opt-in translation history
-        working-directory: upstream
-        run: ./gradlew :app:testDebugUnitTest --tests 'cz.titulky.tv.GameLingoTranslationHistoryTest' --no-daemon --stacktrace
-      - name: Test Android profile-local glossary rules
-        working-directory: upstream
-        run: ./gradlew :app:testDebugUnitTest --tests 'cz.titulky.tv.GameLingoGlossaryTest' --no-daemon --stacktrace
+        run: >-
+          ./gradlew :app:testDebugUnitTest
+          --tests 'cz.titulky.tv.GameLingoAutomaticTrackerTest'
+          --tests 'cz.titulky.tv.GameLingoCircuitBreakerTest'
+          --tests 'cz.titulky.tv.GameLingoPerformanceWindowTest'
+          --tests 'cz.titulky.tv.GameLingoOCRCadenceTest'
+          --tests 'cz.titulky.tv.GameLingoPairingQRTest'
+          --tests 'cz.titulky.tv.GameLingoTranslationHistoryTest'
+          --tests 'cz.titulky.tv.GameLingoGlossaryTest'
+          --tests 'cz.titulky.tv.GameLingoWireCryptoTest'
+          --tests 'cz.titulky.tv.GameLingoDialogueTextTest'
+          --tests 'cz.titulky.tv.GameLingoFrameGateTest'
+          --tests 'cz.titulky.tv.GameLingoZonePacketTest'
+          --no-daemon --stacktrace
       - name: Compile receiver Keystore device tests
         working-directory: upstream
         run: ./gradlew :app:assembleDebugAndroidTest --no-daemon --stacktrace
