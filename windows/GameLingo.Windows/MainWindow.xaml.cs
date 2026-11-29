@@ -75,6 +75,7 @@ public partial class MainWindow : Window
         SourceLabel.Text=T("Zdroj obrazu · monitor nebo viditelné okno","Capture source · monitor or visible window","Zdroj obrazu · monitor alebo viditeľné okno");
         RefreshSources.Content=T("Obnovit seznam","Refresh sources","Obnoviť zoznam");
         GameLabel.Text=T("Jazyk hry","Game language","Jazyk hry");TargetLabel.Text=T("Jazyk překladu","Target language","Jazyk prekladu");
+        GpuCapture.Content=T("GPU snímání (DXGI / D3D11)","GPU capture (DXGI / D3D11)","GPU snímanie (DXGI / D3D11)");
         Automatic.Content=T("Automatický OCR (stabilizace textu)","Automatic OCR (text stabilization)","Automatické OCR (stabilizácia textu)");
         Cache.Content=T("Překladová cache v paměti","In-memory translation cache","Prekladová cache v pamäti");
         RegionsLabel.Text=T("Oblasti překladu (1–10)","Translation regions (1–10)","Oblasti prekladu (1–10)");
@@ -102,7 +103,7 @@ public partial class MainWindow : Window
     {
         if(!ready||ProfileList.SelectedItem is not Profile p)return;
         active=p;ProfileName.Text=p.Name;GameLanguage.SelectedItem=p.Source;TargetLanguage.SelectedItem=p.Target;
-        Ui.SelectedItem=p.Ui;Automatic.IsChecked=p.Automatic;Cache.IsChecked=p.Cache;FontSizeSlider.Value=p.FontSize;
+        Ui.SelectedItem=p.Ui;GpuCapture.IsChecked=p.GpuCapture;Automatic.IsChecked=p.Automatic;Cache.IsChecked=p.Cache;FontSizeSlider.Value=p.FontSize;
         ForegroundChoice.SelectedItem=p.Foreground;BackgroundChoice.SelectedItem=p.Background;
         Glossary.Text=string.Join(Environment.NewLine,p.Glossary.Select(g=>$"{g.Original} | {g.Incorrect} | {g.Correct}"));
         zones=[..p.Zones];RefreshZones(0);
@@ -117,7 +118,7 @@ public partial class MainWindow : Window
             rules.Add(new(parts[0],parts[1],parts[2]));
         }
         var p=new Profile{Name=ProfileName.Text.Trim(),Source=(string)GameLanguage.SelectedItem,Target=(string)TargetLanguage.SelectedItem,
-            Ui=ui,Automatic=Automatic.IsChecked==true,Cache=Cache.IsChecked==true,FontSize=FontSizeSlider.Value,
+            Ui=ui,GpuCapture=GpuCapture.IsChecked==true,Automatic=Automatic.IsChecked==true,Cache=Cache.IsChecked==true,FontSize=FontSizeSlider.Value,
             Foreground=(string)ForegroundChoice.SelectedItem,Background=(string)BackgroundChoice.SelectedItem,Zones=[..zones],Glossary=rules};
         if(!p.Valid)throw new InvalidDataException("Invalid profile.");
         return p;
@@ -177,16 +178,17 @@ public partial class MainWindow : Window
             Hide();
             await Task.Delay(200,cts.Token);
             await Task.Run(()=>Run(source,p,cts.Token),cts.Token);
-        }catch(OperationCanceledException){}catch(Exception ex){Status.Text=T("Překlad zastaven: ","Translation stopped: ","Preklad zastavený: ")+ex.GetType().Name;}
+        }catch(OperationCanceledException){}catch(Exception ex){Status.Text=T("Překlad zastaven: ","Translation stopped: ","Preklad zastavený: ")+ex.GetType().Name+" · "+ex.Message;}
         finally{
             foreach(var overlay in overlays)overlay.Close();overlays.Clear();
             session=null;cts.Dispose();
-            if(!closing){Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}
+            if(!closing){if(tray!=null)tray.Text="GameLingo";Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}
         }
     }
     private async Task Run(CaptureSource source,Profile profile,CancellationToken token)
     {
-        using var capture=new Capture(profile.Source);
+        using var capture=new Capture(profile.Source,source.Bounds(),profile.GpuCapture);
+        Dispatcher.Invoke(()=>{Status.Text="Capture: "+capture.Backend;if(tray!=null)tray.Text="GameLingo · "+capture.Backend;});
         using var translator=new GoogleTranslator();
         var states=profile.Zones.Select(_=>new ZoneState()).ToArray();
         var text=new string[states.Length];Array.Fill(text,"");
@@ -196,14 +198,20 @@ public partial class MainWindow : Window
             // A window must remain foreground. Do not OCR unrelated windows above it.
             if(source.Handle!=0 && Native.GetForegroundWindow()!=source.Handle){
                 Dispatcher.Invoke(()=>{foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);});
-                Array.Clear(text);states=profile.Zones.Select(_=>new ZoneState()).ToArray();
+                Array.Clear(text);states=profile.Zones.Select(_=>new ZoneState()).ToArray();capture.ResetFrame();
                 await Task.Delay(350,token);continue;
             }
             var i=zoneIndex++%states.Length;var zone=profile.Zones[i];
             var rect=Native.Pixels(bounds,zone.Input);
             if(!Forms.SystemInformation.VirtualScreen.Contains(rect))break;
-            string raw=capture.Read(rect,profile.Automatic);
+            string? raw=capture.Read(rect,profile.Automatic);
             token.ThrowIfCancellationRequested();
+            if(raw==null || source.Bounds()!=bounds || (source.Handle!=0&&Native.GetForegroundWindow()!=source.Handle)){
+                Dispatcher.Invoke(()=>{foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);});
+                Array.Clear(text);states=profile.Zones.Select(_=>new ZoneState()).ToArray();
+                if(raw!=null)capture.ResetFrame();
+                await Task.Delay(180,token);continue;
+            }
             var state=states[i];
             if(state.Observe(raw,profile.Automatic)){
                 var candidate=state.Candidate;
@@ -218,6 +226,7 @@ public partial class MainWindow : Window
                         // Recheck source and candidate after the network request before displaying.
                         if(source.Bounds()!=bounds || (source.Handle!=0&&Native.GetForegroundWindow()!=source.Handle)){text[i]="";continue;}
                         var confirmed=capture.Read(rect,profile.Automatic);
+                        if(confirmed==null){text[i]="";continue;}
                         state.Observe(confirmed,profile.Automatic);
                         if(state.Accept(candidate)){text[i]=profile.ApplyGlossary(candidate,translated);last[i]=DateTimeOffset.UtcNow;}
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}

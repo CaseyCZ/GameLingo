@@ -16,6 +16,7 @@ public class Profile
     public string Source { get; set; } = "en";
     public string Target { get; set; } = "cs";
     public string Ui { get; set; } = "cs";
+    public bool GpuCapture { get; set; } = true;
     public bool Automatic { get; set; } = true;
     public bool Cache { get; set; } = true;
     public double FontSize { get; set; } = 36;
