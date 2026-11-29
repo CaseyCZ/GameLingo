@@ -38,6 +38,12 @@ struct TranslationOutcomeTests {
         precondition(GLControllerSymbols("太郎：１２：３０").restore(GLControllerSymbols("太郎：１２：３０").input) == "太郎：１２：３０")
         precondition(GLControllerSymbols.valid(original: "Paris", translated: "Paris"))
 
+        precondition(!GLTranslationLanguage.accepts("You should come with your friends and wait for them.", target: "cs"))
+        precondition(!GLTranslationLanguage.accepts("Wir müssen jetzt mit unseren Freunden gehen.", target: "en"))
+        precondition(GLTranslationLanguage.accepts("You should come with your friends and wait for them.", target: "en"))
+        precondition(GLTranslationLanguage.accepts("Musíš tady ještě chvíli počkat, protože je pozdě.", target: "cs"))
+        precondition(GLTranslationLanguage.accepts("New York", target: "cs"))
+        precondition(GLTranslationLanguage.accepts("OK!", target: "cs"))
         expect(response("[[[\"Ahoj, \",\"Hello, \"],[\"světe!\",\"world!\"]]]"), .success("Ahoj, světe!"))
         expect(response("[[[\"Paris\",\"Paris\"]]]"), .success("Paris"))
         expect(response("[[[\" \",\"Hello\"]]]"), .failure(.invalidResponse))

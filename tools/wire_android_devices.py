@@ -24,6 +24,12 @@ def main():
         original=Path(__file__).with_name(name)
         (folder/name).write_text(original.read_text(encoding="utf-8"),encoding="utf-8")
 
+    xbox_file = folder / "XboxSpojeni.kt"
+    xbox_code = one(xbox_file.read_text(encoding="utf8"),
+        "RtpTransceiver.RtpTransceiverDirection.SEND_RECV",
+        "RtpTransceiver.RtpTransceiverDirection.RECV_ONLY", "Xbox receive-only audio")
+    xbox_file.write_text(xbox_code, encoding="utf8")
+
     mainFile=folder/"MainActivity.kt"
     code=mainFile.read_text(encoding="utf-8")
     code=one(code, "        super.onCreate(savedInstanceState)",
@@ -740,7 +746,7 @@ def main():
     private var dimButton: View? = null
     private fun canDimScreen(): Boolean = !editorOnly && !isFinishing &&
         RemotePlayService.aktivni && !RemotePlayService.pozastaveno &&
-        Propojeni.Vysilac.cilIp != null
+        Propojeni.Vysilac.cilIp?.let { GameLingoTVPairing.connected(it) } == true
 
     private fun restoreScreen() {
         dimDialog?.dismiss()

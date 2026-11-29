@@ -58,6 +58,14 @@ class GameLingoDialogueTextTest {
         assertEquals("太郎：１２：３０",japanese.restore(japanese.input))
         assertTrue(GameLingoControllerSymbols.valid("Paris","Paris"))
     }
+    @Test fun wrongLanguageGuardPreservesAmbiguousText() {
+        assertFalse(GameLingoTranslationLanguage.accepts("You should come with your friends and wait for them.","cs"))
+        assertFalse(GameLingoTranslationLanguage.accepts("Wir müssen jetzt mit unseren Freunden gehen.","en"))
+        assertTrue(GameLingoTranslationLanguage.accepts("You should come with your friends and wait for them.","en"))
+        assertTrue(GameLingoTranslationLanguage.accepts("Musíš tady ještě chvíli počkat, protože je pozdě.","cs"))
+        assertTrue(GameLingoTranslationLanguage.accepts("New York","cs"))
+        assertTrue(GameLingoTranslationLanguage.accepts("OK!","cs"))
+    }
     @Test fun existingInputBoundIsPreserved() {
         assertEquals("", GameLingoDialogueText.normalize(" \n\t "))
         assertEquals(240, GameLingoDialogueText.normalize("x".repeat(400)).length)

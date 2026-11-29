@@ -136,7 +136,8 @@ actor GLTranslationCache {
         // Invalid legacy rows are never returned or refreshed in the LRU.
         // Delete only this engine/language/text row; other providers remain usable.
         guard valid(result, limit: 8192),
-              GLControllerSymbols.valid(original: original, translated: result) else {
+              GLControllerSymbols.valid(original: original, translated: result),
+              GLTranslationLanguage.accepts(result, target: target) else {
             if let remove = prepare(db, "DELETE FROM translations WHERE engine=? AND source=? AND target=? AND original=?", bindings) {
                 let removed = sqlite3_step(remove) == SQLITE_DONE
                 sqlite3_finalize(remove)
@@ -159,7 +160,8 @@ actor GLTranslationCache {
         guard enabled, revision == nil || revision == generation else { return }
         guard let bindings = key(engine, source, target, original),
               valid(result, limit: 8192),
-              GLControllerSymbols.valid(original: original, translated: result), let db = open(),
+              GLControllerSymbols.valid(original: original, translated: result),
+              GLTranslationLanguage.accepts(result, target: target), let db = open(),
               execute(db, "BEGIN IMMEDIATE") else { return }
         var committed = false
         defer { if !committed { _ = execute(db, "ROLLBACK") } }

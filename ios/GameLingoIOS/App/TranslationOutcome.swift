@@ -152,3 +152,33 @@ struct GLControllerSymbols {
         return result
     }
 }
+
+/// Conservative offline guard for supported Latin-script subtitle languages.
+enum GLTranslationLanguage {
+    private static let markers: [String: Set<String>] = [
+        "en": "the and with from your you have this that what where when should would could please must don't not",
+        "cs": "jsem jsme jste jsou který která které něco všechno ještě příště protože můžeš tady teď proč když nebo",
+        "sk": "som sme ste sú ktorý ktorá ktoré niečo všetko ešte nabudúce pretože môžeš tu prečo keď alebo",
+        "de": "der die das und nicht ich du wir ihr sie mit für haben müssen können bitte jetzt noch warum",
+        "pl": "jest jesteś jesteśmy są który która które coś wszystko jeszcze ponieważ możesz musisz tutaj dlaczego kiedy albo nie",
+        "fr": "vous nous avec dans cette que qui quoi quand pourquoi pour votre avez êtes devons veuillez maintenant encore",
+        "es": "usted ustedes nosotros contigo donde cuando pero nuestro vuestro tienes tenemos puedes debes ahora todavía",
+        "it": "sono siamo siete questo questa questi queste quello quella perché come dove possiamo dobbiamo adesso ancora",
+        "pt": "você vocês conosco consigo onde porém nosso nossa temos podemos devemos agora ainda",
+    ].mapValues { Set($0.split(separator: " ").map(String.init)) }
+
+    // Ambiguous short replies, names, cognates and mixed text remain valid.
+    // Only reject multiple distinct, unambiguous grammatical/lexical markers.
+    static func accepts(_ text: String, target: String) -> Bool {
+        guard markers[target] != nil else { return true }
+        let words = text.lowercased().split { !$0.isLetter && $0 != "'" }
+        guard words.count >= 5 else { return true }
+        let unique = Set(words.map(String.init))
+        let scores = markers.mapValues { $0.intersection(unique).count }
+        let targetScore = scores[target] ?? 0
+        guard targetScore <= 1 else { return true }
+        let candidates = scores.filter { $0.key != target }.map(\.value).sorted(by: >)
+        guard let best = candidates.first, best >= 3 else { return true }
+        return best - max(targetScore, candidates.dropFirst().first ?? 0) < 2
+    }
+}

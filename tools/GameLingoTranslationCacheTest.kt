@@ -22,6 +22,9 @@ class GameLingoTranslationCacheTest {
                 arrayOf("google","en","cs","Take 5","Vezmi 6",999))
             assertEquals("Vezmi 5",store.lookup(listOf("google","edge"),"en","cs","Take 5"))
             assertNull(store.lookup(listOf("google"),"en","cs","Take 5"))
+            val wrongLanguage = "You should come with your friends and wait for them."
+            store.remember("google","en","cs",wrongLanguage,wrongLanguage)
+            assertNull(store.lookup(listOf("google"),"en","cs",wrongLanguage))
         } finally { store.close(); context.deleteDatabase(name) }
     }
     @Test fun persistenceAndTrueLru() {

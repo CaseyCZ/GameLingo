@@ -341,7 +341,7 @@ final class XboxRemotePlay: NSObject {
             }
         }
         let audio = RTCRtpTransceiverInit()
-        audio.direction = .sendRecv
+        audio.direction = .recvOnly
         _ = peer.addTransceiver(of: .audio, init: audio)
         let video = RTCRtpTransceiverInit()
         video.direction = .recvOnly

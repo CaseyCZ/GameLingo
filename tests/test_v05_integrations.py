@@ -209,6 +209,18 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         section = pipeline.split("func recognizeAutomaticZone", 1)[1].split("func recognize(", 1)[0]
         self.assertIn("request.minimumTextHeight", section)
 
+    def test_translation_language_guard_and_receive_only_xbox_audio(self):
+        ios = code(IOS/"XboxRemotePlay.swift")
+        android = code(TOOLS/"wire_android_devices.py")
+        self.assertIn("audio.direction = .recvOnly", ios)
+        self.assertNotIn("audio.direction = .sendRecv", ios)
+        self.assertIn('"RtpTransceiver.RtpTransceiverDirection.RECV_ONLY", "Xbox receive-only audio"', android)
+        self.assertIn("GLTranslationLanguage.accepts(restored", code(IOS/"CaptionPipeline.swift"))
+        self.assertEqual(code(IOS/"TranslationCache.swift").count("GLTranslationLanguage.accepts(result, target: target)"), 2)
+        self.assertEqual(code(TOOLS/"GameLingoTranslationCache.kt").count("GameLingoTranslationLanguage.accepts(result,target)"), 2)
+        self.assertIn("GameLingoTranslationLanguage.accepts(it,", code(TOOLS/"wire_gamelingo_languages.py"))
+        self.assertIn("GameLingoTranslationLanguage.accepts(result, target)", code(TOOLS/"mobile_offline_translation.py"))
+
     def test_phone_blackout_is_only_for_live_tv_output_and_restores(self):
         ios = code(IOS/"GameLingoHome.swift")
         android = code(TOOLS/"wire_android_devices.py")
@@ -218,7 +230,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("if phase != .active { restoreScreen() }", ios)
         self.assertIn("if !connected { restoreScreen() }", ios)
         self.assertIn("!editorOnly && !isFinishing", android)
-        self.assertIn("Propojeni.Vysilac.cilIp != null", android)
+        self.assertIn("Propojeni.Vysilac.cilIp?.let { GameLingoTVPairing.connected(it) } == true", android)
         self.assertIn("FLAG_KEEP_SCREEN_ON", android)
         self.assertIn("screenBrightness = 0.01f", android)
         self.assertIn("if (!canDimScreen()) restoreScreen()", android)
@@ -2066,7 +2078,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         updates = code(IOS/"GameLingoUpdates.swift")
         self.assertNotIn('.alert("Nová verze GameLingo"', home)
         self.assertIn("GameLingoUpdateOffer(version: updates.available", home)
-        self.assertIn("accessibilityHidden(sourcePicker || outputPicker || showUpdateOffer || addDevicePicker || showTranslationPrivacy)", home)
+        self.assertIn("accessibilityHidden(screenDimmed || sourcePicker || outputPicker || showUpdateOffer || addDevicePicker || showTranslationPrivacy)", home)
         self.assertIn("guard !model.isRunning, !updates.busy", home)
         self.assertIn("GLNeonPanel(emphasized: true, radius: 24)", updates)
         self.assertIn('GLPrimaryButton(title: "Stáhnout IPA"', updates)

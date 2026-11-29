@@ -507,7 +507,7 @@ actor CaptionPipeline {
             let outcome: Result<String, GLTranslationFailure>
             switch rawOutcome {
             case .success(let translated):
-                if let restored = protected.restore(translated) { outcome = .success(restored) }
+                if let restored = protected.restore(translated), GLTranslationLanguage.accepts(restored, target: target.rawValue) { outcome = .success(restored) }
                 else { outcome = .failure(.invalidResponse) }
             case .failure(let error): outcome = .failure(error)
             }

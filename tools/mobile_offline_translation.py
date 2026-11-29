@@ -46,7 +46,7 @@ def install_mobile_translator(t, folder):
             val result = raw?.let { shield.restore(it) }
             if (!currentPair(source, target) || GameLingoLanguages.revision != languageRevision) {
                 chyba("Změna jazyka nebo relace")
-            } else if (result.isNullOrBlank()) {
+            } else if (result.isNullOrBlank() || !GameLingoTranslationLanguage.accepts(result, target)) {
                 chyba("Offline překlad není připraven nebo dostupný")
             } else {
                 zdroj = "mlkit"

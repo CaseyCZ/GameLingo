@@ -69,6 +69,10 @@ struct TranslationCacheTests {
         let invalid = await guarded.lookup(engine: "google", source: "en", target: "cs", original: "Take 5")
         let fallback = await guarded.lookup(engine: "edge", source: "en", target: "cs", original: "Take 5")
         check(invalid == nil && fallback == "Vezmi 5", "invalid legacy result cannot hide good provider")
+        let wrongLanguage = "You should come with your friends and wait for them."
+        await guarded.remember(engine: "google", source: "en", target: "cs", original: wrongLanguage, result: wrongLanguage)
+        let wrongHit = await guarded.lookup(engine: "google", source: "en", target: "cs", original: wrongLanguage)
+        check(wrongHit == nil, "obvious wrong-language result is not stored")
         await guarded.close()
         print("TranslationCache: persistence, isolation, LRU, disable and purge passed")
     }

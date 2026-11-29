@@ -63,3 +63,31 @@ internal class GameLingoControllerSymbols(private val original: String) {
         return result
     }
 }
+
+/** Conservative offline check; unknown/ambiguous short text remains valid. */
+internal object GameLingoTranslationLanguage {
+    private val markers = mapOf(
+        "en" to "the and with from your you have this that what where when should would could please must don't not",
+        "cs" to "jsem jsme jste jsou který která které něco všechno ještě příště protože můžeš tady teď proč když nebo",
+        "sk" to "som sme ste sú ktorý ktorá ktoré niečo všetko ešte nabudúce pretože môžeš tu prečo keď alebo",
+        "de" to "der die das und nicht ich du wir ihr sie mit für haben müssen können bitte jetzt noch warum",
+        "pl" to "jest jesteś jesteśmy są który która które coś wszystko jeszcze ponieważ możesz musisz tutaj dlaczego kiedy albo nie",
+        "fr" to "vous nous avec dans cette que qui quoi quand pourquoi pour votre avez êtes devons veuillez maintenant encore",
+        "es" to "usted ustedes nosotros contigo donde cuando pero nuestro vuestro tienes tenemos puedes debes ahora todavía",
+        "it" to "sono siamo siete questo questa questi queste quello quella perché come dove possiamo dobbiamo adesso ancora",
+        "pt" to "você vocês conosco consigo onde porém nosso nossa temos podemos devemos agora ainda"
+    ).mapValues { (_, value) -> value.split(' ').toSet() }
+    private val words = Regex("""[\p{L}']+""")
+    fun accepts(text: String, target: String): Boolean {
+        if (target !in markers) return true
+        val tokens = words.findAll(text.lowercase(java.util.Locale.ROOT)).map { it.value }.toList()
+        if (tokens.size < 5) return true
+        val unique = tokens.toSet()
+        val scores = markers.mapValues { (_, value) -> value.count { it in unique } }
+        val targetScore = scores[target] ?: 0
+        if (targetScore > 1) return true
+        val candidates = scores.filterKeys { it != target }.values.sortedDescending()
+        val best = candidates.firstOrNull() ?: return true
+        return best < 3 || best - maxOf(targetScore, candidates.getOrElse(1) { 0 }) < 2
+    }
+}
