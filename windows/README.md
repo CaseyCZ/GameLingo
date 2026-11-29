@@ -10,7 +10,7 @@ are disabled. No added external AI API. Existing settings are isolated from
 an unmodified Translumo installation.
 
 In the existing OCR settings page, select Original Translumo (default),
-Automatic full screen (primary monitor, GDI, multiple independently positioned
+Automatic (selected game window or monitor via Windows Graphics Capture, multiple independently positioned
 recognized lines), or Manual zones (existing optional zones). Save and start
 using the original hotkey. Original dialogue history remains enabled unless
 explicitly disabled. Automatic mode uses the original Google translator
@@ -21,6 +21,8 @@ mode retains its original capture preference and selection dialog.
 Physical screen-exclusion, text fit, OCR and translation latency still need
 acceptance testing; sampled color cannot reconstruct complex backgrounds.
 The optional mode handles up to forty non-overlapping recognized lines and
-uses the primary monitor only. No public release before dependency/model
+supports a selected monitor or window, including negative monitor coordinates. No public release before dependency/model
 redistribution audit. The upstream updater remains disabled; test installs
 are manual. Master is unchanged.
+
+Automatic capture source is selected in the existing OCR settings and is session-local. Prefer a game window (borderless/windowed); monitor capture requires overlay exclusion. Capture does not fall back to GDI or another window. The native Windows capture indicator remains enabled. GPU surfaces are read back in BGRA8; HDR tone mapping, exclusive fullscreen, anti-cheat behavior, true overlay exclusion on monitor capture and physical multi-monitor/DPI accuracy are not certified. Manual/Original modes retain their existing capture behavior.

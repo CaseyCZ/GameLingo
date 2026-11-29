@@ -25,6 +25,8 @@ public sealed class ZoneSettings
     }
     public TranslumoZoneOptions Snapshot()=>options with{Zones=new List<ScreenZone>(options.Zones)};
     public bool OriginalHistory=>options.OriginalHistory;
+    // Native handles are session-local, never persisted or silently reused across application restarts.
+    internal CaptureTarget AutomaticTarget {get;private set;}
     public FrameworkElement CreateEditor(IProcessingService service,ScreenCaptureConfiguration capture)
     {
         var draft=Snapshot();
@@ -35,6 +37,20 @@ public sealed class ZoneSettings
             UiText.T("Automatic full screen","Automaticky – celá obrazovka"),
             UiText.T("Manual zones","Ruční zóny")},SelectedIndex=draft.Mode};
         root.Children.Add(mode);
+        var sourcePanel=new StackPanel();
+        sourcePanel.Children.Add(new TextBlock{Text=UiText.T("Automatic capture source (Windows Graphics Capture)","Zdroj automatického snímání (Windows Graphics Capture)"),TextWrapping=TextWrapping.Wrap});
+        var source=new ComboBox{Margin=new Thickness(0,4,0,6),MaxDropDownHeight=240};
+        void RefreshSources(){
+            var prior=source.SelectedItem as CaptureTarget??AutomaticTarget;
+            var available=CaptureSources.List();
+            source.ItemsSource=available;
+            source.SelectedItem=available.FirstOrDefault(x=>prior!=null&&x.Handle==prior.Handle&&x.Monitor==prior.Monitor&&x.ProcessId==prior.ProcessId)
+                ??available.FirstOrDefault(x=>x.Monitor);
+        }
+        RefreshSources();
+        sourcePanel.Children.Add(source);
+        sourcePanel.Children.Add(new TextBlock{Text=UiText.T("Choose the game window for overlap-free capture. Select the source again after restarting the app.","Pro překlad přes originál zvolte herní okno. Po restartu aplikace zdroj vyberte znovu."),TextWrapping=TextWrapping.Wrap});
+        root.Children.Add(sourcePanel);
         var history=new CheckBox{Content=UiText.T("Keep original dialogue history","Zachovat historii původního dialogu"),IsChecked=draft.OriginalHistory,Margin=new Thickness(0,4,0,4)};
         root.Children.Add(history);
         var optional=new StackPanel();
@@ -62,6 +78,7 @@ public sealed class ZoneSettings
             var next=draft with{Zones=draft.Zones.Append(new ScreenZone(input,output,replace)).ToList()};
             if(!next.Valid){status.Text=UiText.T("Regions overlap.","Oblasti se překrývají.");return;}draft=next;Refresh();
         }
+        AddButton(sourcePanel,UiText.T("Refresh sources","Obnovit zdroje"),()=>{if(!service.IsStarted)RefreshSources();});
         AddButton(controls,UiText.T("Over original","Přes originál"),()=>Add(true));
         AddButton(controls,UiText.T("Separate output","Samostatný výstup"),()=>Add(false));
         AddButton(controls,UiText.T("Remove","Odebrat"),()=>{if(list.SelectedIndex>=0){draft.Zones.RemoveAt(list.SelectedIndex);Refresh();}});
@@ -73,12 +90,13 @@ public sealed class ZoneSettings
                 if(invalid)throw new InvalidDataException(UiText.T("Invalid settings preserved: ","Neplatné nastavení zachováno: ")+path);
                 var next=draft with{Mode=mode.SelectedIndex,OriginalHistory=history.IsChecked==true,Gpu=gpu.IsChecked==true,History=manualHistory.IsChecked==true};
                 if(!next.Valid||next.Mode==2&&next.Zones.Count==0)throw new InvalidDataException(UiText.T("Select at least one manual zone.","Vyberte alespoň jednu ruční zónu."));
+                if(next.Mode==1&&source.SelectedItem is not CaptureTarget)throw new InvalidDataException(UiText.T("Select a capture source.","Vyberte zdroj snímání."));
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(path+".tmp",JsonSerializer.Serialize(next,new JsonSerializerOptions{WriteIndented=true}));File.Move(path+".tmp",path,true);
-                options=next;draft=Snapshot();status.Text=UiText.T("Saved. Start translation with the original hotkey.","Uloženo. Překlad spusťte původní klávesovou zkratkou.");
+                options=next;AutomaticTarget=source.SelectedItem as CaptureTarget;draft=Snapshot();status.Text=UiText.T("Saved. Start translation with the original hotkey.","Uloženo. Překlad spusťte původní klávesovou zkratkou.");
             }catch(Exception ex){status.Text=ex.Message;}
         });
-        void Update(){optional.Visibility=mode.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;history.IsEnabled=mode.SelectedIndex==0;}
+        void Update(){optional.Visibility=mode.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;sourcePanel.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;history.IsEnabled=mode.SelectedIndex==0;}
         mode.SelectionChanged+=(_,_)=>Update();Update();Refresh();
         return root;
     }

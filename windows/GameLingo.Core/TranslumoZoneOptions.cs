@@ -5,6 +5,9 @@ public sealed record ScreenRect(int X,int Y,int Width,int Height)
 {
     public bool Valid=>X>=0&&Y>=0&&Width>=8&&Height>=8&&Width<=7680&&Height<=4320&&
         (long)X+Width<=16384&&(long)Y+Height<=16384;
+    // Automatic WGC coordinates can be negative on a monitor left/above the primary display.
+    public bool ValidPositioned=>X>=-32768&&Y>=-32768&&Width>=8&&Height>=8&&Width<=7680&&Height<=4320&&
+        (long)X+Width<=32768&&(long)Y+Height<=32768;
     public bool Overlaps(ScreenRect other)=>X<(long)other.X+other.Width&&other.X<(long)X+Width&&
         Y<(long)other.Y+other.Height&&other.Y<(long)Y+Height;
 }
@@ -38,7 +41,7 @@ public static class TextPlacement
     public static IReadOnlyList<PositionedText> Select(IEnumerable<PositionedText> lines,ScreenRect screen)
     {
         var result=new List<PositionedText>();
-        foreach(var line in lines.Where(l=>l.Bounds.Valid&&l.Text is {Length:>=2 and <=500}&&l.Text.Any(char.IsLetter)
+        foreach(var line in lines.Where(l=>l.Bounds.ValidPositioned&&l.Text is {Length:>=2 and <=500}&&l.Text.Any(char.IsLetter)
             &&l.Bounds.X>=screen.X&&l.Bounds.Y>=screen.Y&&(long)l.Bounds.X+l.Bounds.Width<=(long)screen.X+screen.Width
             &&(long)l.Bounds.Y+l.Bounds.Height<=(long)screen.Y+screen.Height)
             .OrderBy(l=>l.Bounds.Y).ThenBy(l=>l.Bounds.X)){
@@ -82,4 +85,16 @@ public sealed class AutomaticPlacementTracker
         tracks=next.Take(80).ToList();
         return tracks.Where(x=>x.Hits>=2).Select(x=>x.Source).ToArray();
     }
+}
+
+// Distinguish a static source from an unavailable source. Reconnect periodically
+// if no new frame arrives; retain only a short grace while reconnecting.
+public sealed class CaptureFrameHealth
+{
+    private long? lastFrame;
+    private long started;
+    public void Start(long now){started=now;lastFrame=null;}
+    public void Frame(long now)=>lastFrame=now;
+    public bool NeedsReconnect(long now)=>now-(lastFrame??started)>=5000;
+    public bool CanRetain(long now)=>lastFrame.HasValue&&now-lastFrame.Value<7000;
 }

@@ -33,11 +33,12 @@ public sealed class ZoneProcessingService : IProcessingService
     private readonly TranslatorFactory translatorFactory;
     private CancellationTokenSource session;
     private bool consent;
+    private readonly ILogger<ZoneProcessingService> logger;
     private readonly List<ZoneOverlay> overlays=new();
     public bool IsStarted=>session!=null;
     public ZoneProcessingService(ZoneSettings settings,ScreenCaptureConfiguration captureConfig,ChatWindowConfiguration appearance,
-        TranslationConfiguration languages,LanguageService languageService,IChatTextMediator mediator,ICapturerFactory factory,TranslatorFactory translatorFactory)
-    {this.settings=settings;this.captureConfig=captureConfig;this.appearance=appearance;this.languages=languages;this.languageService=languageService;this.mediator=mediator;this.factory=factory;this.translatorFactory=translatorFactory;}
+        TranslationConfiguration languages,LanguageService languageService,IChatTextMediator mediator,ICapturerFactory factory,TranslatorFactory translatorFactory,ILogger<ZoneProcessingService> logger)
+    {this.settings=settings;this.captureConfig=captureConfig;this.appearance=appearance;this.languages=languages;this.languageService=languageService;this.mediator=mediator;this.factory=factory;this.translatorFactory=translatorFactory;this.logger=logger;}
     private bool AllowOnline()
     {
         if(consent)return true;
@@ -97,10 +98,14 @@ public sealed class ZoneProcessingService : IProcessingService
         try{
             var snapshot=new TranslationConfiguration{TranslateFromLang=languages.TranslateFromLang,TranslateToLang=languages.TranslateToLang,Translator=Translators.Google};
             var originalTranslator=translatorFactory.CreateTranslator(snapshot);
-            if(config.Mode==1&&!once)await Task.Run(()=>RunAutomatic(lang.Descriptor,originalTranslator,cts.Token));
+            if(config.Mode==1&&!once){
+                var source=settings.AutomaticTarget??CaptureSources.List().FirstOrDefault(x=>x.Monitor);
+                if(source==null)throw new InvalidOperationException(UiText.T("No capture source.","Zdroj snímání není dostupný."));
+                await Task.Run(()=>RunAutomatic(source,lang.Descriptor,originalTranslator,cts.Token));
+            }
             else await Task.Run(()=>Run(config,lang,cts.Token,once,originalTranslator));
         }catch(OperationCanceledException) when(cts.IsCancellationRequested){}
-        catch(Exception ex){if(!cts.IsCancellationRequested)mediator.SendText(ex.Message,false);}
+        catch(Exception ex){logger.LogWarning(ex,"GameLingo translation session ended");if(!cts.IsCancellationRequested)mediator.SendText(ex.Message,false);}
         finally{if(ReferenceEquals(session,cts)){CloseOverlays();session=null;}cts.Dispose();}
     }
     private static string Normalize(string value)=>System.Text.RegularExpressions.Regex.Replace(value.Trim(),@"\s+"," ");
@@ -181,29 +186,78 @@ public sealed class ZoneProcessingService : IProcessingService
         }finally{if(pending!=null)try{await pending.WaitAsync(TimeSpan.FromSeconds(5));}catch(Exception){}}
     }
 
-    // Independent optional mode, original capture and translator are reused.
-    private async Task RunAutomatic(LanguageDescriptor descriptor,ITranslator translator,CancellationToken token)
+    // Automatic capture is separate from the original and manual modes.
+    private async Task RunAutomatic(CaptureTarget source,LanguageDescriptor descriptor,ITranslator translator,CancellationToken token)
     {
-        var screen=new ScreenRect(0,0,GetSystemMetrics(0),GetSystemMetrics(1));
-        if(!screen.Valid)throw new InvalidOperationException(UiText.T("Unsupported primary display.","Nepodporovaný hlavní monitor."));
-        using var capture=new BitBltScreenCapture(captureConfig);capture.Initialize();
+        GraphicsSourceCapture capture=null;
+        ScreenRect screen=null;
+        var health=new CaptureFrameHealth();
+        bool captureWarning=false;
+        IReadOnlyList<PositionedText> detected=null;
         var engine=new PositionedWindowsOcr(descriptor);
         var memory=new TranslationMemory(1000);
         var visible=new Dictionary<PositionedText,ZoneOverlay>();
         var tracker=new AutomaticPlacementTracker();
         var clock=Stopwatch.StartNew();
+        health.Start(0);
+        long nextOpen=0;
+        void ClearVisible(){
+            Application.Current.Dispatcher.Invoke(()=>{
+                foreach(var entry in visible.Values){if(overlays.Remove(entry))entry.Close();}
+                visible.Clear();
+            });
+            tracker=new AutomaticPlacementTracker();detected=null;
+        }
+        void CloseCapture(){
+            try{capture?.Dispose();}catch(Exception ex){logger.LogWarning(ex,"WGC disposal failed");}
+            capture=null;
+        }
         Task<string> pending=null;PositionedText requested=null;
         bool failure=false;DateTime retry=DateTime.MinValue;
         try{
             while(!token.IsCancellationRequested){
-                if(screen.Width!=GetSystemMetrics(0)||screen.Height!=GetSystemMetrics(1))throw new InvalidOperationException(UiText.T("Display changed; restart translation.","Rozlišení se změnilo, spusťte překlad znovu."));
-                var detected=engine.Read(capture.CaptureScreen(ZoneSettings.ToRectangle(screen)),screen);
+                var now=clock.ElapsedMilliseconds;
+                var bounds=source.Bounds();
+                if(bounds?.ValidPositioned!=true||!CaptureSources.Foreground(source)){
+                    if(capture!=null||detected!=null){ClearVisible();CloseCapture();screen=null;}
+                    await Task.Delay(350,token);continue;
+                }
+                if(screen!=bounds){ClearVisible();CloseCapture();screen=bounds;health.Start(now);nextOpen=now;}
+                try{
+                    if(capture==null){
+                        if(now<nextOpen){await Task.Delay(150,token);continue;}
+                        capture=new GraphicsSourceCapture(source);
+                    }
+                    var bytes=await capture.ReadAsync(screen,token);
+                    token.ThrowIfCancellationRequested();
+                    if(source.Bounds()!=screen||!CaptureSources.Foreground(source)){ClearVisible();CloseCapture();screen=null;continue;}
+                    if(bytes!=null){
+                        detected=engine.Read(bytes,screen);
+                        health.Frame(clock.ElapsedMilliseconds);
+                        if(captureWarning){mediator.ClearTexts();captureWarning=false;}
+                    }else if(health.NeedsReconnect(now)){
+                        CloseCapture();nextOpen=now+500;
+                        // Keep a known static frame during a brief refresh, but never indefinitely.
+                        if(!health.CanRetain(now))ClearVisible();
+                        await Task.Delay(150,token);continue;
+                    }
+                    if(detected==null){await Task.Delay(150,token);continue;}
+                }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+                catch(Exception ex){
+                    logger.LogWarning(ex,"WGC/OCR interrupted; reconnecting selected source");
+                    CloseCapture();ClearVisible();health.Start(now);nextOpen=now+1000;
+                    if(!captureWarning){
+                        mediator.SendText(UiText.T("Capture interrupted; reconnecting.","Snímání přerušeno, obnovuji spojení."),false);
+                        captureWarning=true;
+                    }
+                    await Task.Delay(250,token);continue;
+                }
                 token.ThrowIfCancellationRequested();
                 // Avoid submitting a read-back of our own overlay.
                 foreach(var line in detected)
                     foreach(var entry in visible)
                         if(line.Bounds.Overlaps(entry.Key.Bounds)&&line.Text!=entry.Key.Text&&memory.TryGet(entry.Key.Text,out var own)&&string.Equals(Normalize(own),Normalize(line.Text),StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidOperationException(UiText.T("Overlay captured; stop and use original mode.","OCR zachytil překryv; použijte původní režim."));
+                            throw new InvalidOperationException(UiText.T("Overlay captured. Select the game window instead of the monitor.","OCR zachytil překryv. Vyberte herní okno místo monitoru."));
                 if(pending is {IsCompleted:true}){
                     try{
                         var value=await pending;token.ThrowIfCancellationRequested();
@@ -223,7 +277,8 @@ public sealed class ZoneProcessingService : IProcessingService
                         var zone=new ScreenZone(key.Bounds,key.Bounds,true);
                         var overlay=new ZoneOverlay(zone,appearance,key.BackgroundRgb);
                         overlays.Add(overlay);overlay.Show();
-                        if(!overlay.Excluded)throw new InvalidOperationException(UiText.T("Capture exclusion failed.","Vyloučení překryvu ze snímání selhalo."));
+                        // Window capture is independent of top-level overlays. Monitor capture additionally requires exclusion.
+                        if(source.Monitor&&!overlay.Excluded)throw new InvalidOperationException(UiText.T("Monitor exclusion failed. Select the game window.","Vyloučení překryvu monitoru selhalo. Vyberte herní okno."));
                         overlay.Render(value);visible.Add(key,overlay);
                     }
                 });
@@ -233,7 +288,6 @@ public sealed class ZoneProcessingService : IProcessingService
                 }
                 await Task.Delay(250,token);
             }
-        }finally{if(pending!=null)try{await pending.WaitAsync(TimeSpan.FromSeconds(5));}catch(Exception){}}
+        }finally{CloseCapture();if(pending!=null)try{await pending.WaitAsync(TimeSpan.FromSeconds(5));}catch(Exception){}}
     }
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
 }

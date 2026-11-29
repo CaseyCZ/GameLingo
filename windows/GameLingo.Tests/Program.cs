@@ -156,6 +156,17 @@ Check(placementTracker.Observe([original],1801600).Single()==original,"Reappeara
 var changed=original with {Text="I'll leave now."};
 Check(placementTracker.Observe([changed],1801850).Single()==original,"One changed read replaced original");
 Check(placementTracker.Observe([changed],1802100).Single()==changed,"Confirmed change not applied");
+var leftDisplay=new ScreenRect(-3840,0,3840,2160);
+Check(leftDisplay.ValidPositioned&&!leftDisplay.Valid,"Negative monitor coordinates invalid");
+Check(TextPlacement.Select([new(new(-3700,100,200,30),"Original")],leftDisplay).Count==1,"Left monitor OCR discarded");
+var health=new CaptureFrameHealth();health.Start(0);
+Check(!health.NeedsReconnect(4999)&&health.NeedsReconnect(5000),"Initial capture timeout");
+Check(!health.CanRetain(5000),"Never retain unobserved source");
+health.Frame(6000);
+Check(!health.NeedsReconnect(10999)&&health.NeedsReconnect(11000),"Static source refresh timeout");
+Check(health.CanRetain(12999)&&!health.CanRetain(13000),"Capture outage grace exceeded");
+health.Start(14000);
+Check(!health.CanRetain(14000),"Old source retained after reset");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler
