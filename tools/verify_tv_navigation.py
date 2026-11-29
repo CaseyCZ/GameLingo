@@ -29,6 +29,8 @@ assert "ted - predchozi > 3000L" in exit_prompt and "Toast.makeText" in exit_pro
 assert "BUTTON_NEGATIVE" in exit_prompt and "ukonciAplikaci()" in exit_prompt
 exit_action = section(back, "private fun ukonciAplikaci()", "finishAndRemoveTask()")
 assert "AutoStart.nastavZapnuto(this, false)" in exit_action
+assert "OverlayService.blockForAppExit()" in exit_action
+assert "OverlayService.allowAfterAppExit()" in boot
 for service in ("RemotePlayService", "PrijemService", "OverlayService"):
     assert f"stopService(Intent(this, {service}::class.java))" in exit_action
 assert "GameLingoScreenTranslationService.stop(this)" in exit_action

@@ -73,6 +73,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OverlayService.allowAfterAppExit()
         GameLingoTVPairing.initialize(this)
         GameLingoTVUpdater.checkAtStartup(this)
         IPhoneTVPairing.initialize(this)
@@ -167,6 +168,7 @@ class MainActivity : Activity() {
         // Explicitní ukončení, nikoli běžná navigace Zpět.
         AutoStart.nastavZapnuto(this, false)
         RemotePlayService.pozastaveno = true
+        OverlayService.blockForAppExit()
         stopService(Intent(this, RemotePlayService::class.java))
         stopService(Intent(this, PrijemService::class.java))
         GameLingoScreenTranslationService.stop(this)

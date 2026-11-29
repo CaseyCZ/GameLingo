@@ -521,6 +521,10 @@ class OverlayService : Service() {
         runCatching { startAsForeground() }
             .onSuccess { if (intent?.action == ACTION_TEST_OVERLAY) recordOverlayTest("Foreground service: OK") }
             .onFailure { recordOverlayTest("Foreground service: chyba " + it.javaClass.simpleName) }
+        if (appExiting) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP_TEST_OVERLAY) {
             if (overlayTestActive) {
                 overlayTestActive = false
@@ -695,6 +699,10 @@ class OverlayService : Service() {
     }
 
     companion object {
+        // Explicit app exit must not let cleanup messages restart the overlay service.
+        @Volatile private var appExiting = false
+        internal fun blockForAppExit() { appExiting = true }
+        internal fun allowAfterAppExit() { appExiting = false }
         @Volatile internal var pripravena = false
             private set
         private val chybyOken = linkedMapOf<String, PrehledSpojeni>()
@@ -715,6 +723,7 @@ class OverlayService : Service() {
 
         /** Nezveřejňovat exception.message: může obsahovat údaje z Intentu. */
         internal fun posli(context: Context, intent: Intent) {
+            if (appExiting) return
             runCatching { context.startService(intent) }
                 .recoverCatching { context.startForegroundService(intent) }
                 .onSuccess { chybaSluzby = null }
@@ -734,6 +743,7 @@ class OverlayService : Service() {
         }
 
         internal fun spust(context: Context) {
+            if (appExiting) return
             runCatching { context.startForegroundService(Intent(context, OverlayService::class.java)) }
                 .onSuccess { chybaSluzby = null }
                 .onFailure { chybaSluzby = PrehledSpojeni("prekryvSluzba", UrovenSpojeni.CHYBA, it.javaClass.simpleName) }
