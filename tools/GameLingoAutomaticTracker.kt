@@ -38,7 +38,7 @@ internal class GameLingoAutomaticTracker {
         expire(now)
         val previous = current.filter { it.zone == zone }.toMutableList()
         val next = current.filter { it.zone != zone }.toMutableList()
-        for (raw in blocks.take(8)) {
+        for (raw in blocks.take(32)) {
             val text = normalize(raw.text)
             if (text.isEmpty()) continue
             val block = raw.copy(text=text)
@@ -119,6 +119,6 @@ internal object GameLingoAutomaticLayout {
             AutoBlock(group.joinToString(" ") { it.text },r)
         }.sortedWith(compareByDescending<AutoBlock> {
             (it.rect.top+it.rect.bottom)/2-kotlin.math.abs(it.rect.center-.5f)
-        }.thenBy { it.rect.top }.thenBy { it.rect.left }).take(if(centered) 1 else 8)
+        }.thenBy { it.rect.top }.thenBy { it.rect.left }).take(if(centered) 1 else 32)
     }
 }

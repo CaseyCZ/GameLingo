@@ -27,6 +27,49 @@ internal object GameLingoQRDisplay {
         }.getOrNull()
     }
 
+    /** Reveal the current code only after an explicit manual pairing action. */
+    fun showManual(activity: Activity) {
+        val pin = IPhoneTVPairing.activeCode()
+        if (pin == null) {
+            AlertDialog.Builder(activity, R.style.GameLingoTVAlert)
+                .setMessage(GameLingoLanguages.ui(activity, "Kód již není platný. Vrať se zpět a vygeneruj nový."))
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val label = GameLingoTVUi.title(activity, "", 26f).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(16, 16, 16, 16)
+        }
+        val timer = GameLingoTVUi.title(activity, "", 17f, muted = true)
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(label)
+            addView(timer)
+        }
+        val handler = Handler(Looper.getMainLooper())
+        var dialog: android.app.Dialog? = null
+        val tick = object : Runnable {
+            override fun run() {
+                if (dialog?.isShowing != true || activity.isFinishing || activity.isDestroyed) return
+                if (IPhoneTVPairing.activeCode() != pin) {
+                    label.text = ""
+                    timer.text = GameLingoLanguages.ui(activity, "Kód již není platný. Vrať se zpět a vygeneruj nový.")
+                    return
+                }
+                label.text = pin.chunked(8).joinToString("\n")
+                timer.text = GameLingoLanguages.ui(activity, "zbývá") + " " + IPhoneTVPairing.remainingSeconds() + " s"
+                handler.postDelayed(this, 500L)
+            }
+        }
+        dialog = GameLingoTVUi.page(activity, GameLingoLanguages.ui(activity, "Párovací kód z TV"),
+            content, helpTopic = "pairing", onClose = {
+                handler.removeCallbacks(tick)
+                label.text = ""
+            })
+        tick.run()
+    }
+
     fun show(activity: Activity, ip: String, pin: String) {
         val payload = GameLingoPairingQR.encode(ip, pin)
         if (payload == null || IPhoneTVPairing.activeCode() != pin) {
@@ -79,7 +122,8 @@ internal object GameLingoQRDisplay {
                     label.text=GameLingoLanguages.ui(activity, "Kód již není platný. Vrať se zpět a vygeneruj nový.")
                     return
                 }
-                label.text=pin.chunked(8).joinToString(" ")+"  ·  "+GameLingoLanguages.ui(activity, "zbývá")+" "+IPhoneTVPairing.remainingSeconds()+" s"
+                label.text = (if (television) "" else pin.chunked(8).joinToString(" ") + "  ·  ") +
+                    GameLingoLanguages.ui(activity, "zbývá") + " " + IPhoneTVPairing.remainingSeconds() + " s"
                 handler.postDelayed(this,500L)
             }
         }

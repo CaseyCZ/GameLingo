@@ -136,6 +136,18 @@ class GameLingoAutomaticTrackerTest {
         val separate = GameLingoAutomaticLayout.Line("HUD",AutoRect(.01f,.765f,.15f,.795f))
         assertEquals(2,g.blocks(listOf(a,b,separate),false).size)
     }
+    @Test fun fullScreenMenuKeepsMoreThanEightBlocks(){
+        val lines=(0 until 24).map { i ->
+            val x=.04f+(i%4)*.24f;val y=.05f+(i/4)*.15f
+            GameLingoAutomaticLayout.Line("Menu $i",AutoRect(x,y,x+.16f,y+.035f))
+        }
+        val blocks=GameLingoAutomaticLayout.blocks(lines,false)
+        assertEquals(24,blocks.size)
+        val t=GameLingoAutomaticTracker()
+        t.observe("full",blocks,100);t.observe("full",blocks,200)
+        assertEquals(24,t.tracks.size)
+        assertTrue(t.tracks.all{it.confirmations==2})
+    }
     @Test fun changedTextCannotReuseTranslation(){
         val t=GameLingoAutomaticTracker()
         val r=AutoRect(.2f,.2f,.4f,.3f)

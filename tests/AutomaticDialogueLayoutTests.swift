@@ -110,20 +110,32 @@ import CoreGraphics
         // zones monopolize OCR or the scheduler skips an unchanged frame.
         var mission = AutomaticBlockTracker()
         let quest = blocks[0]
-        let second = blocks[1]
-        mission.observe(zone: zone, blocks: [quest, second], now: 10)
-        mission.observe(zone: zone, blocks: [quest, second], now: 11)
+        let otherQuest = blocks[1]
+        mission.observe(zone: zone, blocks: [quest, otherQuest], now: 10)
+        mission.observe(zone: zone, blocks: [quest, otherQuest], now: 11)
         let questID = mission.tracks.first { $0.block.text == quest.text }!.id
         mission.expire(now: 1811)
         precondition(mission.tracks.count == 2)
-        mission.observe(zone: zone, blocks: [second], now: 1812)
+        mission.observe(zone: zone, blocks: [otherQuest], now: 1812)
         mission.expire(now: 1815)
         precondition(mission.tracks.contains { $0.id == questID })
-        mission.observe(zone: zone, blocks: [quest, second], now: 1816)
+        mission.observe(zone: zone, blocks: [quest, otherQuest], now: 1816)
         precondition(mission.tracks.contains { $0.id == questID && $0.missingSince == nil })
-        mission.observe(zone: zone, blocks: [second], now: 1817)
-        mission.observe(zone: zone, blocks: [second], now: 1818)
-        precondition(mission.tracks.count == 1 && mission.tracks[0].block.text == second.text)
+        mission.observe(zone: zone, blocks: [otherQuest], now: 1817)
+        mission.observe(zone: zone, blocks: [otherQuest], now: 1818)
+        precondition(mission.tracks.count == 1 && mission.tracks[0].block.text == otherQuest.text)
+        // One full-screen custom zone must not discard all but eight menu items.
+        let menuLines = (0..<24).map { i in
+            AutomaticDialogueLayout.Line(text: "Menu \(i)", rect: CGRect(
+                x: 0.04 + Double(i % 4) * 0.24, y: 0.05 + Double(i / 4) * 0.15,
+                width: 0.16, height: 0.035))
+        }
+        let menuBlocks = AutomaticDialogueLayout.blocks(menuLines, centered: false)
+        precondition(menuBlocks.count == 24)
+        var fullScreen = AutomaticBlockTracker()
+        fullScreen.observe(zone: zone, blocks: menuBlocks, now: 1)
+        fullScreen.observe(zone: zone, blocks: menuBlocks, now: 2)
+        precondition(fullScreen.tracks.count == 24 && fullScreen.tracks.allSatisfy { $0.confirmations == 2 })
         print("AUTOMATIC_DIALOGUE_LAYOUT_TESTS passed")
     }
 }

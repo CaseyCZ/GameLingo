@@ -58,7 +58,7 @@ struct AutomaticBlockTracker {
         expire(now: now)
         var previous = tracks.filter { $0.zone == zone }
         tracks.removeAll { $0.zone == zone }
-        for raw in blocks.prefix(8) where tracks.count < Self.maxTracks {
+        for raw in blocks.prefix(32) where tracks.count < Self.maxTracks {
             let text = Self.normalized(raw.text)
             guard !text.isEmpty else { continue }
             let block = AutomaticDialogueLayout.Block(text: text, rect: raw.rect, layout: raw.layout,

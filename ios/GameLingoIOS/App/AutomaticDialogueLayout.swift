@@ -102,7 +102,7 @@ struct AutomaticDialogueLayout: Equatable, Sendable {
             if $0.rect.minY != $1.rect.minY { return $0.rect.minY < $1.rect.minY }
             return $0.rect.minX < $1.rect.minX
         }
-        return ranked.prefix(centered ? 1 : 8).map { selected in
+        return ranked.prefix(centered ? 1 : 32).map { selected in
             let r = selected.rect
             let width = min(1.0, max(centered ? 0.15 : 0.08, Double(r.width) + (centered ? 0.06 : 0.008)))
             let x = min(1 - width / 2, max(width / 2, Double(r.midX)))
