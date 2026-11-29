@@ -66,13 +66,14 @@ def android(root: Path, mode: str):
         contains(base / "GameLingoUIContract.kt",
             '"Domů"', '"Obrazovka"', '"Zařízení"', '"Nastavení"', '"O aplikaci"')
         contains(base / "GameLingoSettings.kt",
-            "GameLingoUIContract.settingsSections", "GameLingoDiagnostics.show")
+            "GameLingoUIContract.settingsSections", "GameLingoSettingsPlatform.showDiagnostics")
+        contains(base / "GameLingoSettingsPlatform.kt", "GameLingoDiagnostics.show", "GameLingoSubtitleAppearance.show")
         contains(base / "GameLingoRegions.kt",
             "Čtyři nezávislé oblasti", "onEdit()")
         contains(base / "GameLingoAbout.kt", "AGPL-3.0")
         contains(base / "GameLingoVisualKit.kt", "fun deviceCard(", "fun navigationTile(", "fun hero(")
         contains(base / "GameLingoLanguages.kt", "fun game(", "fun target(", "fun choose(")
-        contains(base / "GameLingoSettings.kt", "GameLingoOCRSettings.show", "GameLingoSubtitleAppearance.show")
+        contains(base / "GameLingoSettings.kt", "GameLingoOCRSettings.show", "GameLingoSettingsPlatform.showSubtitleAppearance")
         contains(base / "GameLingoOCRConfig.kt", "fun intervalMs()", "filterMenuText", "expandSearch")
         contains(base / "RemotePlayService.kt", "GameLingoOCRConfig.load(this)",
                  "GameLingoOCRConfig.intervalMs()")

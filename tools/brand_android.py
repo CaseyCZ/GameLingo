@@ -34,7 +34,11 @@ def main():
     module = module.replace("@DEBUG_VERSION_SUFFIX@", "-tv" if mode == "tv" else "")
     gradle.write_text(module, encoding="utf8")
     shutil.copyfile(resources / mode / "values/strings.xml", root / "app/src/main/res/values/strings.xml")
-    shutil.copyfile(resources / mode / "MainActivity.kt", root / "app/src/main/java/cz/titulky/tv/MainActivity.kt")
+    kotlin = root / "app/src/main/java/cz/titulky/tv"
+    for name in ("MainActivity.kt", "GameLingoSettingsPlatform.kt"):
+        shutil.copyfile(resources / mode / name, kotlin / name)
+    for name in ("Nastaveni.kt", "GameLingoSettings.kt", "GameLingoOCRSettings.kt"):
+        shutil.copyfile(resources.parent / name, kotlin / name)
     if mode=="mobile":
         # Keep the live dashboard, settings dialogs and onboarding state on
         # rotation. The dedicated phone subtitle activity remains rotatable.
@@ -42,6 +46,7 @@ def main():
         exactly_one(manifest, 'android:name=".MainActivity"',
                     'android:name=".MainActivity"\n            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"')
     else:
+        shutil.copyfile(resources.parent / "GameLingoTVSettings.kt", kotlin / "GameLingoTVSettings.kt")
         gradle.write_text(strip_dependency(gradle.read_text(encoding="utf8")), encoding="utf8")
     # Real Xbox / PlayStation glyphs bundled locally, not fragile Unicode PS/X.
     # Font Awesome Free Brands 6.7.2 © Fonticons, Inc. (CC BY 4.0).

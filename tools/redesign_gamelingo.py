@@ -116,10 +116,9 @@ def main():
 
         # Independent native UI belongs only to GameLingo's Android mobile
         # build, never to the Google TV remote-control receiver application.
-        for module in ("GameLingoProfiles.kt", "GameLingoSettings.kt",
+        for module in ("GameLingoProfiles.kt",
                        "GameLingoSubtitleAppearance.kt", "GameLingoDiagnostics.kt",
                        "GameLingoRegions.kt", "GameLingoOCRConfig.kt",
-                       "GameLingoOCRSettings.kt",
                        "GameLingoPhoneSubtitleStyle.kt"):
             source=Path(__file__).with_name(module)
             (base/SRC/source.name).write_text(source.read_text(encoding="utf8"),encoding="utf8")

@@ -740,11 +740,14 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("if (GameLingoAutomaticConfig.enabled(activity)) GameLingoAutomaticConfig.showZones(activity)", settings)
         self.assertIn("GameLingoOCRSettings.show(activity, ::openModeAreas)", settings)
         self.assertIn("showTranslation(activity, settings, ::openModeAreas, onLanguage)", settings)
-        self.assertIn("GameLingoProfiles.show(activity, settings) { onRefresh() }", settings)
+        self.assertIn("GameLingoSettingsPlatform.showProfiles(activity, settings, onRefresh)", settings)
+        self.assertIn("GameLingoProfiles.show(activity, settings, onRefresh)",
+                      code(TOOLS/"android-resources/mobile/GameLingoSettingsPlatform.kt"))
         self.assertIn("if (GameLingoAutomaticConfig.enabled(a)) GameLingoAutomaticConfig.showZones(a)", tv_profiles)
         self.assertIn("if(openLayout) openModeAreas()", tv_profiles)
         self.assertIn("GameLingoTVProfiles.show(a, onApplied = ::refreshLanguage)", tv_settings)
-        self.assertIn('"GameLingoProfiles.show(activity, settings) { onRefresh() }", "GameLingoTVProfiles.show(activity) { onRefresh() }"', code(TOOLS/"direct_tv_mode.py"))
+        self.assertIn("GameLingoTVProfiles.show(activity, onRefresh)",
+                      code(TOOLS/"android-resources/tv/GameLingoSettingsPlatform.kt"))
         self.assertIn("if (enabled(a) == (index == 1)) return@setOnClickListener", automatic)
         self.assertIn("guard !isRunning, automaticGameDialogue != enabled else { return }", ios)
 
@@ -1145,8 +1148,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("tvPismo",appearance)
         self.assertIn("tvSirka",appearance)
         self.assertIn("Propojeni.Vysilac.nastavRozvrh",appearance)
-        self.assertIn("GameLingoSubtitleAppearance.show(activity)",
+        self.assertIn("GameLingoSettingsPlatform.showSubtitleAppearance(activity)",
                       code(TOOLS/"GameLingoSettings.kt"))
+        self.assertIn("GameLingoSubtitleAppearance.show(activity)",
+                      code(TOOLS/"android-resources/mobile/GameLingoSettingsPlatform.kt"))
         subprocess.run([sys.executable, str(TOOLS/"sync_mobile_ui.py"),
                         "--check"], cwd=ROOT, check=True, capture_output=True)
 

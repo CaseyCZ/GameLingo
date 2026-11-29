@@ -825,8 +825,9 @@ def install_tv_theme(root):
     folder=root/"app/src/main/java/cz/titulky/tv"
     total=0
     for path in folder.rglob("*.kt"):
-        if path == folder / "MainActivity.kt":
-            continue  # The GameLingo TV activity defines its dialog themes directly.
+        if path.name in {"MainActivity.kt", "GameLingoSettings.kt", "GameLingoSettingsPlatform.kt",
+                         "GameLingoOCRSettings.kt", "GameLingoTVSettings.kt"}:
+            continue  # These GameLingo screens supply their own dialog themes.
         source=path.read_text(encoding="utf8")
         updated, count = re.subn(r'(?<![\w.])(?:android\.app\.)?AlertDialog\.Builder\(([^(),\n]+)\)',r'android.app.AlertDialog.Builder(\1, R.style.GameLingoTVAlert)',source)
         # Explicit legacy activity/dialog themes otherwise bypass the app theme.

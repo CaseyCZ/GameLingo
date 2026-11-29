@@ -18,7 +18,7 @@ import android.widget.SeekBar
 object GameLingoTVSettings {
     fun show(a: Activity, onDevices: () -> Unit, onUpdate: () -> Unit) {
         if (a.isFinishing || a.isDestroyed) return
-        val dialog = Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen)
+        val dialog = Dialog(a, R.style.GameLingoTVFullscreen)
         var openingDevices = false
         var reopeningForScale = false
         val root = LinearLayout(a).apply {
@@ -158,7 +158,7 @@ object GameLingoTVSettings {
     }
     private fun busy(a: Activity): Boolean {
         if (!RemotePlayService.aktivni && !PrijemService.bezi && !GameLingoScreenTranslationService.running) return false
-        AlertDialog.Builder(a).setMessage(GameLingoLanguages.ui(a, "Nejdřív zastav překlad a příjem.")).setPositiveButton("OK", null).show()
+        android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert).setMessage(GameLingoLanguages.ui(a, "Nejdřív zastav překlad a příjem.")).setPositiveButton("OK", null).show()
         return true
     }
     private fun ocr(a: Activity) {
@@ -197,16 +197,16 @@ object GameLingoTVSettings {
                 GameLingoTVUi.select(a,tr("Diagnostika a kompatibilita"),arrayOf(tr("Legacy příjem:") + " " + tr(if (legacy) "Zapnuto" else "Vypnuto"), tr("Vymazat místní diagnostický log"))) { i ->
                         if (i == 0) {
                             if (legacy) GameLingoTVPairing.setLegacyEnabled(a, false)
-                            else AlertDialog.Builder(a).setMessage(GameLingoLanguages.ui(a, "Povolit nepodepsané titulky ze starších aplikací pouze v důvěryhodné domácí síti?"))
+                            else android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert).setMessage(GameLingoLanguages.ui(a, "Povolit nepodepsané titulky ze starších aplikací pouze v důvěryhodné domácí síti?"))
                                 .setNegativeButton(GameLingoLanguages.ui(a, "Zrušit"), null).setPositiveButton(GameLingoLanguages.ui(a, "Povolit")) { _, _ -> GameLingoTVPairing.setLegacyEnabled(a, true) }.show()
-                        } else if (!busy(a)) AlertDialog.Builder(a).setMessage(GameLingoLanguages.ui(a, "Vymazat místní diagnostické logy?"))
+                        } else if (!busy(a)) android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert).setMessage(GameLingoLanguages.ui(a, "Vymazat místní diagnostické logy?"))
                             .setNegativeButton(GameLingoLanguages.ui(a, "Zrušit"), null).setPositiveButton(GameLingoLanguages.ui(a, "Vymazat")) { _, _ ->
                                 if (!busy(a)) {
                                     val removed = listOf("titulky.log","titulky-private-v2.log").map {
                                         val file = java.io.File(a.filesDir,it)
                                         !file.exists() || file.delete()
                                     }.all { it }
-                                    AlertDialog.Builder(a).setMessage(tr(if (removed) "Místní log překladu vymazán." else "Některý log se nepodařilo vymazat."))
+                                    android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert).setMessage(tr(if (removed) "Místní log překladu vymazán." else "Některý log se nepodařilo vymazat."))
                                         .setPositiveButton("OK",null).show()
                                 }
                             }.show()

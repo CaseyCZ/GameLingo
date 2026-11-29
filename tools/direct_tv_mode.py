@@ -185,9 +185,8 @@ def patch_direct_tv(folder):
     glossary_ui.write_text(glossary_source,encoding="utf8")
 
     # Install all TV-only screens and services in the actual generated workspace.
-    for name in ("GameLingoTVSettings.kt", "GameLingoTVProfiles.kt",
-                 "GameLingoScreenTranslationService.kt", "GameLingoTVFit.kt", "GameLingoTVUpdater.kt",
-                 "GameLingoSettings.kt", "GameLingoOCRSettings.kt"):
+    for name in ("GameLingoTVProfiles.kt", "GameLingoScreenTranslationService.kt",
+                 "GameLingoTVFit.kt", "GameLingoTVUpdater.kt"):
         (folder / name).write_text(Path(__file__).with_name(name).read_text(encoding="utf8"), encoding="utf8")
 
     # TV updater lives inside the existing About page, not the dashboard grid.
@@ -203,20 +202,6 @@ def patch_direct_tv(folder):
         })
 ''' + update_anchor, 1)
     about.write_text(about_text, encoding="utf8")
-
-    # The translation and OCR panels are shared; the other destinations use the
-    # TV's local stores, not the phone's paired-receiver preferences or sender.
-    shared_settings = folder / "GameLingoSettings.kt"
-    shared_text = shared_settings.read_text(encoding="utf8")
-    for old, new in (
-        ("GameLingoProfiles.show(activity, settings) { onRefresh() }", "GameLingoTVProfiles.show(activity) { onRefresh() }"),
-        ("GameLingoSubtitleAppearance.show(activity)", "GameLingoTVCaptionStyle.show(activity)"),
-        ("GameLingoDiagnostics.show(activity)", "GameLingoScreenTranslationService.diagnostics(activity)"),
-    ):
-        if shared_text.count(old) != 1:
-            raise RuntimeError("Shared TV settings anchor changed: " + old)
-        shared_text = shared_text.replace(old, new, 1)
-    shared_settings.write_text(shared_text, encoding="utf8")
 
     # Receiver keys exist in the TV build only. Do not add dependencies on
     # receiver code to the shared Android-phone device manager.

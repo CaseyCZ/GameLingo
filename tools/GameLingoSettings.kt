@@ -76,18 +76,18 @@ object GameLingoSettings {
         fun tr(value: String) = GameLingoLanguages.ui(a, value)
         if (RemotePlayService.aktivni || directTVBusy() ||
             (PrijemService.bezi && PrijemService.telefonPripojen())) {
-            android.app.AlertDialog.Builder(a)
+            GameLingoSettingsPlatform.alert(a)
                 .setMessage(tr("Nejdřív zastav překlad a příjem."))
                 .setPositiveButton("OK", null).show()
             return
         }
-        android.app.AlertDialog.Builder(a)
+        GameLingoSettingsPlatform.alert(a)
             .setTitle(tr("Obnovit výchozí nastavení?"))
             .setMessage(tr("Obnoví OCR, překlad, oblasti a vzhled titulků. Zařízení, účty a herní profily zůstanou zachované."))
             .setNegativeButton(tr("Zrušit"), null)
             .setPositiveButton(tr("Obnovit nastavení")) { _, _ ->
                 if (restoreDefaultSettings(a, directTVBusy)) onReset()
-                else android.app.AlertDialog.Builder(a)
+                else GameLingoSettingsPlatform.alert(a)
                     .setMessage(tr("Nejdřív zastav překlad a příjem."))
                     .setPositiveButton("OK", null).show()
             }.show()
@@ -149,7 +149,7 @@ object GameLingoSettings {
         Volby.nacti(activity)
         OblastTitulku.nacti(activity)
         val television=GameLingoTVUi.isTV(activity)
-        val dialog = if(television) Dialog(activity,android.R.style.Theme_Material_NoActionBar_Fullscreen) else Dialog(activity)
+        val dialog = if(television) Dialog(activity, GameLingoSettingsPlatform.fullscreenTheme) else Dialog(activity)
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 24)
@@ -419,11 +419,11 @@ object GameLingoSettings {
         section(GameLingoUIContract.settingsSections[2])
         menu("text.bubble", "Vzhled titulků",
              "Velikost, šířka a poloha titulků") {
-             GameLingoSubtitleAppearance.show(activity)
-         }
+            GameLingoSettingsPlatform.showSubtitleAppearance(activity)
+        }
         menu("gamecontroller", "Profily her",
              "Vlastní nastavení pro každou hru") {
-            GameLingoProfiles.show(activity, settings) { onRefresh() }
+            GameLingoSettingsPlatform.showProfiles(activity, settings, onRefresh)
         }
         section(GameLingoUIContract.settingsSections[3])
         menu("display.2", "Zařízení",
@@ -438,7 +438,7 @@ object GameLingoSettings {
             GameLingoCachePrivacyUi.show(activity)
         }
         menu("waveform.path.ecg", "Diagnostika", "Stav připojení a technický log") {
-            GameLingoDiagnostics.show(activity)
+            GameLingoSettingsPlatform.showDiagnostics(activity)
         }
         menu("info.circle", "O aplikaci / Licence",
              "GameLingo, zdroje a AGPLv3") {
@@ -455,7 +455,7 @@ object GameLingoSettings {
              onAreas: () -> Unit, onLanguage: () -> Unit,
              onDevices: () -> Unit = {}) {
         if (activity.isFinishing) return
-        val dialog = Dialog(activity, android.R.style.Theme_Material_NoActionBar_Fullscreen)
+        val dialog = Dialog(activity, GameLingoSettingsPlatform.fullscreenTheme)
         val page = content(activity, settings, onAreas, onLanguage, onDevices,
             onDismiss = { dialog.dismiss() }, showClose = false, showHeader = false)
         GameLingoTVUi.mountPage(activity, dialog, GameLingoLanguages.ui(activity, "Nastavení"), page, helpTopic = "settings")

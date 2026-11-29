@@ -1,7 +1,6 @@
 package cz.caseycz.gamelingo
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.Typeface
@@ -31,7 +30,7 @@ object GameLingoOCRSettings {
         val canEdit = editable()
         val standardOnly = !GameLingoAutomaticConfig.enabled(activity)
         val d: (Int) -> Int = { GameLingoVisualKit.dp(activity, it) }
-        val dialog = Dialog(activity, android.R.style.Theme_Material_NoActionBar_Fullscreen)
+        val dialog = Dialog(activity, GameLingoSettingsPlatform.fullscreenTheme)
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = GameLingoVisualKit.pageBackground(activity)
@@ -128,7 +127,7 @@ object GameLingoOCRSettings {
                 }
                 return@action
             }
-            AlertDialog.Builder(activity)
+            GameLingoSettingsPlatform.alert(activity)
                 .setTitle(tr("Modrá: režim OCR"))
                 .setSingleChoiceItems(labels, keys.indexOf(GameLingoOCRConfig.mode)) {
                     picker, index ->
@@ -149,7 +148,7 @@ object GameLingoOCRSettings {
                 dialog.dismiss(); showPage(activity, onAreas, advanced)
             }
             if (GameLingoTVUi.isTV(activity)) GameLingoTVUi.select(activity, tr("Žlutá: režim OCR"), yellowLabels, yellowModeIndex, ::save)
-            else android.app.AlertDialog.Builder(activity).setTitle(tr("Žlutá: režim OCR"))
+            else GameLingoSettingsPlatform.alert(activity).setTitle(tr("Žlutá: režim OCR"))
                 .setSingleChoiceItems(yellowLabels, yellowModeIndex) { chooser, index -> chooser.dismiss(); save(index) }
                 .setNegativeButton(tr("Zrušit"), null).show()
         }
@@ -178,7 +177,7 @@ object GameLingoOCRSettings {
                     filters = arrayOf(android.text.InputFilter.LengthFilter(8192))
                     hint = tr("Jeden přesný výraz na řádek")
                 }
-                android.app.AlertDialog.Builder(activity).setTitle("$label: " + tr("Ignorované řádky"))
+                GameLingoSettingsPlatform.alert(activity).setTitle("$label: " + tr("Ignorované řádky"))
                     .setView(input).setNegativeButton(tr("Zrušit"), null)
                     .setPositiveButton(tr("Uložit")) { _, _ ->
                         if (!editable()) return@setPositiveButton
@@ -195,7 +194,7 @@ object GameLingoOCRSettings {
                 dialog.dismiss(); showPage(activity, onAreas, advanced)
             }
             if (GameLingoTVUi.isTV(activity)) GameLingoTVUi.select(activity, tr("Modrá: velikost textu"), labels, GameLingoOCRConfig.minBlueHeight, ::save)
-            else android.app.AlertDialog.Builder(activity).setTitle(tr("Modrá: velikost textu"))
+            else GameLingoSettingsPlatform.alert(activity).setTitle(tr("Modrá: velikost textu"))
                 .setSingleChoiceItems(labels, GameLingoOCRConfig.minBlueHeight) { chooser, index -> chooser.dismiss(); save(index) }
                 .setNegativeButton(tr("Zrušit"), null).show()
         }
@@ -207,7 +206,7 @@ object GameLingoOCRSettings {
                 dialog.dismiss(); showPage(activity, onAreas, advanced)
             }
             if (GameLingoTVUi.isTV(activity)) GameLingoTVUi.select(activity, tr("Žlutá: velikost textu"), labels, GameLingoOCRConfig.minYellowHeight, ::save)
-            else android.app.AlertDialog.Builder(activity).setTitle(tr("Žlutá: velikost textu"))
+            else GameLingoSettingsPlatform.alert(activity).setTitle(tr("Žlutá: velikost textu"))
                 .setSingleChoiceItems(labels, GameLingoOCRConfig.minYellowHeight) { chooser, index -> chooser.dismiss(); save(index) }
                 .setNegativeButton(tr("Zrušit"), null).show()
         }
