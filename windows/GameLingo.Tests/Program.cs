@@ -190,6 +190,35 @@ Check(strict.Observe([longA],500).Single()==longA,"Stable confirmation missing")
 strict.Observe([longB],750);strict.Observe([longB],1000);strict.Observe([longB],1250);
 Check(strict.Current.Single()==longA,"Stable mode accepted similar change too soon");
 Check(strict.Observe([longB],1500).Single()==longB,"Stable change never accepted");
+// Translation completion must be accepted only for the currently observed identity.
+var book=new AutomaticTranslationBook(true);
+var originalTrack=new PositionedText(new ScreenRect(100,200,240,30),"Find him.");
+var otherTrack=new PositionedText(new ScreenRect(400,200,240,30),"Find him.");
+var replacementTrack=originalTrack with {Text="Leave now."};
+book.Update([originalTrack,otherTrack],[originalTrack,otherTrack]);
+Check(ReferenceEquals(book.Next(),originalTrack),"Translation request was not tied to a track");
+Check(book.Complete(originalTrack,"Najdi ho.")&&book.TryGet(otherTrack,out var sharedText)&&sharedText=="Najdi ho.","Duplicate visible translation not reused");
+Check(book.Next()==null,"Already translated blocks requested again");
+book.Update([originalTrack],[]);
+Check(!book.Complete(originalTrack,"Stary vysledek")&&book.TryGet(originalTrack,out var retained)&&retained=="Najdi ho.","Missing block accepted late response");
+book.Update([replacementTrack],[replacementTrack]);
+Check(!book.Complete(originalTrack,"Stary vysledek")&&!book.TryGet(replacementTrack,out _),"Old response crossed source change");
+Check(ReferenceEquals(book.Next(),replacementTrack),"New source not scheduled");
+Check(book.Complete(replacementTrack,"Odejdi."),"New source translation rejected");
+book.ClearLive();
+var reappeared=originalTrack with {};
+book.Update([reappeared],[reappeared]);
+Check(book.TryGet(reappeared,out var reused)&&reused=="Najdi ho.","Exact historical cache not reused");
+Check(!book.Complete(originalTrack,"Stale"),"Value-equal recreated track accepted stale result");
+var noCache=new AutomaticTranslationBook(false);
+noCache.Update([originalTrack],[originalTrack]);
+Check(noCache.Complete(originalTrack,"Najdi ho."),"Cache-off active translation rejected");
+noCache.Update([],[]);noCache.Update([reappeared],[reappeared]);
+Check(!noCache.TryGet(reappeared,out _)&&ReferenceEquals(noCache.Next(),reappeared),"Cache-off historical reuse");
+Check(!noCache.Complete(reappeared," ")&&!noCache.Complete(reappeared,new string('x',2001)),"Invalid translated text accepted");
+var fair=new AutomaticTranslationBook(false);
+fair.Update([originalTrack,replacementTrack],[originalTrack,replacementTrack]);
+Check(ReferenceEquals(fair.Next(),originalTrack)&&ReferenceEquals(fair.Next(),replacementTrack),"Failed block can starve later blocks");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

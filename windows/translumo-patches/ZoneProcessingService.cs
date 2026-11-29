@@ -97,13 +97,15 @@ public sealed class ZoneProcessingService : IProcessingService
     {
         try{
             var snapshot=new TranslationConfiguration{TranslateFromLang=languages.TranslateFromLang,TranslateToLang=languages.TranslateToLang,Translator=Translators.Google};
-            var originalTranslator=translatorFactory.CreateTranslator(snapshot);
             if(config.Mode==1&&!once){
                 var source=settings.AutomaticTarget;
                 if(source==null)throw new InvalidOperationException(UiText.T("Select and save a capture source in OCR settings.","Vyberte a uložte zdroj snímání v nastavení OCR."));
-                await Task.Run(()=>RunAutomatic(source,lang.Descriptor,originalTranslator,config,cts.Token));
+                await Task.Run(()=>RunAutomatic(source,lang.Descriptor,lang.Source,lang.Target,config,cts.Token));
             }
-            else await Task.Run(()=>Run(config,lang,cts.Token,once,originalTranslator));
+            else{
+                var originalTranslator=translatorFactory.CreateTranslator(snapshot);
+                await Task.Run(()=>Run(config,lang,cts.Token,once,originalTranslator));
+            }
         }catch(OperationCanceledException) when(cts.IsCancellationRequested){}
         catch(Exception ex){logger.LogWarning(ex,"GameLingo translation session ended");if(!cts.IsCancellationRequested)mediator.SendText(ex.Message,false);}
         finally{if(ReferenceEquals(session,cts)){CloseOverlays();session=null;}cts.Dispose();}
@@ -187,7 +189,7 @@ public sealed class ZoneProcessingService : IProcessingService
     }
 
     // Automatic capture is separate from the original and manual modes.
-    private async Task RunAutomatic(CaptureTarget source,LanguageDescriptor descriptor,ITranslator translator,TranslumoZoneOptions config,CancellationToken token)
+    private async Task RunAutomatic(CaptureTarget source,LanguageDescriptor descriptor,string sourceLanguage,string targetLanguage,TranslumoZoneOptions config,CancellationToken token)
     {
         GraphicsSourceCapture capture=null;
         ScreenRect screen=null;
@@ -195,7 +197,11 @@ public sealed class ZoneProcessingService : IProcessingService
         bool captureWarning=false;
         IReadOnlyList<PositionedText> detected=null;
         var engine=new PositionedWindowsOcr(descriptor);
-        var memory=new TranslationMemory(1000);
+        using var translator=new GoogleTranslator();
+        var translations=new AutomaticTranslationBook(config.UseTranslationCache);
+        Task<string> pending=null;
+        PositionedText requested=null;
+        CancellationTokenSource requestCancellation=null;
         var visible=new Dictionary<PositionedText,ZoneOverlay>();
         var tracker=new AutomaticPlacementTracker(config.Stability,config.CompareSimilarText);
         string lastFingerprint=null;
@@ -210,13 +216,13 @@ public sealed class ZoneProcessingService : IProcessingService
                 visible.Clear();
             });
             tracker=new AutomaticPlacementTracker(config.Stability,config.CompareSimilarText);detected=null;lastFingerprint=null;
+            translations.ClearLive();requestCancellation?.Cancel();
         }
         void CloseCapture(){
             try{capture?.Dispose();}catch(Exception ex){logger.LogWarning(ex,"WGC disposal failed");}
             capture=null;fresh=false;
         }
-        Task<string> pending=null;PositionedText requested=null;
-        bool failure=false;DateTime retry=DateTime.MinValue;
+        bool failure=false;
         try{
             while(!token.IsCancellationRequested){
                 newObservation=false;
@@ -269,24 +275,34 @@ public sealed class ZoneProcessingService : IProcessingService
                 // Avoid submitting a read-back of our own overlay.
                 foreach(var line in detected)
                     foreach(var entry in visible)
-                        if(line.Bounds.Overlaps(entry.Key.Bounds)&&line.Text!=entry.Key.Text&&memory.TryGet(entry.Key.Text,out var own)&&string.Equals(Normalize(own),Normalize(line.Text),StringComparison.OrdinalIgnoreCase))
+                        if(line.Bounds.Overlaps(entry.Key.Bounds)&&line.Text!=entry.Key.Text&&translations.TryGet(entry.Key,out var own)&&string.Equals(Normalize(own),Normalize(line.Text),StringComparison.OrdinalIgnoreCase))
                             throw new InvalidOperationException(UiText.T("Overlay captured. Select the game window instead of the monitor.","OCR zachytil překryv. Vyberte herní okno místo monitoru."));
+                // First apply the latest successful OCR observation, then evaluate provider results.
+                var stable=newObservation?tracker.Observe(detected,clock.ElapsedMilliseconds):tracker.Current;
+                translations.Update(stable,tracker.Observed);
+                if(pending!=null&&!translations.IsLive(requested))requestCancellation?.Cancel();
                 if(pending is {IsCompleted:true}){
                     try{
                         var value=await pending;token.ThrowIfCancellationRequested();
-                        if(!string.IsNullOrWhiteSpace(value)&&value.Length<=2000)memory.Put(requested.Text,value);
+                        if(!requestCancellation.IsCancellationRequested)translations.Complete(requested,value);
                         if(failure){mediator.ClearTexts();failure=false;}
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-                    catch(Exception ex){retry=DateTime.UtcNow.AddSeconds(5);if(!failure){mediator.SendText(UiText.T("Translation unavailable.","Překlad nedostupný.")+" "+ex.Message,false);failure=true;}}
-                    finally{pending=null;requested=null;}
+                    catch(OperationCanceledException) when(requestCancellation.IsCancellationRequested){}
+                    catch(Exception ex){
+                        logger.LogWarning(ex,"Automatic translation request failed; respecting provider cooldown");
+                        if(!failure){
+                            mediator.SendText(UiText.T("Translation temporarily unavailable; will retry.","Překlad je dočasně nedostupný; pokus zopakuji."),false);
+                            failure=true;
+                        }
+                    }
+                    finally{pending=null;requested=null;requestCancellation.Dispose();requestCancellation=null;}
                 }
-                var stable=newObservation?tracker.Observe(detected,clock.ElapsedMilliseconds):tracker.Current;
-                var wanted=stable.Where(x=>memory.TryGet(x.Text,out var value)&&value!=x.Text).ToHashSet();
+                var wanted=stable.Where(x=>translations.TryGet(x,out var value)&&value!=x.Text).ToHashSet();
                 Application.Current.Dispatcher.Invoke(()=>{
                     if(token.IsCancellationRequested)return;
                     foreach(var key in visible.Keys.Where(k=>!wanted.Any(w=>TextPlacement.SamePosition(k,w))).ToArray()){visible[key].Close();overlays.Remove(visible[key]);visible.Remove(key);}
                     foreach(var key in wanted){
-                        if(visible.Keys.Any(k=>TextPlacement.SamePosition(k,key))||!memory.TryGet(key.Text,out var value))continue;
+                        if(visible.Keys.Any(k=>TextPlacement.SamePosition(k,key))||!translations.TryGet(key,out var value))continue;
                         var zone=new ScreenZone(key.Bounds,key.Bounds,true);
                         var overlay=new ZoneOverlay(zone,appearance,key.BackgroundRgb);
                         overlays.Add(overlay);overlay.Show();
@@ -295,12 +311,22 @@ public sealed class ZoneProcessingService : IProcessingService
                         overlay.Render(value);visible.Add(key,overlay);
                     }
                 });
-                if(pending==null&&DateTime.UtcNow>=retry){
-                    requested=stable.FirstOrDefault(x=>!memory.TryGet(x.Text,out _));
-                    if(requested!=null)pending=translator.TranslateTextAsync(requested.Text);
+                if(pending==null&&translator.CanRequest){
+                    requested=translations.Next();
+                    if(requested!=null){
+                        requestCancellation=CancellationTokenSource.CreateLinkedTokenSource(token);
+                        pending=translator.TranslateAsync(requested.Text,sourceLanguage,targetLanguage,requestCancellation.Token);
+                    }
                 }
                 await Task.Delay(250,token);
             }
-        }finally{CloseCapture();if(pending!=null)try{await pending.WaitAsync(TimeSpan.FromSeconds(5));}catch(Exception){}}
+        }finally{
+            CloseCapture();
+            if(pending!=null){
+                requestCancellation?.Cancel();
+                try{await pending;}catch(Exception ex){logger.LogDebug(ex,"Pending translation ended during shutdown");}
+            }
+            requestCancellation?.Dispose();
+        }
     }
 }

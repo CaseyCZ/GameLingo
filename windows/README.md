@@ -26,3 +26,5 @@ redistribution audit. The upstream updater remains disabled; test installs
 are manual. Master is unchanged.
 
 Automatic capture source is selected in the existing OCR settings and is session-local. Prefer a game window (borderless/windowed); monitor capture requires overlay exclusion. Capture does not fall back to GDI or another window. The native Windows capture indicator remains enabled. GPU surfaces are read back in BGRA8; HDR tone mapping, exclusive fullscreen, anti-cheat behavior, true overlay exclusion on monitor capture and physical multi-monitor/DPI accuracy are not certified. Manual/Original modes retain their existing capture behavior.
+
+Automatic translation uses the existing GameLingo Google POST client, with optional session-local exact-text cache, bounded request duration and rate-limit cooldown. Only OCR text and language codes are sent, after consent. Original and manual translation modes retain their original provider paths. No new paid service or external AI API.

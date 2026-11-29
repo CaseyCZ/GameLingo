@@ -17,7 +17,7 @@ public sealed record ScreenZone(ScreenRect Input,ScreenRect Output,bool ReplaceO
 }
 public enum AutomaticOcrStability { Fast, Balanced, Stable }
 public sealed record TranslumoZoneOptions(List<ScreenZone> Zones,bool History=false,bool Gpu=false,int Mode=0,bool OriginalHistory=true,
-    AutomaticOcrStability Stability=AutomaticOcrStability.Balanced,bool CompareSimilarText=true)
+    AutomaticOcrStability Stability=AutomaticOcrStability.Balanced,bool CompareSimilarText=true,bool UseTranslationCache=true)
 {
     public bool Valid=>Mode is >=0 and <=2&&Enum.IsDefined(Stability)&&Zones is {Count:<=10}&&Zones.All(z=>z is not null&&z.Input?.Valid==true&&z.Output?.Valid==true)&&
         Zones.Select((a,i)=>(a,i)).All(x=> (x.a.ReplaceOriginal||!x.a.Input.Overlaps(x.a.EffectiveOutput))&&
@@ -87,6 +87,9 @@ public sealed class AutomaticPlacementTracker
     public AutomaticPlacementTracker(AutomaticOcrStability stability=AutomaticOcrStability.Balanced,bool compareSimilar=true)
     {this.stability=stability;this.compareSimilar=compareSimilar;}
     public IReadOnlyList<PositionedText> Current=>tracks.Where(x=>x.Hits>=x.Required).Select(x=>x.Source).ToArray();
+    // A temporarily missing confirmed source may retain its existing overlay,
+    // but must not launch a new translation or receive a late response.
+    public IReadOnlyList<PositionedText> Observed=>tracks.Where(x=>x.Hits>=x.Required&&x.Misses==0).Select(x=>x.Source).ToArray();
     private int Required(bool similar)=>stability switch{
         AutomaticOcrStability.Fast=>2,
         AutomaticOcrStability.Stable=>similar?4:3,
