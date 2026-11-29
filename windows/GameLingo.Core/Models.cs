@@ -79,11 +79,14 @@ public sealed class ZoneState
     public string Candidate {get;private set;}="";
     public string Displayed {get;private set;}="";
     private int repeats;
+    public long Revision {get;private set;}
+    public bool CanTranslate(bool automatic)=>Candidate.Length>0 && Candidate!=Displayed && repeats>=(automatic?2:1);
+    public bool Matches(string source,long revision)=>Revision==revision && Candidate==source;
     public bool Observe(string value,bool automatic)
     {
         value=Regex.Replace(value.Trim(),@"\s+"," ");
         if(value.Length>500) value="";
-        if(value!=Candidate){Candidate=value; repeats=1;}else repeats++;
+        if(value!=Candidate){Candidate=value; repeats=1;Revision++;}else if(repeats<2)repeats++;
         return repeats >= (automatic?2:1) && Candidate!=Displayed;
     }
     public bool IsCurrent(string source)=>source==Candidate && source==Displayed && source.Length>0;

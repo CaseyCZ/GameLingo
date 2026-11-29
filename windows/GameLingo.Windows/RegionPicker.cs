@@ -19,7 +19,8 @@ internal sealed class RegionPicker : Form
         MouseDown+=(_,e)=>{if(e.Button==MouseButtons.Left){start=e.Location;selection=Rectangle.Empty;}};
         MouseMove+=(_,e)=>{if(start is Point p){selection=Rectangle.FromLTRB(Math.Min(p.X,e.X),Math.Min(p.Y,e.Y),Math.Max(p.X,e.X),Math.Max(p.Y,e.Y));Invalidate();}};
         MouseUp+=(_,e)=>{
-            if(start is null)return;
+            if(e.Button!=MouseButtons.Left||start is not Point p)return;
+            selection=Rectangle.FromLTRB(Math.Min(p.X,e.X),Math.Min(p.Y,e.Y),Math.Max(p.X,e.X),Math.Max(p.Y,e.Y));
             var rect=Rectangle.Intersect(new Rectangle(0,0,ClientSize.Width,ClientSize.Height),selection);
             var region=Native.Normalize(source,new Rectangle(source.X+rect.X,source.Y+rect.Y,rect.Width,rect.Height));
             if(region.Valid){Selected=region;DialogResult=DialogResult.OK;Close();}else{start=null;Invalidate();}

@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? session;
     private CancellationTokenSource? updateSession;
     private Forms.NotifyIcon? tray;
+    private Forms.Form? regionDialog;
     private nint hwnd;
     private bool ready, hotkey, closing, storageOk=true;
     private string ui="cs";
@@ -67,7 +68,7 @@ public partial class MainWindow : Window
         if(message==0x0312 && w==1){handled=true;Stop();Restore();}
         return 0;
     }
-    private void Restore(){Show();WindowState=WindowState.Normal;Activate();}
+    private void Restore(){if(closing)return;Show();WindowState=WindowState.Normal;Activate();}
     private void ApplyLanguage()
     {
         UiLabel.Text=T("Jazyk aplikace","App language","Jazyk aplikácie");
@@ -151,15 +152,19 @@ public partial class MainWindow : Window
     private async void PickOutput(object s,RoutedEventArgs e)=>await Pick(false);
     private async Task Pick(bool input)
     {
-        if(Display.SelectedItem is not CaptureSource source||ZoneList.SelectedIndex<0)return;
+        if(session!=null||updateSession!=null||Display.SelectedItem is not CaptureSource source||ZoneList.SelectedIndex<0)return;
         var index=ZoneList.SelectedIndex;var bounds=source.Bounds();if(bounds.IsEmpty)return;
+        using var cts=new CancellationTokenSource();session=cts;
+        Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;
         Hide();try{
-            await Task.Delay(180);
-            using var picker=new RegionPicker(bounds);
-            if(picker.ShowDialog()==Forms.DialogResult.OK && picker.Selected is Region region){
+            await Task.Delay(180,cts.Token);
+            if(source.Bounds()!=bounds)return;
+            using var picker=new RegionPicker(bounds);regionDialog=picker;
+            if(picker.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested && !closing && source.Bounds()==bounds && picker.Selected is Region region){
                 zones[index]=input?zones[index] with{Input=region}:zones[index] with{Output=region};RefreshZones(index);
             }
-        }finally{Restore();}
+        }catch(OperationCanceledException){}catch(Exception ex){if(!closing)Status.Text=ex.Message;}
+        finally{regionDialog=null;session=null;if(!closing){Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}}
     }
     private async void DetectClicked(object s,RoutedEventArgs e)
     {
@@ -204,12 +209,13 @@ public partial class MainWindow : Window
             // Display the actual proposed rectangle on the selected source. The user must explicitly accept.
             using var preview=new DetectionPreview(initial,Native.Pixels(initial,candidate),Native.Pixels(initial,output),
                 T("Použít nalezenou oblast? Enter = ano, Esc = zrušit","Use detected region? Enter = accept, Esc = cancel","Použiť nájdenú oblasť? Enter = áno, Esc = zrušiť"));
-            if(preview.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested){
+            regionDialog=preview;
+            if(preview.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested && !closing && source.Bounds()==initial){
                 zones[index]=new Zone(candidate,output);RefreshZones(index);
                 Status.Text=T("Oblast nalezena. Ulož profil.","Region found. Save your profile.","Oblasť nájdená. Ulož profil.");
             }
         }catch(OperationCanceledException){}catch(Exception ex){Status.Text=ex.Message;}
-        finally{session=null;if(!closing){Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}}
+        finally{regionDialog=null;session=null;if(!closing){Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}}
     }
     private static bool Overlap(Region a,Region b)=>a.X<b.X+b.W&&b.X<a.X+a.W&&a.Y<b.Y+b.H&&b.Y<a.Y+a.H;
     private async void StartClicked(object s,RoutedEventArgs e)
@@ -251,7 +257,7 @@ public partial class MainWindow : Window
         // A single network request can run while OCR continues. Results carry an epoch and
         // must still match the currently observed zone before any subtitle is shown.
         Task<string>? pending=null;int pendingZone=0;string pendingSource="";int epoch=0,pendingEpoch=0;
-        long requestedAt=0;
+        long requestedAt=0,pendingRevision=0;
         bool SourceValid(Rectangle bounds)=>!bounds.IsEmpty&&source.Bounds()==bounds&&
             (source.Handle==0||Native.GetForegroundWindow()==source.Handle);
         void Reset()
@@ -266,7 +272,7 @@ public partial class MainWindow : Window
                 bool valid=SourceValid(bounds);
                 for(int z=0;z<overlays.Count;z++){
                     if(last[z]!=0&&Stopwatch.GetElapsedTime(last[z])>TimeSpan.FromSeconds(5)){
-                        text[z]="";states[z].InvalidateDisplay();
+                        text[z]="";last[z]=0;states[z].InvalidateDisplay();
                     }
                     overlays[z].Render(valid?text[z]:"",valid?Native.Pixels(bounds,profile.Zones[z].Output):Rectangle.Empty);
                 }
@@ -292,7 +298,7 @@ public partial class MainWindow : Window
                 var state=states[i];
                 bool changed=state.Observe(raw,profile.Automatic);
                 if(state.Candidate!=state.Displayed || state.Candidate.Length==0){
-                    text[i]="";
+                    text[i]="";last[i]=0;
                     state.InvalidateDisplay();
                 }
                 if(state.IsCurrent(state.Candidate))last[i]=Stopwatch.GetTimestamp();
@@ -301,28 +307,28 @@ public partial class MainWindow : Window
                     try{
                         var translated=await pending;
                         var z=pendingZone;var candidate=pendingSource;
-                        if(pendingEpoch==epoch&&Stopwatch.GetElapsedTime(requestedAt)<=TimeSpan.FromSeconds(5)&&SourceValid(bounds)){
+                        if(pendingEpoch==epoch&&states[z].Matches(candidate,pendingRevision)&&Stopwatch.GetElapsedTime(requestedAt)<=TimeSpan.FromSeconds(5)&&SourceValid(bounds)){
                             // Recheck the exact OCR crop after the request, not just a stale observation.
                             var confirmed=capture.Read(Native.Pixels(bounds,profile.Zones[z].Input),profile.Automatic);
                             if(confirmed!=null&&SourceValid(bounds)){
                                 states[z].Observe(confirmed,profile.Automatic);
-                                if(states[z].Accept(candidate)){
+                                if(states[z].Matches(candidate,pendingRevision)&&states[z].CanTranslate(profile.Automatic)&&states[z].Accept(candidate)){
                                     if(profile.Cache)memory.Put(profile.Source+"|"+profile.Target+"|"+candidate,translated);
                                     text[z]=profile.ApplyGlossary(candidate,translated);last[z]=Stopwatch.GetTimestamp();
-                                }else{text[z]="";states[z].InvalidateDisplay();}
+                                }else{text[z]="";last[z]=0;states[z].InvalidateDisplay();}
                             }else{Reset();previous=Rectangle.Empty;}
                         }
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-                    catch(Exception){text[pendingZone]="";}
+                    catch(Exception){if(pendingEpoch==epoch&&states[pendingZone].Matches(pendingSource,pendingRevision)){text[pendingZone]="";last[pendingZone]=0;states[pendingZone].InvalidateDisplay();}}
                     finally{pending=null;}
                 }
-                if(changed&&state.Candidate.Length>0&&pending==null&&SourceValid(bounds)&&ReferenceEquals(state,states[i])&&state.Candidate!=state.Displayed){
+                if(pending==null&&SourceValid(bounds)&&ReferenceEquals(state,states[i])&&state.CanTranslate(profile.Automatic)){
                     var candidate=state.Candidate;
                     var key=profile.Source+"|"+profile.Target+"|"+candidate;
                     if(profile.Cache&&memory.TryGet(key,out var cached)){
                         if(state.Accept(candidate)){text[i]=profile.ApplyGlossary(candidate,cached);last[i]=Stopwatch.GetTimestamp();}
                     }else{
-                        pendingZone=i;pendingSource=candidate;pendingEpoch=epoch;requestedAt=Stopwatch.GetTimestamp();
+                        pendingZone=i;pendingSource=candidate;pendingEpoch=epoch;pendingRevision=state.Revision;requestedAt=Stopwatch.GetTimestamp();
                         pending=translator.TranslateAsync(candidate,profile.Source,profile.Target,token);
                     }
                 }
@@ -334,7 +340,7 @@ public partial class MainWindow : Window
             if(pending!=null){try{await pending;}catch(Exception){}}
         }
     }
-    private void Stop(){updateSession?.Cancel();session?.Cancel();foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
+    private void Stop(){updateSession?.Cancel();session?.Cancel();if(regionDialog is {IsDisposed:false} dialog){dialog.DialogResult=Forms.DialogResult.Cancel;dialog.Close();}foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
     private void StopClicked(object s,RoutedEventArgs e)=>Stop();
     private void ClearClicked(object s,RoutedEventArgs e){if(session!=null)return;memory.Clear();Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
     private async void UpdatesClicked(object s,RoutedEventArgs e)

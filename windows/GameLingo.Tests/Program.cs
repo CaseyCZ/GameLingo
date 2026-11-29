@@ -93,6 +93,18 @@ var lut=OcrQuality.ContrastLut(histogram);
 Check(lut!=null&&lut[80]==0&&lut[160]==255&&lut[120]>=126&&lut[120]<=128,"Contrast stretch failed");
 Array.Clear(histogram);histogram[100]=1000;
 Check(OcrQuality.ContrastLut(histogram)==null,"Flat frame amplified");
+var revisionState=new ZoneState();
+revisionState.Observe("A",true);
+Check(!revisionState.CanTranslate(true),"Unstable candidate allowed");
+revisionState.Observe("A",true);
+Check(revisionState.CanTranslate(true),"Stable candidate blocked");
+long revision=revisionState.Revision;
+revisionState.Observe("B",true);
+revisionState.Observe("A",true);
+Check(!revisionState.Matches("A",revision),"Old request accepted after A-B-A change");
+Check(!revisionState.CanTranslate(true),"Changed caption bypassed stabilization");
+revisionState.Observe("A",true);
+Check(revisionState.CanTranslate(true)&&revisionState.Matches("A",revisionState.Revision),"New revision not accepted");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

@@ -23,6 +23,7 @@ internal record CaptureSource(string Title, nint Handle, string Display, uint Pr
         if(!Native.IsWindowVisible(Handle)||Native.IsIconic(Handle)||!Native.GetClientRect(Handle,out var r))return Rectangle.Empty;
         var p=new Native.POINT();
         if(!Native.ClientToScreen(Handle,ref p))return Rectangle.Empty;
+        if(r.Right<=0||r.Bottom<=0)return Rectangle.Empty;
         return new(p.X,p.Y,r.Right,r.Bottom);
     }
     public override string ToString()=>Title;
@@ -60,9 +61,15 @@ internal static class Native
         },0);
         return sources;
     }
-    internal static Rectangle Pixels(Rectangle b,Region r)=>new(
-        b.Left+(int)Math.Round(b.Width*r.X),b.Top+(int)Math.Round(b.Height*r.Y),
-        Math.Max(1,(int)Math.Round(b.Width*r.W)),Math.Max(1,(int)Math.Round(b.Height*r.H)));
+    internal static Rectangle Pixels(Rectangle b,Region r)
+    {
+        if(b.Width<=0||b.Height<=0||!r.Valid)return Rectangle.Empty;
+        var left=Math.Clamp((int)Math.Round(b.Width*r.X),0,b.Width-1);
+        var top=Math.Clamp((int)Math.Round(b.Height*r.Y),0,b.Height-1);
+        var right=Math.Clamp((int)Math.Round(b.Width*(r.X+r.W)),left+1,b.Width);
+        var bottom=Math.Clamp((int)Math.Round(b.Height*(r.Y+r.H)),top+1,b.Height);
+        return Rectangle.FromLTRB(b.Left+left,b.Top+top,b.Left+right,b.Top+bottom);
+    }
     internal static Region Normalize(Rectangle b,Rectangle r)=>new((double)(r.Left-b.Left)/b.Width,
         (double)(r.Top-b.Top)/b.Height,(double)r.Width/b.Width,(double)r.Height/b.Height);
     internal static void Place(System.Windows.Window w,Rectangle r)
