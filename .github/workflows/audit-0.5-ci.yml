@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - Master
+      - fix/ps-16kb
     paths:
       - "ios/**"
       - "android/**"
@@ -38,7 +39,7 @@ on:
 
 # Preserve the original workflow identity and versionCode run-number sequence.
 # PRs run read-only regression checks; Master pushes build all platforms.
-# Feature branches use explicit manual app builds; native experiments run separately.
+# Feature branches use explicit manual app builds, except the isolated 16 KB validation branch.
 concurrency:
   group: gamelingo-audit-${{ github.ref }}
   cancel-in-progress: true
@@ -81,6 +82,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p 'test_android_sdk_policy.py' -v
           python3 -m unittest discover -s tests -p 'test_package_license_notices.py' -v
+          python3 -m unittest discover -s tests -p 'test_stage_ps_native.py' -v
       - name: Python tooling syntax
         run: python3 -m compileall -q tools tests
       - name: Run latest-frame mailbox tests
@@ -135,6 +137,50 @@ jobs:
           while IFS= read -r -d '' file; do
             swiftc -frontend -parse "$file"
           done < <(find ios/GameLingoIOS/App -type f -name '*.swift' -print0)
+
+  ps_native_rebuild:
+    name: PlayStation · pinned 16 KB native rebuild
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform != 'ios')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test native candidate build contracts
+        run: python -m unittest discover -s tests -p 'test_ps_native_candidate.py' -v
+      - name: Prepare pinned source and toolchain
+        run: |
+          set -euo pipefail
+          python -m pip install cmake==3.27.9 ninja==1.11.1.3 protobuf==3.20.3
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "ndk;28.2.13676358"
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 -o "$RUNNER_TEMP/protoc.zip" https://github.com/protocolbuffers/protobuf/releases/download/v3.20.3/protoc-3.20.3-linux-x86_64.zip
+          test "$(stat -c%s "$RUNNER_TEMP/protoc.zip")" = 1713886
+          echo "44a6b498e996b845edef83864734c0e52f42197e85c9d567af55f4e3ff09d755  $RUNNER_TEMP/protoc.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
+          echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
+          python tools/prepare_ps_sources.py f814cf69d636f149ad5a3cfffd19cb22da90beda "$RUNNER_TEMP/chiaki-source"
+      - name: Build and validate native candidate
+        run: |
+          set -euo pipefail
+          python tools/build_ps_native_candidate.py "$RUNNER_TEMP/chiaki-source" "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/ps-native-candidate"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-PS-native-rebuild
+          path: |
+            ${{ runner.temp }}/ps-native-candidate/jniLibs/
+            ${{ runner.temp }}/ps-native-candidate/manifest.json
+            ${{ runner.temp }}/ps-native-candidate/source-changes.patch
+            ${{ runner.temp }}/ps-native-candidate/oboe-changes.patch
+          if-no-files-found: error
+          retention-days: 30
 
   ios:
     needs: quick
@@ -256,7 +302,7 @@ jobs:
           if-no-files-found: ignore
 
   android_mobile:
-    needs: quick
+    needs: [quick, ps_native_rebuild]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'android')
     name: Android phone · PS5 / PS4 foundation
     runs-on: ubuntu-latest
@@ -275,9 +321,15 @@ jobs:
           python-version: "3.11"
       - name: Read shared version
         run: python3 kit/tools/sync_version.py --github-env
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameLingo-PS-native-rebuild
+          path: ${{ runner.temp }}/ps-native-rebuild
       - name: Prepare GameLingo mobile project
         run: |
+          set -euo pipefail
           python kit/tools/prepare_android_project.py mobile upstream
+          python kit/tools/stage_ps_native.py upstream "$RUNNER_TEMP/ps-native-rebuild"
           python kit/tools/verify_gamelingo.py --android-root upstream --mode mobile
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$SDK_ROOT"
@@ -332,7 +384,7 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep "package: name='cz.caseycz.gamelingo.mobile'" | grep -F "versionName='${GAMELINGO_VERSION}-dev."
           python kit/tools/verify_tv_translation_apk.py mobile "$APK"
           python kit/tools/permission_policy.py mobile --verify "$APK" --aapt "$ANDROID_HOME/build-tools/34.0.0/aapt"
-          python kit/tools/android_sdk_policy.py mobile --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-mobile.json
+          python kit/tools/android_sdk_policy.py mobile --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-mobile.json --strict
           python kit/tools/package_license_notices.py mobile --verify "$APK"
           cp "$APK" GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk
       - name: Upload Android SDK and 16 KB audit (mobile)
@@ -367,6 +419,13 @@ jobs:
           test "$cert" = "d45ae9b961340c4361bf2b681d57a920493e21adb967d1b311290c609349e0f4"
           mv "$KEYDIR/signed.apk" "$APK"
           "$SIGNER" verify --verbose --print-certs "$APK"
+          python kit/tools/android_sdk_policy.py mobile --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-mobile-signed.json --strict
+          python kit/tools/package_license_notices.py mobile --verify "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Android-SDK-mobile-signed
+          path: android-sdk-mobile-signed.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Android-v${{ env.GAMELINGO_VERSION }}-dev
@@ -375,7 +434,7 @@ jobs:
           retention-days: 30
 
   google_tv:
-    needs: quick
+    needs: [quick, ps_native_rebuild]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'tv')
     name: Google TV · Orange V5 receiver
     runs-on: ubuntu-latest
@@ -394,9 +453,15 @@ jobs:
           python-version: "3.11"
       - name: Read shared version
         run: python3 kit/tools/sync_version.py --github-env
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameLingo-PS-native-rebuild
+          path: ${{ runner.temp }}/ps-native-rebuild
       - name: Prepare GameLingo TV project
         run: |
+          set -euo pipefail
           python kit/tools/prepare_android_project.py tv upstream
+          python kit/tools/stage_ps_native.py upstream "$RUNNER_TEMP/ps-native-rebuild"
           python kit/tools/verify_gamelingo.py --android-root upstream --mode tv
           python kit/tools/verify_tv_navigation.py upstream
           python kit/tools/audit_tv_ui.py upstream --output gamelingo-tv-ui-inventory.md
@@ -460,7 +525,7 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep "package: name='cz.caseycz.gamelingo.tv'"
           python kit/tools/verify_tv_translation_apk.py tv "$APK"
           python kit/tools/permission_policy.py tv --verify "$APK" --aapt "$ANDROID_HOME/build-tools/34.0.0/aapt"
-          python kit/tools/android_sdk_policy.py tv --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-tv.json
+          python kit/tools/android_sdk_policy.py tv --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-tv.json --strict
           python kit/tools/verify_tv_ui_apk.py "$APK"
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > tv-manifest.txt
           python -c 'import pathlib,re; s=pathlib.Path("tv-manifest.txt").read_text(); assert "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" in s; blocks=re.split(r"(?m)^\s*E: service ",s); match=[b for b in blocks[1:] if "GameLingoScreenTranslationService" in b.split("E: ",1)[0]]; assert len(match)==1 and re.search(r"foregroundServiceType.*(?:0x0*20)\b",match[0].split("E: ",1)[0]), "APK missing mediaProjection service type"'
@@ -499,6 +564,13 @@ jobs:
           test "$cert" = "f2bdae07378f52642abcec8d55d04f1e6dc688f7e6b12aa39358b227a0fc1423"
           mv "$KEYDIR/signed.apk" "$APK"
           "$SIGNER" verify --verbose --print-certs "$APK"
+          python kit/tools/android_sdk_policy.py tv --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-tv-signed.json --strict
+          python kit/tools/package_license_notices.py tv --verify "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Android-SDK-tv-signed
+          path: android-sdk-tv-signed.json
+          if-no-files-found: error
       - name: Upload generated TV UI inventory
         if: always()
         uses: actions/upload-artifact@v4

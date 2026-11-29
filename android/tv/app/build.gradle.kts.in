@@ -30,6 +30,7 @@ android {
         abortOnError = false
     }
     packaging {
+        jniLibs.keepDebugSymbols += setOf("**/libchiaki-jni.so", "**/libchiaki-pc.so")
         resources.excludes.add("META-INF/versions/9/OSGI-INF/MANIFEST.MF")
     }
     compileOptions {

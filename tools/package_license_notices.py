@@ -80,7 +80,7 @@ def archive_native_files(archive):
     return found
 
 
-def native_archive_comparison(native, dependencies, upstream):
+def native_archive_comparison(native, dependencies, upstream, rebuilt=None):
     """Match package files to actual source bytes, without guessing by library name."""
     origins = {}
     for item in dependencies:
@@ -88,7 +88,8 @@ def native_archive_comparison(native, dependencies, upstream):
             origins.setdefault(name, []).append({"source": item["coordinate"],
                                                 "artifact_sha256": item["sha256"], "sha256": digest})
     for name, digest in upstream.items():
-        origins.setdefault(name, []).append({"source": "PlayCaption pinned prebuilts", "sha256": digest})
+        source = "GameLingo pinned Chiaki source rebuild" if name in (rebuilt or {}) else "PlayCaption pinned prebuilts"
+        origins.setdefault(name, []).append({"source": source, "sha256": digest})
     result = {}
     for name, digest in sorted(native.items()):
         candidates = origins.get(name, [])
@@ -254,10 +255,19 @@ def native_provenance(upstream):
     expected = {(abi, name) for abi in ("arm64-v8a", "armeabi-v7a")
                 for name in ("libchiaki-jni.so", "libchiaki-pc.so")}
     libraries = data["libraries"]
+    evidence = upstream / "native/chiaki-rebuild.json"
+    rebuild = json.loads(evidence.read_text()) if evidence.exists() else None
+    if rebuild is not None:
+        from stage_ps_native import check_manifest, check_binary
+        check_manifest(rebuild, data)
     entries = {}
     for abi, name in sorted(expected):
         digest = libraries[abi][name]
         source = upstream / "app/src/main/jniLibs" / abi / name
+        if rebuild is not None:
+            record = rebuild["libraries"][abi][name]
+            check_binary(source, record)
+            digest = record["sha256"]
         if not re.fullmatch(r"[0-9a-f]{64}", digest) or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
             raise RuntimeError("Chiaki source binary hash mismatch: " + str(source))
         entries["lib/" + abi + "/" + name] = digest
@@ -268,9 +278,13 @@ def native_provenance(upstream):
         if digest != data[field]:
             raise RuntimeError("Chiaki source patch hash mismatch: " + filename)
         patches[filename] = digest
-    return {"revision": data["upstream"], "ndk": data["ndk"],
-            "manifest_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            "patch_sha256": patches, "source_binary_sha256": entries}
+    result = {"revision": data["upstream"], "ndk": rebuild["ndk"] if rebuild else data["ndk"],
+              "manifest_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+              "patch_sha256": patches, "source_binary_sha256": entries}
+    if rebuild is not None:
+        result["source_rebuild"] = rebuild
+        result["rebuild_manifest_sha256"] = hashlib.sha256(evidence.read_bytes()).hexdigest()
+    return result
 
 
 def pcobraz_provenance(upstream, kit, lock):
@@ -428,8 +442,11 @@ def verify(path, platform, evidence=None, expected_kit=None):
             shim = manifest.get("pcobraz", {}).get("source_binary_sha256", {})
             if len(shim) != 2 or any(name not in native for name in shim):
                 raise RuntimeError("Missing PlayCaption shim package evidence")
+            rebuilt = manifest["chiaki"]["source_binary_sha256"] if manifest["chiaki"].get("source_rebuild") else {}
+            if rebuilt and any(comparison[name] != "byte_match" for name in rebuilt):
+                raise RuntimeError("Packaged Chiaki does not match verified source rebuild")
             native_origins = native_archive_comparison(native, manifest["runtime_dependencies"],
-                {**manifest["chiaki"]["source_binary_sha256"], **shim})
+                {**manifest["chiaki"]["source_binary_sha256"], **shim}, rebuilt)
         elif prefix + "GameLingoIOS" not in native:
             raise RuntimeError("Missing iOS main executable")
         report = {"platform": platform, "sources": manifest["sources"],
