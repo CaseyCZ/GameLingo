@@ -32,83 +32,192 @@ import android.widget.Toast
 /** System consent is always requested anew. This does not bypass secure/DRM surfaces. */
 class GameLingoScreenConsentActivity : Activity() {
     private val startupUi = Handler(Looper.getMainLooper())
-    private var waitingForCapture = false
+    private var phase = "privacy"
     private var startupDeadline = 0L
+    private var waitingForCapture = false
     private val checkStartup = object : Runnable {
         override fun run() {
-            if (!waitingForCapture || isFinishing) return
+            if (!waitingForCapture || isFinishing || isDestroyed) return
             when {
                 GameLingoScreenTranslationService.running -> {
                     waitingForCapture = false
+                    android.util.Log.i("GameLingoCapture", "Capture ready; leaving setup")
                     moveTaskToBack(true)
                     finish()
                 }
                 GameLingoScreenTranslationService.startupFailed -> {
                     waitingForCapture = false
-                    Toast.makeText(this@GameLingoScreenConsentActivity, GameLingoLanguages.ui(this@GameLingoScreenConsentActivity, GameLingoScreenTranslationService.status), Toast.LENGTH_LONG).show()
-                    finish()
+                    showFailure(GameLingoScreenTranslationService.status)
                 }
                 SystemClock.elapsedRealtime() >= startupDeadline -> {
                     waitingForCapture = false
-                    GameLingoScreenTranslationService.status = "Služba snímání neodpověděla"
                     GameLingoScreenTranslationService.stop(this@GameLingoScreenConsentActivity)
-                    Toast.makeText(this@GameLingoScreenConsentActivity, GameLingoLanguages.ui(this@GameLingoScreenConsentActivity, GameLingoScreenTranslationService.status), Toast.LENGTH_LONG).show()
-                    finish()
+                    showFailure("Služba snímání neodpověděla")
                 }
                 else -> startupUi.postDelayed(this, 100L)
             }
         }
     }
-    @Deprecated("TV back navigation")
-    override fun onBackPressed() {
+
+    // The affirmative action belongs to this Activity, not a Dialog.onDismiss
+    // callback. On TV this avoids losing the launch when a dialog window closes.
+    private fun renderPage(title: String, message: String, primaryLabel: String?,
+                           onPrimary: () -> Unit = {}, cancel: Boolean = true) {
+        fun tr(key: String) = GameLingoLanguages.ui(this, key)
+        fun dp(n: Int) = GameLingoTVUi.dp(this, n)
+        val body = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            background = GameLingoTVUi.panel(this@GameLingoScreenConsentActivity)
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+        }
+        body.addView(GameLingoTVUi.title(this, tr(title), 26f))
+        body.addView(GameLingoTVUi.title(this, message, 18f, muted = true).apply {
+            gravity = android.view.Gravity.CENTER
+        }, android.widget.LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12); bottomMargin = dp(12)
+        })
+        val primary = primaryLabel?.let {
+            GameLingoTVUi.action(this, tr(it), primary = true, onActivate = onPrimary).apply {
+                id = android.view.View.generateViewId()
+                body.addView(this, android.widget.LinearLayout.LayoutParams(-1, -2))
+            }
+        }
+        val back = if (cancel) GameLingoTVUi.action(this, tr("Zrušit")) { cancelStartup() }.apply {
+            id = android.view.View.generateViewId()
+            body.addView(this, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        } else null
+        if (primary != null && back != null) {
+            primary.nextFocusDownId = back.id
+            back.nextFocusUpId = primary.id
+        }
+        val viewport = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(android.widget.FrameLayout(this@GameLingoScreenConsentActivity).apply {
+                background = GameLingoVisualKit.pageBackground(this@GameLingoScreenConsentActivity)
+                val width = (resources.displayMetrics.widthPixels * .70f).toInt()
+                addView(body, android.widget.FrameLayout.LayoutParams(width, -2, android.view.Gravity.CENTER))
+            }, android.widget.ScrollView.LayoutParams(-1, -2))
+        }
+        setContentView(viewport)
+        GameLingoTVUi.applyMenuFocus(this, body)
+        (primary ?: back)?.requestFocus()
+    }
+
+    private fun showPrivacy() {
+        phase = "privacy"
+        GameLingoScreenTranslationService.status = "Před spuštěním překladu"
+        renderPage("Před spuštěním překladu",
+            GameLingoLanguages.ui(this, "OCR probíhá na zařízení. Online překlad může poslat rozpoznaný text a jazyky službám Google, Microsoft a MyMemory. Nesnímej hesla ani jiné citlivé údaje."),
+            "Spustit překlad", onPrimary = { requestCaptureConsent() })
+    }
+
+    private fun showProgress() {
+        renderPage("Samostatná TV",
+            GameLingoLanguages.ui(this, GameLingoScreenTranslationService.status), null)
+    }
+
+    private fun showFailure(reason: String) {
+        phase = "error"
+        waitingForCapture = false
+        startupUi.removeCallbacks(checkStartup)
+        GameLingoScreenTranslationService.status = reason
+        android.util.Log.w("GameLingoCapture", "Capture startup failed: $reason")
+        renderPage("Překlad se nepodařilo spustit.",
+            GameLingoScreenTranslationService.localizedStatus(this, reason), "OK",
+            onPrimary = { finish() }, cancel = false)
+    }
+
+    private fun cancelStartup() {
+        if (phase != "error") {
+            GameLingoScreenTranslationService.status = "Snímání nebylo povoleno"
+            android.util.Log.i("GameLingoCapture", "Capture setup canceled: $phase")
+        }
         if (waitingForCapture) {
             waitingForCapture = false
             GameLingoScreenTranslationService.stop(this)
         }
-        super.onBackPressed()
+        finish()
     }
+
+    @Deprecated("TV back navigation")
+    override fun onBackPressed() { cancelStartup() }
+
     override fun onDestroy() {
         startupUi.removeCallbacks(checkStartup)
-        if (waitingForCapture) GameLingoScreenTranslationService.stop(this)
+        if (waitingForCapture && !isChangingConfigurations)
+            GameLingoScreenTranslationService.stop(this)
         super.onDestroy()
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("capturePhase", phase)
+        outState.putLong("captureDeadline", startupDeadline)
+        outState.putString("captureStatus", GameLingoScreenTranslationService.status)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        if (state != null) return
+        if (state != null) {
+            phase = state.getString("capturePhase") ?: "privacy"
+            startupDeadline = state.getLong("captureDeadline")
+            when (phase) {
+                "system" -> {
+                    GameLingoScreenTranslationService.status = "Čekám na systémový souhlas"
+                    showProgress()
+                    return
+                }
+                "starting" -> {
+                    waitingForCapture = true
+                    showProgress()
+                    startupUi.post(checkStartup)
+                    return
+                }
+                "error" -> {
+                    showFailure(state.getString("captureStatus") ?: "Snímání nelze spustit.")
+                    return
+                }
+            }
+        }
         if (!Settings.canDrawOverlays(this) || RemotePlayService.aktivni || PrijemService.bezi || GameLingoScreenTranslationService.running) {
-            Toast.makeText(this, GameLingoLanguages.ui(this, "Zastav ostatní režimy a povol překryv."), Toast.LENGTH_LONG).show()
-            finish(); return
+            showFailure("Zastav ostatní režimy a povol překryv.")
+            return
         }
-        GameLingoAbout.confirmTranslationPrivacy(this, onCancel = { finish() }) {
-            requestCaptureConsent()
-        }
-    }
-    private fun requestCaptureConsent() {
         GameLingoScreenTranslationService.resetDiagnostics()
+        showPrivacy()
+    }
+
+    private fun requestCaptureConsent() {
+        if (phase != "privacy" || isFinishing || isDestroyed) return
+        phase = "system"
         GameLingoScreenTranslationService.status = "Čekám na systémový souhlas"
+        showProgress()
+        android.util.Log.i("GameLingoCapture", "Requesting system MediaProjection consent (SDK ${Build.VERSION.SDK_INT})")
         try {
             val manager = getSystemService(MediaProjectionManager::class.java)
-            val request = if (Build.VERSION.SDK_INT >= 34)
-                manager.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
-            else manager.createScreenCaptureIntent()
-            startActivityForResult(request, 9231)
+                ?: throw IllegalStateException("MediaProjectionManager unavailable")
+            // Request the system's normal screen-capture permission on all TVs.
+            // OEM implementations may not support the API 34 config overload.
+            startActivityForResult(manager.createScreenCaptureIntent(), 9231)
         } catch (e: Exception) {
-            GameLingoScreenTranslationService.status = "Dialog snímání: " + e.javaClass.simpleName
-            Toast.makeText(this, GameLingoLanguages.ui(this, "Snímání nelze spustit."), Toast.LENGTH_LONG).show()
-            finish()
+            android.util.Log.e("GameLingoCapture", "Cannot launch MediaProjection consent", e)
+            showFailure("Dialog snímání: " + e.javaClass.simpleName)
         }
     }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 9231) { finish(); return }
+        if (requestCode != 9231 || phase != "system") return
+        android.util.Log.i("GameLingoCapture", "MediaProjection consent result=$resultCode, dataPresent=${data != null}")
         if (resultCode == RESULT_OK && data != null) startSession(data)
-        else {
-            GameLingoScreenTranslationService.status = "Snímání nebylo povoleno"
-            finish()
-        }
+        else showFailure("Snímání nebylo povoleno")
     }
+
     private fun startSession(consent: Intent) {
+        phase = "starting"
         GameLingoScreenTranslationService.status = "Souhlas udělen"
+        showProgress()
         val request = Intent(this, GameLingoScreenTranslationService::class.java)
             .putExtra("result", RESULT_OK).putExtra("consent", consent)
             .putExtra("diagnostic", intent.getBooleanExtra("diagnostic", false))
@@ -118,9 +227,8 @@ class GameLingoScreenConsentActivity : Activity() {
             startupDeadline = SystemClock.elapsedRealtime() + 15000L
             startupUi.post(checkStartup)
         }.onFailure {
-            GameLingoScreenTranslationService.status = "Start služby: " + it.javaClass.simpleName
-            Toast.makeText(this, GameLingoLanguages.ui(this, "Překlad se nepodařilo spustit."), Toast.LENGTH_LONG).show()
-            finish()
+            android.util.Log.e("GameLingoCapture", "Cannot start capture foreground service", it)
+            showFailure("Start služby: " + it.javaClass.simpleName)
         }
     }
 }

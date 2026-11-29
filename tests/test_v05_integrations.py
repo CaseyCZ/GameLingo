@@ -2060,7 +2060,11 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("dialog.setOnDismissListener", about)
         self.assertNotIn('.alert("Před spuštěním překladu"', home)
         self.assertIn("confirmTranslationPrivacy(this)", MOBILE_HOME)
-        self.assertIn("confirmTranslationPrivacy(this, onCancel = { finish() })", code(TOOLS/"GameLingoScreenTranslationService.kt"))
+        standalone = code(TOOLS/"GameLingoScreenTranslationService.kt").split("class GameLingoScreenTranslationService", 1)[0]
+        self.assertIn("OCR probíhá na zařízení. Online překlad může poslat rozpoznaný text", standalone)
+        self.assertIn('"Spustit překlad", onPrimary = { requestCaptureConsent() }', standalone)
+        self.assertIn("setContentView(viewport)", standalone)
+        self.assertNotIn("GameLingoAbout.confirmTranslationPrivacy", standalone)
         self.assertIn("GameLingoAbout.showPrivacy(activity)", code(TOOLS/"GameLingoSettings.kt"))
         self.assertIn("6 -> GameLingoAbout.showPrivacy(a)", code(TOOLS/"GameLingoTVSettings.kt"))
         self.assertIn("blob/Master/PRIVACY.md", about)
@@ -2473,6 +2477,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn("moveTaskToBack", session)
         self.assertIn("GameLingoScreenTranslationService.running ->", activity)
         self.assertIn("GameLingoScreenTranslationService.startupFailed ->", activity)
+        consent = activity.split("private fun requestCaptureConsent()", 1)[1].split("private fun startSession", 1)[0]
+        self.assertIn("startActivityForResult(manager.createScreenCaptureIntent(), 9231)", consent)
+        self.assertIn('if (requestCode != 9231 || phase != "system") return', consent)
+        self.assertIn('if (resultCode == RESULT_OK && data != null) startSession(data)', consent)
+        self.assertIn('else showFailure("Snímání nebylo povoleno")', consent)
+        self.assertIn('showFailure("Dialog snímání: " + e.javaClass.simpleName)', consent)
+        self.assertIn("onSaveInstanceState", activity)
+        self.assertIn("!isChangingConfigurations", activity)
+        self.assertIn("showFailure(GameLingoScreenTranslationService.status)", activity)
+        self.assertIn("GameLingoScreenTranslationService.resetDiagnostics()", activity)
+        actual = code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoScreenTranslationService.kt")
+        self.assertEqual(activity, actual.split("class GameLingoScreenTranslationService", 1)[0])
+
         service = capture.split("class GameLingoScreenTranslationService", 1)[1]
         self.assertLess(service.index("notification()", service.index("starting = true")), service.index("ui.postDelayed(task, 500L)"))
         self.assertIn("foregroundServiceType", service)
