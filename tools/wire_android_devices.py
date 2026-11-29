@@ -792,9 +792,9 @@ def main():
             dimButton?.visibility = if (canDimScreen()) View.VISIBLE else View.GONE
             if (!canDimScreen()) restoreScreen()""", "clear blackout on stop or output switch")
         phone_code = one(phone_code, "    override fun onPause() {",
-            "    override fun onPause() {\\n        restoreScreen()", "restore normal window on pause")
+            "    override fun onPause() {\n        restoreScreen()", "restore normal window on pause")
         phone_code = one(phone_code, "    override fun onDestroy() {",
-            "    override fun onDestroy() {\\n        restoreScreen()", "release blackout window on destroy")
+            "    override fun onDestroy() {\n        restoreScreen()", "release blackout window on destroy")
         phone.write_text(phone_code, encoding="utf8")
 
     # Remove the remaining legacy welcome paths on both variants, including

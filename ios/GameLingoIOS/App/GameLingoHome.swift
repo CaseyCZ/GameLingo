@@ -83,7 +83,7 @@ struct GameLingoHome: View {
                 bottomTabs
             }
             .background(GLNeonBackground())
-            .accessibilityHidden(sourcePicker || outputPicker || showUpdateOffer || addDevicePicker || showTranslationPrivacy)
+            .accessibilityHidden(screenDimmed || sourcePicker || outputPicker || showUpdateOffer || addDevicePicker || showTranslationPrivacy)
             .toolbar(.hidden, for: .navigationBar)
         }
         .tint(GLVisual.cyan)
