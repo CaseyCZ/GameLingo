@@ -441,6 +441,7 @@
 "Obnoví nastavení překladu, OCR, oblastí a titulků. Spárovaná zařízení, účty a uložené herní profily zůstanou zachované." = "Translation, OCR, region and subtitle settings will return to defaults. Paired devices, accounts and saved game profiles will remain.";
 "Obrazovka" = "Screen";
 "Obrázková a interaktivní nápověda" = "Illustrated and interactive help";
+"Ochrana proti blikání a chybám OCR." = "Protection against flickering and OCR errors.";
 "Odebere zařízení z GameLingo. U PlayStationu také odstraní jeho uložené párovací klíče." = "Removes the device from GameLingo. For PlayStation, this also deletes its saved pairing keys.";
 "Odebrat" = "Remove";
 "Odebrat Xbox?" = "Remove Xbox?";
@@ -625,6 +626,7 @@
 "Překlad se spustí až po ověření konzole a výstupu." = "Translation starts only after the console and output are verified.";
 "Překlad se zobrazí podle vybraného režimu." = "The translation appears according to the selected mode.";
 "Překlad selhal." = "Translation failed.";
+"Překlad sleduje originál bez časového omezení." = "Translation follows the source text without a time limit.";
 "Překlad textů" = "Text translation";
 "Překlad v reálném čase" = "Real-time translation";
 "Překlad z telefonu" = "Translation from phone";
@@ -710,6 +712,7 @@
 "Připraveno" = "Ready";
 "Připraveno ke spuštění" = "Ready to start";
 "Přizpůsobení překladu a titulků" = "Customize translation and subtitles";
+"Přizpůsobit pozadí" = "Match background";
 "Příběhový režim" = "Story mode";
 "Příjem běží · otevřít párování a stav" = "Receiving · open pairing and status";
 "Příjem, oprávnění, verze" = "Receiver, permissions, version";
@@ -761,6 +764,7 @@
 "Rychlost OCR ovlivňuje čtení herních titulků. Klasický režim vychází z ověřené verze. Rozšířené hledání může zachytit také mapu, nápisy a HUD. Při ruční oblasti se rozšíření nepoužívá. Filtr menu může odstranit i některé skutečné dialogy psané velkými písmeny." = "OCR speed affects recognition. Classic mode is the proven baseline; extended search may also read signs, maps and HUD text. Extended search is off for a manual region. Menu filtering may also remove uppercase dialogue.";
 "Rychlost čtení, filtrování menu a skutečná oblast snímání. Během spuštěné relace nejprve zastav překlad." = "Reading speed, menu filtering and capture region. Stop translation before changing an active session.";
 "Rychlost, přesnost a filtrování textu" = "Speed, accuracy and text filtering";
+"Rychlá" = "Fast";
 "Samostatná TV" = "Standalone TV";
 "Samostatná TV – průměr/P95 (předání není potvrzené zobrazení):" = "Standalone TV – average/P95 (handoff does not confirm display):";
 "Samostatná TV:" = "Standalone TV:";
@@ -771,6 +775,7 @@
 "Seznam Xboxů se nepodařilo načíst." = "Could not load Xbox list.";
 "Skrýt po zmizení originálu" = "Hide when source disappears";
 "Skrýt pokročilé filtry" = "Hide advanced filters";
+"Sledování originálu" = "Follow source text";
 "Sleduj živý stav překladu" = "Watch live translation status";
 "Slovenština" = "Slovak";
 "Slovník opravuje vlastní výrazy a jména pro zvolenou jazykovou dvojici. Před úpravou zastav překlad." = "The glossary corrects custom terms and names for the selected language pair. Stop translation before editing.";
@@ -824,6 +829,8 @@
 "Spáruj TV pomocí QR nebo kódu" = "Pair TV using QR or code";
 "Spáruj TV šestimístným kódem" = "Pair the TV using the six-digit code";
 "Spáruj televizi" = "Pair your TV";
+"Stabilita překladu" = "Translation stability";
+"Stabilní" = "Stable";
 "Stahování aktualizace" = "Downloading update";
 "Stahování zrušeno." = "Download canceled.";
 "Stahuji IPA…" = "Downloading IPA…";
@@ -1073,9 +1080,11 @@
 "Vypnout test překryvu" = "Stop overlay test";
 "Vypnuto" = "Off";
 "Vypnutá" = "Disabled";
+"Vypnutím se použije neprůhledné černé pozadí." = "Turning this off uses an opaque black background.";
 "Vypršel čas testu." = "Test timed out.";
 "Vytvořen" = "Created";
 "Vytvoření WebRTC spojení selhalo" = "Failed to create WebRTC connection";
+"Vyvážená" = "Balanced";
 "Vyzkoušet" = "Try it";
 "Vyzkoušet titulky" = "Test subtitles";
 "Vyžaduje povolení" = "Permission required";

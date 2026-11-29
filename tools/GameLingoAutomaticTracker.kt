@@ -26,7 +26,21 @@ internal data class AutoBlock(val text: String, val rect: AutoRect, val backgrou
     }
 }
 internal class GameLingoAutomaticTracker {
-    data class Track(val id: String, val zone: String, val block: AutoBlock, val confirmations: Int, val seen: Long, val missingSince: Long? = null)
+    enum class Stability(val key: String) {
+        FAST("fast"), BALANCED("balanced"), STABLE("stable");
+        fun required(similar: Boolean) = when(this) {
+            FAST -> 2
+            BALANCED -> if(similar) 3 else 2
+            STABLE -> if(similar) 4 else 3
+        }
+        companion object {
+            fun from(key: String?) = values().firstOrNull { it.key == key } ?: BALANCED
+        }
+    }
+    data class Track(val id: String, val zone: String, val block: AutoBlock, val confirmations: Int, val seen: Long,
+        val missingSince: Long? = null, val required: Int = 2) {
+        val confirmed get() = confirmations >= required
+    }
     private var current = emptyList<Track>()
     val tracks: List<Track> get() = current
     fun clear() { current = emptyList() }
@@ -34,7 +48,7 @@ internal class GameLingoAutomaticTracker {
         // No lifetime limit for visible text; source loss is handled by the frame watchdog.
         current = current.filter { now >= it.seen && (it.missingSince?.let { since -> now >= since } ?: true) }
     }
-    fun observe(zone: String, blocks: List<AutoBlock>, now: Long) {
+    fun observe(zone: String, blocks: List<AutoBlock>, now: Long, stability: Stability = Stability.BALANCED) {
         expire(now)
         val priorOrder = current.mapIndexed { index, track -> track.id to index }.toMap()
         val previous = current.filter { it.zone == zone }.toMutableList()
@@ -46,17 +60,20 @@ internal class GameLingoAutomaticTracker {
             if (next.size >= 64) break
             if (next.any { it.zone == zone && same(it.block,block) }) continue
             val index = previous.indexOfFirst { same(it.block,block) }
-            next += if(index >= 0) previous.removeAt(index).let { it.copy(block=stabilized(it.block,block),confirmations=min(2,it.confirmations+1),seen=now,missingSince=null) }
-                else Track(UUID.randomUUID().toString(),zone,block,1,now)
+            next += if(index >= 0) previous.removeAt(index).let { it.copy(block=stabilized(it.block,block),confirmations=min(it.required,it.confirmations+1),seen=now,missingSince=null) }
+                else {
+                    val near=previous.any { it.confirmed && it.block.rect.overlaps(block.rect) && similar(it.block.text,block.text) }
+                    Track(UUID.randomUUID().toString(),zone,block,1,now,required=stability.required(near))
+                }
         }
         // Missing blocks are retired only by a later successful OCR observation
         // of the same zone, not by an elapsed timer or another zone's update.
         val observed = next.filter { it.zone == zone }
         for (old in previous) {
             if (next.size >= 64) break
-            if (old.confirmations < 2) continue
+            if (!old.confirmed) continue
             val conflicting = observed.filter { it.block.rect.overlaps(old.block.rect) }
-            if (conflicting.any { it.confirmations >= 2 }) continue
+            if (conflicting.any { it.confirmed }) continue
             if (conflicting.isNotEmpty()) {
                 next += old.copy(missingSince=old.missingSince ?: now)
                 continue
@@ -68,6 +85,28 @@ internal class GameLingoAutomaticTracker {
         current=next.sortedBy { priorOrder[it.id] ?: Int.MAX_VALUE }
     }
     companion object {
+        // Same conservative rule as iOS; changed strings must still be confirmed.
+        fun similar(first: String, second: String): Boolean {
+            val a=normalize(first).lowercase(java.util.Locale.ROOT)
+            val b=normalize(second).lowercase(java.util.Locale.ROOT)
+            if(min(a.length,b.length)<16 || max(a.length,b.length)>512 ||
+                a.filter{it.isDigit()}!=b.filter{it.isDigit()})return false
+            val radius=max(0,max(a.length,b.length)/2-1)
+            val am=BooleanArray(a.length);val bm=BooleanArray(b.length)
+            var matches=0
+            for(i in a.indices)for(j in max(0,i-radius) until min(b.length,i+radius+1)) {
+                if(!bm[j]&&a[i]==b[j]){am[i]=true;bm[j]=true;matches++;break}
+            }
+            if(matches==0)return false
+            val left=a.indices.filter{am[it]}.map{a[it]}
+            val right=b.indices.filter{bm[it]}.map{b[it]}
+            val transpositions=left.indices.count{left[it]!=right[it]}
+            val m=matches.toDouble()
+            val jaro=(m/a.length+m/b.length+(m-transpositions/2.0)/m)/3
+            val pa=a.windowed(2).toSet();val pb=b.windowed(2).toSet()
+            val dice=2.0*pa.intersect(pb).size/(pa.size+pb.size)
+            return (jaro+dice)/2>=.88
+        }
         private fun stableColor(a:Int?,b:Int?):Int? {
             if(a==null||b==null)return b
             val delta=listOf(16,8,0).maxOf { kotlin.math.abs((a shr it and 255)-(b shr it and 255)) }

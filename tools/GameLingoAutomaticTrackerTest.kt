@@ -153,6 +153,33 @@ class GameLingoAutomaticTrackerTest {
         assertEquals(24,t.tracks.size)
         assertTrue(t.tracks.all{it.confirmations==2})
     }
+    @Test fun similarReadRequiresMoreEvidenceAndNumbersStayDistinct(){
+        val a="Find the missing fragment of the treasure map"
+        val b="Find the missing fragnent of the treasure map"
+        assertTrue(GameLingoAutomaticTracker.similar(a,b))
+        assertFalse(GameLingoAutomaticTracker.similar("Collect the missing fragments 1/5","Collect the missing fragments 2/5"))
+        assertFalse(GameLingoAutomaticTracker.similar("No","Now"))
+        val r=AutoRect(.2f,.2f,.8f,.3f)
+        val t=GameLingoAutomaticTracker()
+        t.observe("A",listOf(AutoBlock(a,r)),100)
+        t.observe("A",listOf(AutoBlock(a,r)),200)
+        val id=t.tracks.single().id
+        t.observe("A",listOf(AutoBlock(b,r)),300)
+        t.observe("A",listOf(AutoBlock(b,r)),400)
+        assertTrue(t.tracks.any{it.id==id})
+        t.observe("A",listOf(AutoBlock(a,r)),500)
+        assertEquals(id,t.tracks.single().id)
+        t.observe("A",listOf(AutoBlock(b,r)),600)
+        t.observe("A",listOf(AutoBlock(b,r)),700)
+        t.observe("A",listOf(AutoBlock(b,r)),800)
+        assertEquals(b,t.tracks.single().block.text)
+        assertTrue(t.tracks.single().confirmed)
+        val strong=GameLingoAutomaticTracker()
+        for(i in 1..2)strong.observe("A",listOf(AutoBlock(a,r)),i*100L,GameLingoAutomaticTracker.Stability.STABLE)
+        assertFalse(strong.tracks.single().confirmed)
+        strong.observe("A",listOf(AutoBlock(a,r)),300,GameLingoAutomaticTracker.Stability.STABLE)
+        assertTrue(strong.tracks.single().confirmed)
+    }
     @Test fun changedTextCannotReuseTranslation(){
         val t=GameLingoAutomaticTracker()
         val r=AutoRect(.2f,.2f,.4f,.3f)

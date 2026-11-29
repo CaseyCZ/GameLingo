@@ -37,6 +37,8 @@ internal class GameLingoAutomaticOCR(
     private val reader=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private val enabled=zones.filter { it.enabled && it.rect.valid() }.take(10)
     private val tracker=GameLingoAutomaticTracker()
+    private val stability=GameLingoAutomaticConfig.stability(context)
+    private val matchBackground=GameLingoAutomaticConfig.matchBackground(context)
     private val translations=mutableMapOf<String,String>()
     private val retries=mutableMapOf<String,Long>()
     private var translating=false
@@ -51,7 +53,7 @@ internal class GameLingoAutomaticOCR(
             if(closed.get())return
             if(!valid()){close();return}
             val now=SystemClock.elapsedRealtime()
-            if(now-frameAt.get()>2000L)tracker.clear()
+            if(now-frameAt.get()>(if(busy.get()) 5000L else 2000L))tracker.clear()
             publish(now)
             translate(now)
             ui.postDelayed(this,350L)
@@ -125,8 +127,8 @@ internal class GameLingoAutomaticOCR(
                         val colors = palette(pixels,cw,ch,box)
                         block.copy(background=colors.first,ink=colors.second)
                     }
-                    tracker.observe(zone.id,blocks,SystemClock.elapsedRealtime())
-                    lane.confirming=tracker.tracks.any { it.zone==zone.id&&(it.confirmations<2||it.missingSince!=null) }
+                    tracker.observe(zone.id,blocks,SystemClock.elapsedRealtime(),stability)
+                    lane.confirming=tracker.tracks.any { it.zone==zone.id&&(!it.confirmed||it.missingSince!=null) }
                     lane.gate.record(hash,now)
                     publish(SystemClock.elapsedRealtime())
                     translate(SystemClock.elapsedRealtime())
@@ -217,7 +219,7 @@ internal class GameLingoAutomaticOCR(
         for(zone in enabled)for(track in tracker.tracks.filter{it.zone==zone.id}) {
             val value=translations[track.id]?:continue
             if(chosen.any{GameLingoAutomaticTracker.same(it.first,track.block)})continue
-            if(chosen.size<32)chosen+=track.block to track.block.output(value)
+            if(chosen.size<32)chosen+=track.block to (if(matchBackground) track.block else track.block.copy(background=null,ink=null)).output(value)
         }
         val font=if(GameLingoTVUi.isTV(context)) context.getSharedPreferences("gamelingo",Context.MODE_PRIVATE).getFloat("directGreen3",1f)
             else if(Propojeni.Vysilac.cilIp!=null) TvProfily.nastaveni(context).getFloat("tvPismo",1f)
@@ -230,7 +232,7 @@ internal class GameLingoAutomaticOCR(
     }
     private fun translate(now:Long) {
         if(!alive()||translating)return
-        val t=tracker.tracks.firstOrNull{it.confirmations>=2&&it.missingSince==null&&it.id !in translations&&now>=(retries[it.id]?:0L)}?:return
+        val t=tracker.tracks.firstOrNull{it.confirmed&&it.missingSince==null&&it.id !in translations&&now>=(retries[it.id]?:0L)}?:return
         translating=true
         fun completed(value:String?) {
             ui.post {
@@ -238,7 +240,7 @@ internal class GameLingoAutomaticOCR(
                 if(!alive())return@post
                 val at=SystemClock.elapsedRealtime()
                 if(tracker.tracks.any{it.id==t.id&&it.missingSince==null}){
-                    if(!value.isNullOrBlank() && !GameLingoOCRConfig.expired(context, at-now)) {
+                    if(!value.isNullOrBlank()) {
                         val corrected = GameLingoGlossaryStore.apply(context,t.block.text,value,source,target)
                         translations[t.id] = corrected
                         GameLingoTranslationHistory.append("Automatický",source,target,t.block.text,corrected)

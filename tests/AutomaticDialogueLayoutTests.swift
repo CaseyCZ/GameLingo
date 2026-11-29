@@ -63,6 +63,34 @@ import CoreGraphics
         styled.background = 0xffff00
         styled.ink = 0
         precondition(styled.background == 0xffff00 && styled.ink == 0)
+        let nearA = "Find the missing fragment of the treasure map"
+        let nearB = "Find the missing fragnent of the treasure map"
+        precondition(AutomaticBlockTracker.similar(nearA, nearB))
+        precondition(!AutomaticBlockTracker.similar("Collect the missing fragments 1/5", "Collect the missing fragments 2/5"))
+        precondition(!AutomaticBlockTracker.similar("No", "Now"))
+        let testZone = UUID()
+        func nearBlock(_ text: String) -> AutomaticDialogueLayout.Block {
+            .init(text: text, rect: styled.rect, layout: styled.layout)
+        }
+        var balanced = AutomaticBlockTracker()
+        balanced.observe(zone: testZone, blocks: [nearBlock(nearA)], now: 1)
+        balanced.observe(zone: testZone, blocks: [nearBlock(nearA)], now: 2)
+        let stableID = balanced.tracks[0].id
+        balanced.observe(zone: testZone, blocks: [nearBlock(nearB)], now: 3)
+        balanced.observe(zone: testZone, blocks: [nearBlock(nearB)], now: 4)
+        precondition(balanced.tracks.contains { $0.id == stableID })
+        balanced.observe(zone: testZone, blocks: [nearBlock(nearA)], now: 5)
+        precondition(balanced.tracks.count == 1 && balanced.tracks[0].id == stableID)
+        balanced.observe(zone: testZone, blocks: [nearBlock(nearB)], now: 6)
+        balanced.observe(zone: testZone, blocks: [nearBlock(nearB)], now: 7)
+        balanced.observe(zone: testZone, blocks: [nearBlock(nearB)], now: 8)
+        precondition(balanced.tracks.count == 1 && balanced.tracks[0].confirmed && balanced.tracks[0].block.text == nearB)
+        var strong = AutomaticBlockTracker()
+        strong.observe(zone: testZone, blocks: [nearBlock(nearA)], now: 1, stability: .stable)
+        strong.observe(zone: testZone, blocks: [nearBlock(nearA)], now: 2, stability: .stable)
+        precondition(!strong.tracks[0].confirmed)
+        strong.observe(zone: testZone, blocks: [nearBlock(nearA)], now: 3, stability: .stable)
+        precondition(strong.tracks[0].confirmed)
         var tracker = AutomaticBlockTracker()
         let zone = UUID(), other = UUID()
         var stability = AutomaticBlockTracker()

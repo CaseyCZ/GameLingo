@@ -28,6 +28,12 @@ final class CaptionAppModel: ObservableObject {
     // Standard remains the default for existing and new installations.
     @Published private(set) var automaticGameDialogue = UserDefaults.standard.bool(forKey: "gamelingo.automaticMode")
     @Published private(set) var automaticZones = AutomaticOCRZone.load()
+    @Published var automaticStability = AutomaticBlockTracker.Stability(rawValue: UserDefaults.standard.string(forKey: "gamelingo.automaticStability") ?? "") ?? .balanced {
+        didSet { UserDefaults.standard.set(automaticStability.rawValue, forKey: "gamelingo.automaticStability") }
+    }
+    @Published var automaticMatchBackground = (UserDefaults.standard.object(forKey: "gamelingo.automaticMatchBackground") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(automaticMatchBackground, forKey: "gamelingo.automaticMatchBackground") }
+    }
     func updateAutomaticZones(_ zones: [AutomaticOCRZone]) {
         guard !isRunning else { return }
         automaticZones = AutomaticOCRZone.validated(zones)
@@ -83,6 +89,8 @@ final class CaptionAppModel: ObservableObject {
         guard !isRunning else { return }
         setAutomaticGameDialogue(false)
         updateAutomaticZones(AutomaticOCRZone.initial)
+        automaticStability = .balanced
+        automaticMatchBackground = true
         // Interface language is independent of OCR and translation defaults.
         gameLanguage = .english
         targetLanguage = .systemDefault
@@ -582,7 +590,9 @@ final class CaptionAppModel: ObservableObject {
             tvTextColor: tvTextColor.rawValue,
             tvBackground: tvBackground.rawValue,
             automaticMode: automaticGameDialogue,
-            automaticZones: automaticZones
+            automaticZones: automaticZones,
+            automaticStability: automaticStability.rawValue,
+            automaticMatchBackground: automaticMatchBackground
         )
         if let existingIndex {
             profile.glossary = gameProfiles[existingIndex].glossary
@@ -597,6 +607,8 @@ final class CaptionAppModel: ObservableObject {
         guard !isRunning else { return }
         setAutomaticGameDialogue(profile.automaticMode ?? false)
         if let zones = profile.automaticZones { updateAutomaticZones(zones) }
+        automaticStability = AutomaticBlockTracker.Stability(rawValue: profile.automaticStability ?? "") ?? .balanced
+        automaticMatchBackground = profile.automaticMatchBackground ?? true
         selectGlossaryProfile(profile.id)
         subtitleRegion = SubtitleRegion(rawValue: profile.region) ?? .center
         manualOCR = profile.manualOCR
@@ -1096,7 +1108,7 @@ final class CaptionAppModel: ObservableObject {
     /// Zone results are independent; only the legacy TV transport is still
     /// restricted to one block. The iPhone retains all confirmed translations.
     private func publishAutomaticOutputs(now: TimeInterval) {
-        if now - automaticLastFrame > 2.0 { automaticTracker.reset() }
+        if now - max(automaticLastFrame, dialogueFrames?.lastOfferAt ?? 0) > 2.0 { automaticTracker.reset() }
         automaticTracker.expire(now: now)
         let active = Set(automaticTracker.tracks.map(\.id))
         for id in Array(automaticTasks.keys) where !active.contains(id) {
@@ -1114,7 +1126,8 @@ final class CaptionAppModel: ObservableObject {
                 }) { continue }
                 ordered.append(.init(id: track.id, zone: zone.id, text: text,
                                      layout: track.block.layout, rect: track.block.rect,
-                                     background: track.block.background, ink: track.block.ink))
+                                     background: automaticMatchBackground ? track.block.background : nil,
+                                     ink: automaticMatchBackground ? track.block.ink : nil))
             }
         }
         let next = Array(ordered.prefix(32))
@@ -1151,7 +1164,7 @@ final class CaptionAppModel: ObservableObject {
         let source = gameLanguage, target = targetLanguage
         for track in automaticTracker.tracks where automaticTasks.count < 2 {
             let id = track.id
-            guard track.confirmations >= 2, track.missingSince == nil, automaticTranslations[id] == nil,
+            guard track.confirmed, track.missingSince == nil, automaticTranslations[id] == nil,
                   automaticTasks[id] == nil, now >= (automaticRetries[id] ?? 0) else { continue }
             let original = track.block.text
             automaticTasks[id] = Task { @MainActor [weak self] in
@@ -1163,8 +1176,7 @@ final class CaptionAppModel: ObservableObject {
                 else { return }
                 self.automaticTasks.removeValue(forKey: id)
                 let finished = ProcessInfo.processInfo.systemUptime
-                if current.missingSince == nil,
-                   (!self.skipOldTranslations || finished - now <= self.maxTranslationAge),
+                if current.confirmed, current.missingSince == nil,
                    case .success(let raw) = outcome, !raw.isEmpty {
                     let corrected = self.glossaryTranslation(original: original, translated: raw,
                         source: source.rawValue, target: target.rawValue)
@@ -1203,7 +1215,7 @@ final class CaptionAppModel: ObservableObject {
               filterMenus: filterMenuText, ignoredLines: ignoredBlueLines, minimumHeight: minBlueHeight, mode: ocrMode),
               isRunning, sessionRevision == currentSession, dialogueRevision.accepts(contextRevision) else { return }
         let seen = ProcessInfo.processInfo.systemUptime
-        automaticTracker.observe(zone: reading.zone, blocks: reading.blocks, now: seen)
+        automaticTracker.observe(zone: reading.zone, blocks: reading.blocks, now: seen, stability: automaticStability)
         publishAutomaticOutputs(now: seen)
         scheduleAutomaticTranslations(currentSession: currentSession, contextRevision: contextRevision)
     }

@@ -84,7 +84,7 @@ struct GameLingoSettingsOverview: View {
             } label: {
                 GLDetailRow(icon: "character.book.closed.fill",
                             title: "Překlad",
-                            detail: "Časování a aktuálnost titulků")
+                            detail: model.automaticGameDialogue ? "Stabilita překladu" : "Časování a aktuálnost titulků")
             }
             .buttonStyle(.plain)
             }
@@ -313,7 +313,7 @@ struct GameLingoTranslationModeView: View {
             NavigationLink {
                 GameLingoTranslationSettingsView(model: model)
             } label: {
-                GLDetailRow(icon: "character.book.closed.fill", title: "Překlad", detail: "Časování a aktuálnost titulků")
+                GLDetailRow(icon: "character.book.closed.fill", title: "Překlad", detail: model.automaticGameDialogue ? "Stabilita překladu" : "Časování a aktuálnost titulků")
             }.buttonStyle(.plain)
             Button { showRegions = true } label: {
                 GLDetailRow(icon: "rectangle.dashed", title: "Oblasti obrazovky",
@@ -562,7 +562,33 @@ private struct GameLingoTranslationSettingsView: View {
 
     var body: some View {
         GLScreen(title: "Překlad", help:
+            model.automaticGameDialogue ? "Překlad sleduje originál bez časového omezení." :
             "Doba zobrazení určuje, jak dlouho titulek zůstane na televizi. Starší překlady může GameLingo zahodit po zobrazení nového dialogu. Jazyk hry a překladu lze změnit v sekci Jazyky.") {
+            if model.automaticGameDialogue {
+                GLCard {
+                    GLHeader(title: "Stabilita překladu")
+                    Picker("Stabilita překladu", selection: $model.automaticStability) {
+                        Text("Rychlá").tag(AutomaticBlockTracker.Stability.fast)
+                        Text("Vyvážená").tag(AutomaticBlockTracker.Stability.balanced)
+                        Text("Stabilní").tag(AutomaticBlockTracker.Stability.stable)
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(model.isRunning)
+                    Text("Ochrana proti blikání a chybám OCR.")
+                        .font(.subheadline).foregroundStyle(GLNeon.mist)
+                }
+                GLCard {
+                    Toggle("Přizpůsobit pozadí", isOn: $model.automaticMatchBackground)
+                        .disabled(model.isRunning)
+                    Text("Vypnutím se použije neprůhledné černé pozadí.")
+                        .font(.subheadline).foregroundStyle(GLNeon.mist)
+                }
+                GLCard {
+                    GLHeader(title: "Sledování originálu")
+                    Text("Překlad sleduje originál bez časového omezení.")
+                        .font(.subheadline).foregroundStyle(GLNeon.mist)
+                }
+            } else {
             GLCard {
                 Toggle("Zobrazit i předchozí repliku", isOn: $model.showPreviousDialogue).disabled(model.isRunning)
                 if model.showPreviousDialogue {
@@ -590,6 +616,7 @@ private struct GameLingoTranslationSettingsView: View {
                         value: "\(Int(model.maxTranslationAge)) s",
                         selection: $model.maxTranslationAge, range: 2...8, step: 1)
                 }
+            }
             }
         }
     }
@@ -1106,6 +1133,8 @@ struct GameSubtitleProfile: Codable, Identifiable {
     var glossary: GameGlossary? = nil
     var automaticMode: Bool? = nil
     var automaticZones: [AutomaticOCRZone]? = nil
+    var automaticStability: String? = nil
+    var automaticMatchBackground: Bool? = nil
 }
 
 struct GameLingoPrivacyView: View {

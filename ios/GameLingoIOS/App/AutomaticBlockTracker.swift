@@ -4,6 +4,16 @@ import CoreGraphics
 /// A successful read replaces only that zone's observations. A failed or
 /// skipped OCR call must never be submitted as an empty read.
 struct AutomaticBlockTracker {
+    enum Stability: String, CaseIterable {
+        case fast, balanced, stable
+        func required(similar: Bool) -> Int {
+            switch self {
+            case .fast: return 2
+            case .balanced: return similar ? 3 : 2
+            case .stable: return similar ? 4 : 3
+            }
+        }
+    }
     struct Track: Equatable, Identifiable {
         let id: UUID
         let zone: UUID
@@ -11,6 +21,8 @@ struct AutomaticBlockTracker {
         var confirmations: Int
         var lastSeen: TimeInterval
         var missingSince: TimeInterval? = nil
+        var required: Int = 2
+        var confirmed: Bool { confirmations >= required }
     }
     private(set) var tracks: [Track] = []
     static let maxTracks = 64
@@ -24,6 +36,37 @@ struct AutomaticBlockTracker {
         let intersection = i.width * i.height
         let union = a.width * a.height + b.width * b.height - intersection
         return union > 0 && intersection / union >= 0.35
+    }
+    // Similarity only increases confirmation requirements; it never silently
+    // equates different source strings. Protect changed numbers and short labels.
+    static func similar(_ first: String, _ second: String) -> Bool {
+        let a = Array(normalized(first).lowercased())
+        let b = Array(normalized(second).lowercased())
+        guard min(a.count, b.count) >= 16, max(a.count, b.count) <= 512,
+              a.filter(\.isNumber) == b.filter(\.isNumber) else { return false }
+        let radius = max(0, max(a.count, b.count) / 2 - 1)
+        var am = Array(repeating: false, count: a.count)
+        var bm = Array(repeating: false, count: b.count)
+        var matches = 0
+        for i in a.indices {
+            let lower = max(0, i - radius), upper = min(b.count, i + radius + 1)
+            if lower >= upper { continue }
+            for j in lower..<upper where !bm[j] && a[i] == b[j] {
+                am[i] = true; bm[j] = true; matches += 1; break
+            }
+        }
+        guard matches > 0 else { return false }
+        let left = a.indices.filter { am[$0] }.map { a[$0] }
+        let right = b.indices.filter { bm[$0] }.map { b[$0] }
+        let transpositions = zip(left, right).filter { $0.0 != $0.1 }.count
+        let m = Double(matches)
+        let jaro = (m / Double(a.count) + m / Double(b.count) + (m - Double(transpositions) / 2) / m) / 3
+        func pairs(_ x: [Character]) -> Set<String> {
+            Set((0..<(x.count - 1)).map { String(x[$0...($0+1)]) })
+        }
+        let pa = pairs(a), pb = pairs(b)
+        let dice = 2 * Double(pa.intersection(pb).count) / Double(pa.count + pb.count)
+        return (jaro + dice) / 2 >= 0.88
     }
     private static func stableColor(_ previous: UInt32?, _ next: UInt32?) -> UInt32? {
         guard let a = previous, let b = next else { return next }
@@ -55,7 +98,7 @@ struct AutomaticBlockTracker {
         // watchdog separately clears the tracker when the source disconnects.
         tracks.removeAll { now < $0.lastSeen || ($0.missingSince.map { now < $0 } ?? false) }
     }
-    mutating func observe(zone: UUID, blocks: [AutomaticDialogueLayout.Block], now: TimeInterval) {
+    mutating func observe(zone: UUID, blocks: [AutomaticDialogueLayout.Block], now: TimeInterval, stability: Stability = .balanced) {
         expire(now: now)
         let priorOrder = Dictionary(uniqueKeysWithValues: tracks.enumerated().map { ($0.element.id, $0.offset) })
         var previous = tracks.filter { $0.zone == zone }
@@ -75,22 +118,24 @@ struct AutomaticBlockTracker {
             }) {
                 var old = previous.remove(at: i)
                 old.block = Self.stabilized(old.block, block)
-                old.confirmations = min(2, old.confirmations + 1)
+                old.confirmations = min(old.required, old.confirmations + 1)
                 old.lastSeen = now
                 old.missingSince = nil
                 tracks.append(old)
             } else {
-                tracks.append(Track(id: UUID(), zone: zone, block: block, confirmations: 1, lastSeen: now))
+                let near = previous.contains { $0.confirmed && Self.overlaps($0.block.rect, block.rect) && Self.similar($0.block.text, block.text) }
+                tracks.append(Track(id: UUID(), zone: zone, block: block, confirmations: 1, lastSeen: now,
+                                    required: stability.required(similar: near)))
             }
         }
         // Preserve a confirmed block missed by a single OCR read, including
         // partial reads of a zone. A different block in its place is a change.
         let observed = tracks.filter { $0.zone == zone }
-        for var old in previous where old.confirmations >= 2 && tracks.count < Self.maxTracks {
+        for var old in previous where old.confirmed && tracks.count < Self.maxTracks {
             let conflicting = observed.filter { Self.overlaps($0.block.rect, old.block.rect) }
             // One inconsistent OCR read is not a confirmed replacement.
             // Preserve the last translated block until the new reading repeats.
-            if conflicting.contains(where: { $0.confirmations >= 2 }) { continue }
+            if conflicting.contains(where: { $0.confirmed }) { continue }
             if !conflicting.isEmpty {
                 old.missingSince = old.missingSince ?? now
                 tracks.append(old)

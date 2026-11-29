@@ -503,6 +503,7 @@ object GameLingoLanguages {
         out["Obnoví nastavení překladu, OCR, oblastí a titulků. Spárovaná zařízení, účty a uložené herní profily zůstanou zachované."] = "Translation, OCR, region and subtitle settings will return to defaults. Paired devices, accounts and saved game profiles will remain."
         out["Obrazovka"] = "Screen"
         out["Obrázková a interaktivní nápověda"] = "Illustrated and interactive help"
+        out["Ochrana proti blikání a chybám OCR."] = "Protection against flickering and OCR errors."
         out["Odebere zařízení z GameLingo. U PlayStationu také odstraní jeho uložené párovací klíče."] = "Removes the device from GameLingo. For PlayStation, this also deletes its saved pairing keys."
         out["Odebrat"] = "Remove"
         out["Odebrat Xbox?"] = "Remove Xbox?"
@@ -600,10 +601,10 @@ object GameLingoLanguages {
         out["Použít ukázkové pravidlo"] = "Apply example rule"
         out["Používej jen důvěryhodnou domácí síť. Párování a titulky nejsou šifrované."] = "Use only a trusted home network. Pairing and subtitles are not encrypted."
         out["Povol fotoaparát v nastavení iOS, nebo zadej IP a PIN ručně."] = "Allow camera access in iOS settings or enter the IP address and PIN manually."
-        out["Povol instalaci z GameLingo v nastavení TV. Po návratu bude možné pokračovat bez dalšího stahování."] = "Allow installation from GameLingo in TV settings. After returning, continue without downloading again."
     }
 
     private fun fill_en_3(out: MutableMap<String, String>) {
+        out["Povol instalaci z GameLingo v nastavení TV. Po návratu bude možné pokračovat bez dalšího stahování."] = "Allow installation from GameLingo in TV settings. After returning, continue without downloading again."
         out["Povol instalaci z GameLingo v nastavení TV. Potom znovu otevři Aktualizace."] = "Allow installation from GameLingo in TV settings. Then reopen Updates."
         out["Povol instalaci z GameLingo v nastavení zařízení. Po návratu bude možné pokračovat bez dalšího stahování."] = "Allow installation from GameLingo in device settings. After returning, continue without downloading again."
         out["Povol instalaci z GameLingo v nastavení zařízení. Potom znovu otevři Aktualizace."] = "Allow installation from GameLingo in device settings. Then reopen Updates."
@@ -690,6 +691,7 @@ object GameLingoLanguages {
         out["Překlad se spustí až po ověření konzole a výstupu."] = "Translation starts only after the console and output are verified."
         out["Překlad se zobrazí podle vybraného režimu."] = "The translation appears according to the selected mode."
         out["Překlad selhal."] = "Translation failed."
+        out["Překlad sleduje originál bez časového omezení."] = "Translation follows the source text without a time limit."
         out["Překlad textů"] = "Text translation"
         out["Překlad v reálném čase"] = "Real-time translation"
         out["Překlad z telefonu"] = "Translation from phone"
@@ -775,18 +777,19 @@ object GameLingoLanguages {
         out["Připraveno"] = "Ready"
         out["Připraveno ke spuštění"] = "Ready to start"
         out["Přizpůsobení překladu a titulků"] = "Customize translation and subtitles"
+        out["Přizpůsobit pozadí"] = "Match background"
         out["Příběhový režim"] = "Story mode"
         out["Příjem běží · otevřít párování a stav"] = "Receiving · open pairing and status"
         out["Příjem, oprávnění, verze"] = "Receiver, permissions, version"
         out["Příklad pravidla (angličtina → čeština)"] = "Example rule (English → Czech)"
         out["Příklad: Arthur Morgan | Artur Morgan | Arthur Morgan"] = "Example: Arthur Morgan | Artur Morgan | Arthur Morgan"
         out["Příliš mnoho přesměrování."] = "Too many redirects."
-        out["Příliš starý překlad byl přeskočen."] = "Outdated translation skipped."
-        out["Příliš velká metadata."] = "Metadata exceeds the size limit."
-        out["Přímo na TV"] = "Directly on TV"
     }
 
     private fun fill_en_4(out: MutableMap<String, String>) {
+        out["Příliš starý překlad byl přeskočen."] = "Outdated translation skipped."
+        out["Příliš velká metadata."] = "Metadata exceeds the size limit."
+        out["Přímo na TV"] = "Directly on TV"
         out["Přímý překlad i překlad z telefonu používají internet nebo dříve uložené překlady."] = "Direct translation and phone translation use internet access or previously cached translations."
         out["Přístup telefonu odvolej také na TV. Místní odebrání neodvolá klíč v přijímači."] = "Revoke phone access on the TV too. Local removal does not revoke the receiver key."
         out["Původní PlayCaption"] = "Original PlayCaption"
@@ -829,6 +832,7 @@ object GameLingoLanguages {
         out["Rychlost OCR ovlivňuje čtení herních titulků. Klasický režim vychází z ověřené verze. Rozšířené hledání může zachytit také mapu, nápisy a HUD. Při ruční oblasti se rozšíření nepoužívá. Filtr menu může odstranit i některé skutečné dialogy psané velkými písmeny."] = "OCR speed affects recognition. Classic mode is the proven baseline; extended search may also read signs, maps and HUD text. Extended search is off for a manual region. Menu filtering may also remove uppercase dialogue."
         out["Rychlost čtení, filtrování menu a skutečná oblast snímání. Během spuštěné relace nejprve zastav překlad."] = "Reading speed, menu filtering and capture region. Stop translation before changing an active session."
         out["Rychlost, přesnost a filtrování textu"] = "Speed, accuracy and text filtering"
+        out["Rychlá"] = "Fast"
         out["Samostatná TV"] = "Standalone TV"
         out["Samostatná TV – průměr/P95 (předání není potvrzené zobrazení):"] = "Standalone TV – average/P95 (handoff does not confirm display):"
         out["Samostatná TV:"] = "Standalone TV:"
@@ -839,6 +843,7 @@ object GameLingoLanguages {
         out["Seznam Xboxů se nepodařilo načíst."] = "Could not load Xbox list."
         out["Skrýt po zmizení originálu"] = "Hide when source disappears"
         out["Skrýt pokročilé filtry"] = "Hide advanced filters"
+        out["Sledování originálu"] = "Follow source text"
         out["Sleduj živý stav překladu"] = "Watch live translation status"
         out["Slovenština"] = "Slovak"
         out["Slovník opravuje vlastní výrazy a jména pro zvolenou jazykovou dvojici. Před úpravou zastav překlad."] = "The glossary corrects custom terms and names for the selected language pair. Stop translation before editing."
@@ -892,6 +897,8 @@ object GameLingoLanguages {
         out["Spáruj TV pomocí QR nebo kódu"] = "Pair TV using QR or code"
         out["Spáruj TV šestimístným kódem"] = "Pair the TV using the six-digit code"
         out["Spáruj televizi"] = "Pair your TV"
+        out["Stabilita překladu"] = "Translation stability"
+        out["Stabilní"] = "Stable"
         out["Stahování aktualizace"] = "Downloading update"
         out["Stahování zrušeno."] = "Download canceled."
         out["Stahuji IPA…"] = "Downloading IPA…"
@@ -960,6 +967,9 @@ object GameLingoLanguages {
         out["Televize spárována; Microsoft účet přihlas zvlášť."] = "TV paired; sign in with Microsoft separately."
         out["Televize uložena · spojení se ověří"] = "TV saved · connection will be checked"
         out["Televize vrátila neplatnou odpověď."] = "TV returned an invalid response."
+    }
+
+    private fun fill_en_5(out: MutableMap<String, String>) {
         out["Televize zatím není spárovaná s iPhonem."] = "The TV is not yet paired with the iPhone."
         out["Televizi je potřeba vybrat a spárovat."] = "Select and pair a TV first."
         out["Televizi pak bude nutné znovu spárovat."] = "You will need to pair the TV again."
@@ -967,9 +977,6 @@ object GameLingoLanguages {
         out["Test překladového jádra"] = "Test translation engine"
         out["Test překladu"] = "Translation test"
         out["Test překryvu"] = "Test overlay"
-    }
-
-    private fun fill_en_5(out: MutableMap<String, String>) {
         out["Test překryvu ověří zobrazení pevného titulku. Test překladového jádra ověří online překlad. Test snímání vyžaduje souhlas Androidu. Náhled lze vymazat."] = "The overlay test displays a fixed subtitle. The translation engine test checks online translation. Capture requires Android permission. You can clear the preview."
         out["Test snímání"] = "Test capture"
         out["Text (dopisy, SMS)"] = "Text (letters, messages)"
@@ -1143,16 +1150,18 @@ object GameLingoLanguages {
         out["Vypnout paměť"] = "Disable cache"
         out["Vypnout test překryvu"] = "Stop overlay test"
         out["Vypnuto"] = "Off"
-        out["Vypnutá"] = "Disabled"
-        out["Vypršel čas testu."] = "Test timed out."
-        out["Vytvořen"] = "Created"
-        out["Vytvoření WebRTC spojení selhalo"] = "Failed to create WebRTC connection"
-        out["Vyzkoušet"] = "Try it"
-        out["Vyzkoušet titulky"] = "Test subtitles"
-        out["Vyžaduje povolení"] = "Permission required"
     }
 
     private fun fill_en_6(out: MutableMap<String, String>) {
+        out["Vypnutá"] = "Disabled"
+        out["Vypnutím se použije neprůhledné černé pozadí."] = "Turning this off uses an opaque black background."
+        out["Vypršel čas testu."] = "Test timed out."
+        out["Vytvořen"] = "Created"
+        out["Vytvoření WebRTC spojení selhalo"] = "Failed to create WebRTC connection"
+        out["Vyvážená"] = "Balanced"
+        out["Vyzkoušet"] = "Try it"
+        out["Vyzkoušet titulky"] = "Test subtitles"
+        out["Vyžaduje povolení"] = "Permission required"
         out["Vyžaduje povolení překryvu"] = "Requires overlay permission"
         out["Vzhled a ovládání"] = "Appearance and controls"
         out["Vzhled titulků"] = "Subtitle appearance"
@@ -1324,6 +1333,9 @@ object GameLingoLanguages {
         out["serious"] = "serious"
         out["teplotní stav"] = "thermal state"
         out["testovací sestavení"] = "test build"
+    }
+
+    private fun fill_en_7(out: MutableMap<String, String>) {
         out["unknown"] = "unknown"
         out["vybráno"] = "selected"
         out["vypnuto"] = "off"
@@ -1333,9 +1345,6 @@ object GameLingoLanguages {
         out["zamčeno"] = "locked"
         out["zapnuto"] = "on"
         out["zbývá"] = "remaining"
-    }
-
-    private fun fill_en_7(out: MutableMap<String, String>) {
         out["zdroj:"] = "source:"
         out["ztráta"] = "loss"
         out["Úpravy ukončeny · šipkami vyber další ovládací prvek"] = "Editing finished · use arrows to choose another control"
@@ -1866,6 +1875,7 @@ object GameLingoLanguages {
         out["Obnoví nastavení překladu, OCR, oblastí a titulků. Spárovaná zařízení, účty a uložené herní profily zůstanou zachované."] = "Nastavenia prekladu, OCR, oblastí a titulkov sa obnovia. Spárované zariadenia, účty a uložené herné profily zostanú zachované."
         out["Obrazovka"] = "Obrazovka"
         out["Obrázková a interaktivní nápověda"] = "Obrázková a interaktívna pomoc"
+        out["Ochrana proti blikání a chybám OCR."] = "Ochrana proti blikaniu a chybám OCR."
         out["Odebere zařízení z GameLingo. U PlayStationu také odstraní jeho uložené párovací klíče."] = "Odstráni zariadenie z GameLingo. Pri PlayStation sa odstránia aj uložené párovacie kľúče."
         out["Odebrat"] = "Odobrať"
         out["Odebrat Xbox?"] = "Odobrať Xbox?"
@@ -1963,10 +1973,10 @@ object GameLingoLanguages {
         out["Použít ukázkové pravidlo"] = "Použiť ukážkové pravidlo"
         out["Používej jen důvěryhodnou domácí síť. Párování a titulky nejsou šifrované."] = "Používaj iba dôveryhodnú domácu sieť. Párovanie a titulky nie sú šifrované."
         out["Povol fotoaparát v nastavení iOS, nebo zadej IP a PIN ručně."] = "Povoľ fotoaparát v nastaveniach iOS alebo zadaj IP a PIN ručne."
-        out["Povol instalaci z GameLingo v nastavení TV. Po návratu bude možné pokračovat bez dalšího stahování."] = "Povoľ inštaláciu z GameLingo v nastaveniach TV. Po návrate môžeš pokračovať bez ďalšieho sťahovania."
     }
 
     private fun fill_sk_3(out: MutableMap<String, String>) {
+        out["Povol instalaci z GameLingo v nastavení TV. Po návratu bude možné pokračovat bez dalšího stahování."] = "Povoľ inštaláciu z GameLingo v nastaveniach TV. Po návrate môžeš pokračovať bez ďalšieho sťahovania."
         out["Povol instalaci z GameLingo v nastavení TV. Potom znovu otevři Aktualizace."] = "Povoľ inštaláciu z GameLingo v nastaveniach TV. Potom znova otvor Aktualizácie."
         out["Povol instalaci z GameLingo v nastavení zařízení. Po návratu bude možné pokračovat bez dalšího stahování."] = "Povoľ inštaláciu z GameLingo v nastaveniach zariadenia. Po návrate môžeš pokračovať bez ďalšieho sťahovania."
         out["Povol instalaci z GameLingo v nastavení zařízení. Potom znovu otevři Aktualizace."] = "Povoľ inštaláciu z GameLingo v nastaveniach zariadenia. Potom znova otvor Aktualizácie."
@@ -2053,6 +2063,7 @@ object GameLingoLanguages {
         out["Překlad se spustí až po ověření konzole a výstupu."] = "Preklad sa spustí až po overení konzoly a výstupu."
         out["Překlad se zobrazí podle vybraného režimu."] = "Preklad sa zobrazí podľa vybraného režimu."
         out["Překlad selhal."] = "Preklad zlyhal."
+        out["Překlad sleduje originál bez časového omezení."] = "Preklad sleduje originál bez časového obmedzenia."
         out["Překlad textů"] = "Preklad textov"
         out["Překlad v reálném čase"] = "Preklad v reálnom čase"
         out["Překlad z telefonu"] = "Preklad z telefónu"
@@ -2138,18 +2149,19 @@ object GameLingoLanguages {
         out["Připraveno"] = "Pripravené"
         out["Připraveno ke spuštění"] = "Pripravené na spustenie"
         out["Přizpůsobení překladu a titulků"] = "Prispôsobenie prekladu a titulkov"
+        out["Přizpůsobit pozadí"] = "Prispôsobiť pozadie"
         out["Příběhový režim"] = "Príbehový režim"
         out["Příjem běží · otevřít párování a stav"] = "Príjem beží · otvoriť párovanie a stav"
         out["Příjem, oprávnění, verze"] = "Príjem, oprávnenia, verzia"
         out["Příklad pravidla (angličtina → čeština)"] = "Príklad pravidla (angličtina → čeština)"
         out["Příklad: Arthur Morgan | Artur Morgan | Arthur Morgan"] = "Príklad: Arthur Morgan | Artur Morgan | Arthur Morgan"
         out["Příliš mnoho přesměrování."] = "Príliš veľa presmerovaní."
-        out["Příliš starý překlad byl přeskočen."] = "Starý preklad bol preskočený."
-        out["Příliš velká metadata."] = "Príliš veľké metadáta."
-        out["Přímo na TV"] = "Priamo na TV"
     }
 
     private fun fill_sk_4(out: MutableMap<String, String>) {
+        out["Příliš starý překlad byl přeskočen."] = "Starý preklad bol preskočený."
+        out["Příliš velká metadata."] = "Príliš veľké metadáta."
+        out["Přímo na TV"] = "Priamo na TV"
         out["Přímý překlad i překlad z telefonu používají internet nebo dříve uložené překlady."] = "Priamy preklad aj preklad z telefónu používajú internet alebo skôr uložené preklady."
         out["Přístup telefonu odvolej také na TV. Místní odebrání neodvolá klíč v přijímači."] = "Prístup telefónu odvolaj aj na TV. Miestne odobratie neodvolá kľúč v prijímači."
         out["Původní PlayCaption"] = "Pôvodný PlayCaption"
@@ -2192,6 +2204,7 @@ object GameLingoLanguages {
         out["Rychlost OCR ovlivňuje čtení herních titulků. Klasický režim vychází z ověřené verze. Rozšířené hledání může zachytit také mapu, nápisy a HUD. Při ruční oblasti se rozšíření nepoužívá. Filtr menu může odstranit i některé skutečné dialogy psané velkými písmeny."] = "Rýchlosť OCR ovplyvňuje rozpoznávanie. Klasický režim je overený základ; rozšírené hľadanie môže zachytiť nápisy, mapu aj HUD. Pri ručnej oblasti sa nepoužíva. Filtrovanie menu môže odstrániť aj niektoré dialógy veľkými písmenami."
         out["Rychlost čtení, filtrování menu a skutečná oblast snímání. Během spuštěné relace nejprve zastav překlad."] = "Rýchlosť čítania, filtrovanie menu a skutočná oblasť snímania. Počas spustenej relácie najprv zastav preklad."
         out["Rychlost, přesnost a filtrování textu"] = "Rýchlosť, presnosť a filtrovanie textu"
+        out["Rychlá"] = "Rýchla"
         out["Samostatná TV"] = "Samostatný TV"
         out["Samostatná TV – průměr/P95 (předání není potvrzené zobrazení):"] = "Samostatný TV – priemer/P95 (odovzdanie nie je potvrdené zobrazenie):"
         out["Samostatná TV:"] = "Samostatný TV:"
@@ -2202,6 +2215,7 @@ object GameLingoLanguages {
         out["Seznam Xboxů se nepodařilo načíst."] = "Zoznam Xboxov sa nepodarilo načítať."
         out["Skrýt po zmizení originálu"] = "Skryť po zmiznutí originálu"
         out["Skrýt pokročilé filtry"] = "Skryť pokročilé filtre"
+        out["Sledování originálu"] = "Sledovanie originálu"
         out["Sleduj živý stav překladu"] = "Sleduj živý stav prekladu"
         out["Slovenština"] = "Slovenčina"
         out["Slovník opravuje vlastní výrazy a jména pro zvolenou jazykovou dvojici. Před úpravou zastav překlad."] = "Slovník opravuje vlastné výrazy a mená pre zvolenú jazykovú dvojicu. Pred úpravou zastav preklad."
@@ -2255,6 +2269,8 @@ object GameLingoLanguages {
         out["Spáruj TV pomocí QR nebo kódu"] = "Spáruj TV pomocou QR alebo kódu"
         out["Spáruj TV šestimístným kódem"] = "Spáruj TV šesťmiestnym kódom"
         out["Spáruj televizi"] = "Spáruj televízor"
+        out["Stabilita překladu"] = "Stabilita prekladu"
+        out["Stabilní"] = "Stabilná"
         out["Stahování aktualizace"] = "Sťahovanie aktualizácie"
         out["Stahování zrušeno."] = "Sťahovanie zrušené."
         out["Stahuji IPA…"] = "Sťahujem IPA…"
@@ -2323,6 +2339,9 @@ object GameLingoLanguages {
         out["Televize spárována; Microsoft účet přihlas zvlášť."] = "TV spárovaná; do účtu Microsoft sa prihlás samostatne."
         out["Televize uložena · spojení se ověří"] = "Televízor uložený · spojenie sa overí"
         out["Televize vrátila neplatnou odpověď."] = "Televízor vrátil neplatnú odpoveď."
+    }
+
+    private fun fill_sk_5(out: MutableMap<String, String>) {
         out["Televize zatím není spárovaná s iPhonem."] = "Televízor zatiaľ nie je spárovaný s iPhonom."
         out["Televizi je potřeba vybrat a spárovat."] = "Najskôr vyber a spáruj televízor."
         out["Televizi pak bude nutné znovu spárovat."] = "Televízor potom bude potrebné znova spárovať."
@@ -2330,9 +2349,6 @@ object GameLingoLanguages {
         out["Test překladového jádra"] = "Test prekladového jadra"
         out["Test překladu"] = "Test prekladu"
         out["Test překryvu"] = "Test prekrytia"
-    }
-
-    private fun fill_sk_5(out: MutableMap<String, String>) {
         out["Test překryvu ověří zobrazení pevného titulku. Test překladového jádra ověří online překlad. Test snímání vyžaduje souhlas Androidu. Náhled lze vymazat."] = "Test prekrytia overí zobrazenie pevného titulku. Test prekladového jadra overí online preklad. Test snímania vyžaduje súhlas Androidu. Náhľad možno vymazať."
         out["Test snímání"] = "Test snímania"
         out["Text (dopisy, SMS)"] = "Text (listy, SMS)"
@@ -2506,16 +2522,18 @@ object GameLingoLanguages {
         out["Vypnout paměť"] = "Vypnúť pamäť"
         out["Vypnout test překryvu"] = "Vypnúť test prekrytia"
         out["Vypnuto"] = "Vypnuté"
-        out["Vypnutá"] = "Vypnutá"
-        out["Vypršel čas testu."] = "Vypršal čas testu."
-        out["Vytvořen"] = "Vytvorený"
-        out["Vytvoření WebRTC spojení selhalo"] = "Vytvorenie WebRTC spojenia zlyhalo"
-        out["Vyzkoušet"] = "Vyskúšať"
-        out["Vyzkoušet titulky"] = "Vyskúšať titulky"
-        out["Vyžaduje povolení"] = "Vyžaduje povolenie"
     }
 
     private fun fill_sk_6(out: MutableMap<String, String>) {
+        out["Vypnutá"] = "Vypnutá"
+        out["Vypnutím se použije neprůhledné černé pozadí."] = "Vypnutím sa použije nepriehľadné čierne pozadie."
+        out["Vypršel čas testu."] = "Vypršal čas testu."
+        out["Vytvořen"] = "Vytvorený"
+        out["Vytvoření WebRTC spojení selhalo"] = "Vytvorenie WebRTC spojenia zlyhalo"
+        out["Vyvážená"] = "Vyvážená"
+        out["Vyzkoušet"] = "Vyskúšať"
+        out["Vyzkoušet titulky"] = "Vyskúšať titulky"
+        out["Vyžaduje povolení"] = "Vyžaduje povolenie"
         out["Vyžaduje povolení překryvu"] = "Vyžaduje povolenie prekrytia"
         out["Vzhled a ovládání"] = "Vzhľad a ovládanie"
         out["Vzhled titulků"] = "Vzhľad titulkov"
@@ -2687,6 +2705,9 @@ object GameLingoLanguages {
         out["serious"] = "vážny"
         out["teplotní stav"] = "teplotný stav"
         out["testovací sestavení"] = "testovacie zostavenie"
+    }
+
+    private fun fill_sk_7(out: MutableMap<String, String>) {
         out["unknown"] = "neznámy"
         out["vybráno"] = "vybrané"
         out["vypnuto"] = "vypnuté"
@@ -2696,9 +2717,6 @@ object GameLingoLanguages {
         out["zamčeno"] = "zamknuté"
         out["zapnuto"] = "zapnuté"
         out["zbývá"] = "zostáva"
-    }
-
-    private fun fill_sk_7(out: MutableMap<String, String>) {
         out["zdroj:"] = "zdroj:"
         out["ztráta"] = "strata"
         out["Úpravy ukončeny · šipkami vyber další ovládací prvek"] = "Úpravy ukončené · šípkami vyber ďalší ovládací prvok"

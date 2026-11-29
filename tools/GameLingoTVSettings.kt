@@ -63,7 +63,7 @@ object GameLingoTVSettings {
                 cards[1].findViewWithTag<android.widget.TextView>("gamelingo-detail")?.text = GameLingoAutomaticConfig.label(a)
                 cards[3].findViewWithTag<android.widget.TextView>("gamelingo-detail")?.text = GameLingoLanguages.ui(a, if(GameLingoAutomaticConfig.enabled(a)) "Automatické zóny" else "Čtyři oblasti")
             }) }
-        tile("character.book.closed.fill", "Překlad", "Dialogy, herní texty, Story") { translation(a) }
+        tile("character.book.closed.fill", "Překlad", if(GameLingoAutomaticConfig.enabled(a)) "Stabilita překladu" else "Dialogy, herní texty, Story") { translation(a) }
         tile("rectangle.dashed", "Oblasti obrazovky", if(GameLingoAutomaticConfig.enabled(a)) "Automatické zóny" else "Čtyři oblasti") { if (!GameLingoScreenTranslationService.running) { if(GameLingoAutomaticConfig.enabled(a)) GameLingoAutomaticConfig.showZones(a) else GameLingoDirectTVLayout.show(a) {} } }
         tile("text.bubble", "Vzhled titulků", "Barvy, pozadí a velikost") { GameLingoTVCaptionStyle.show(a) }
         tile("gamecontroller", "Profily her", "Hry, video a aplikace TV") { GameLingoTVProfiles.show(a, onApplied = ::refreshLanguage) }

@@ -160,6 +160,40 @@ object GameLingoSettings {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 12 })
         }
+        if (GameLingoAutomaticConfig.enabled(activity)) {
+            val values = GameLingoAutomaticTracker.Stability.values()
+            val labels = arrayOf(tr("Rychlá"), tr("Vyvážená"), tr("Stabilní"))
+            lateinit var stability: LinearLayout
+            stability = GameLingoVisualKit.detailRow(activity, "slider.horizontal.3", tr("Stabilita překladu"),
+                labels[GameLingoAutomaticConfig.stability(activity).ordinal]) {
+                if (!GameLingoLanguages.translationSettingsBusy()) {
+                    GameLingoTVUi.select(activity, tr("Stabilita překladu"), labels,
+                        GameLingoAutomaticConfig.stability(activity).ordinal) { index ->
+                        if (!GameLingoLanguages.translationSettingsBusy()) {
+                            GameLingoAutomaticConfig.setStability(activity, values[index])
+                            stability.findViewWithTag<TextView>("gamelingo-detail")?.text = labels[index]
+                        }
+                    }
+                }
+            }
+            add(stability)
+            fun info(key: String) = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(card)
+                setPadding(17,13,17,13)
+                addView(TextView(activity).apply {
+                    text = tr(key); textSize = GameLingoVisualKit.sp(activity, 15f)
+                    gravity = Gravity.CENTER; setTextColor(muted)
+                })
+            }
+            add(info("Ochrana proti blikání a chybám OCR."))
+            add(row(activity, "Přizpůsobit pozadí", "Vypnutím se použije neprůhledné černé pozadí.",
+                GameLingoAutomaticConfig.matchBackground(activity)) { GameLingoAutomaticConfig.setMatchBackground(activity, it) })
+            add(info("Sledování originálu"))
+            add(info("Překlad sleduje originál bez časového omezení."))
+            GameLingoTVUi.mountPage(activity, dialog, tr("Překlad"), content, helpTopic = "translation")
+            return
+        }
         add(row(activity, "Překládat dialogy", "Titulky pro rozhovory ve hrách.",
             settings.dialogy) { settings.dialogy = it })
         fun visible(view: android.view.View, shown: Boolean) {
@@ -407,7 +441,7 @@ object GameLingoSettings {
         menu("viewfinder", "OCR a rozpoznávání", "Citlivost, režim a filtrování textu", parent = advanced) {
             GameLingoOCRSettings.show(activity, ::openModeAreas)
         }
-        menu("character.book.closed.fill", "Překlad", "Časování a aktuálnost titulků", parent = advanced) {
+        menu("character.book.closed.fill", "Překlad", if(GameLingoAutomaticConfig.enabled(activity)) "Stabilita překladu" else "Časování a aktuálnost titulků", parent = advanced) {
             showTranslation(activity, settings, ::openModeAreas, onLanguage)
         }
         page.addView(advanced)

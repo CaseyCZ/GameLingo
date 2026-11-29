@@ -441,6 +441,7 @@
 "Obnoví nastavení překladu, OCR, oblastí a titulků. Spárovaná zařízení, účty a uložené herní profily zůstanou zachované." = "Nastavenia prekladu, OCR, oblastí a titulkov sa obnovia. Spárované zariadenia, účty a uložené herné profily zostanú zachované.";
 "Obrazovka" = "Obrazovka";
 "Obrázková a interaktivní nápověda" = "Obrázková a interaktívna pomoc";
+"Ochrana proti blikání a chybám OCR." = "Ochrana proti blikaniu a chybám OCR.";
 "Odebere zařízení z GameLingo. U PlayStationu také odstraní jeho uložené párovací klíče." = "Odstráni zariadenie z GameLingo. Pri PlayStation sa odstránia aj uložené párovacie kľúče.";
 "Odebrat" = "Odobrať";
 "Odebrat Xbox?" = "Odobrať Xbox?";
@@ -625,6 +626,7 @@
 "Překlad se spustí až po ověření konzole a výstupu." = "Preklad sa spustí až po overení konzoly a výstupu.";
 "Překlad se zobrazí podle vybraného režimu." = "Preklad sa zobrazí podľa vybraného režimu.";
 "Překlad selhal." = "Preklad zlyhal.";
+"Překlad sleduje originál bez časového omezení." = "Preklad sleduje originál bez časového obmedzenia.";
 "Překlad textů" = "Preklad textov";
 "Překlad v reálném čase" = "Preklad v reálnom čase";
 "Překlad z telefonu" = "Preklad z telefónu";
@@ -710,6 +712,7 @@
 "Připraveno" = "Pripravené";
 "Připraveno ke spuštění" = "Pripravené na spustenie";
 "Přizpůsobení překladu a titulků" = "Prispôsobenie prekladu a titulkov";
+"Přizpůsobit pozadí" = "Prispôsobiť pozadie";
 "Příběhový režim" = "Príbehový režim";
 "Příjem běží · otevřít párování a stav" = "Príjem beží · otvoriť párovanie a stav";
 "Příjem, oprávnění, verze" = "Príjem, oprávnenia, verzia";
@@ -761,6 +764,7 @@
 "Rychlost OCR ovlivňuje čtení herních titulků. Klasický režim vychází z ověřené verze. Rozšířené hledání může zachytit také mapu, nápisy a HUD. Při ruční oblasti se rozšíření nepoužívá. Filtr menu může odstranit i některé skutečné dialogy psané velkými písmeny." = "Rýchlosť OCR ovplyvňuje rozpoznávanie. Klasický režim je overený základ; rozšírené hľadanie môže zachytiť nápisy, mapu aj HUD. Pri ručnej oblasti sa nepoužíva. Filtrovanie menu môže odstrániť aj niektoré dialógy veľkými písmenami.";
 "Rychlost čtení, filtrování menu a skutečná oblast snímání. Během spuštěné relace nejprve zastav překlad." = "Rýchlosť čítania, filtrovanie menu a skutočná oblasť snímania. Počas spustenej relácie najprv zastav preklad.";
 "Rychlost, přesnost a filtrování textu" = "Rýchlosť, presnosť a filtrovanie textu";
+"Rychlá" = "Rýchla";
 "Samostatná TV" = "Samostatný TV";
 "Samostatná TV – průměr/P95 (předání není potvrzené zobrazení):" = "Samostatný TV – priemer/P95 (odovzdanie nie je potvrdené zobrazenie):";
 "Samostatná TV:" = "Samostatný TV:";
@@ -771,6 +775,7 @@
 "Seznam Xboxů se nepodařilo načíst." = "Zoznam Xboxov sa nepodarilo načítať.";
 "Skrýt po zmizení originálu" = "Skryť po zmiznutí originálu";
 "Skrýt pokročilé filtry" = "Skryť pokročilé filtre";
+"Sledování originálu" = "Sledovanie originálu";
 "Sleduj živý stav překladu" = "Sleduj živý stav prekladu";
 "Slovenština" = "Slovenčina";
 "Slovník opravuje vlastní výrazy a jména pro zvolenou jazykovou dvojici. Před úpravou zastav překlad." = "Slovník opravuje vlastné výrazy a mená pre zvolenú jazykovú dvojicu. Pred úpravou zastav preklad.";
@@ -824,6 +829,8 @@
 "Spáruj TV pomocí QR nebo kódu" = "Spáruj TV pomocou QR alebo kódu";
 "Spáruj TV šestimístným kódem" = "Spáruj TV šesťmiestnym kódom";
 "Spáruj televizi" = "Spáruj televízor";
+"Stabilita překladu" = "Stabilita prekladu";
+"Stabilní" = "Stabilná";
 "Stahování aktualizace" = "Sťahovanie aktualizácie";
 "Stahování zrušeno." = "Sťahovanie zrušené.";
 "Stahuji IPA…" = "Sťahujem IPA…";
@@ -1073,9 +1080,11 @@
 "Vypnout test překryvu" = "Vypnúť test prekrytia";
 "Vypnuto" = "Vypnuté";
 "Vypnutá" = "Vypnutá";
+"Vypnutím se použije neprůhledné černé pozadí." = "Vypnutím sa použije nepriehľadné čierne pozadie.";
 "Vypršel čas testu." = "Vypršal čas testu.";
 "Vytvořen" = "Vytvorený";
 "Vytvoření WebRTC spojení selhalo" = "Vytvorenie WebRTC spojenia zlyhalo";
+"Vyvážená" = "Vyvážená";
 "Vyzkoušet" = "Vyskúšať";
 "Vyzkoušet titulky" = "Vyskúšať titulky";
 "Vyžaduje povolení" = "Vyžaduje povolenie";

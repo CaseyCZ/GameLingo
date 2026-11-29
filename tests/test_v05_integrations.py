@@ -733,6 +733,22 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('cards[1].findViewWithTag', tv)
         self.assertIn('cards[3].findViewWithTag', tv)
 
+    def test_automatic_translation_has_own_settings_and_no_manual_age_limit(self):
+        swift = code(IOS/"SettingsHomeView.swift")
+        mode = swift.split("private struct GameLingoTranslationSettingsView",1)[1].split("struct GameLingoAppearanceSettingsView",1)[0]
+        self.assertIn("if model.automaticGameDialogue", mode)
+        self.assertIn("$model.automaticStability", mode)
+        self.assertIn("$model.automaticMatchBackground", mode)
+        android = code(TOOLS/"GameLingoSettings.kt")
+        automatic = android.split("if (GameLingoAutomaticConfig.enabled(activity)) {",1)[1].split('add(row(activity, "Překládat dialogy"',1)[0]
+        self.assertIn("setStability", automatic)
+        self.assertIn("setMatchBackground", automatic)
+        self.assertIn("return", automatic)
+        model = code(IOS/"GameLingoIOSApp.swift")
+        auto = model.split("private func scheduleAutomaticTranslations",1)[1].split("private func processFrame",1)[0]
+        self.assertNotIn("maxTranslationAge", auto)
+        self.assertNotIn("GameLingoOCRConfig.expired", code(TOOLS/"GameLingoAutomaticOCR.kt"))
+
     def test_mode_specific_area_navigation_and_profile_refresh(self):
         settings = code(TOOLS/"GameLingoSettings.kt")
         tv_profiles = code(TOOLS/"GameLingoTVProfiles.kt")
