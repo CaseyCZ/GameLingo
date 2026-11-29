@@ -49,6 +49,18 @@ def patch_crypto(text):
     return once(text, '"--prefix=<INSTALL_DIR>" no-shared',
                 '"--prefix=<INSTALL_DIR>" --libdir=lib no-shared no-tests no-module')
 
+def patch_oboe_asserts(oboe):
+    # Old libc++ happened to expose assert transitively. Modern clang does
+    # not. Add only the missing standard header, not a compiler workaround.
+    entries = {
+        "PolyphaseResampler.cpp": "#include <math.h>",
+        "PolyphaseResamplerMono.cpp": '#include "PolyphaseResamplerMono.h"',
+        "PolyphaseResamplerStereo.cpp": '#include "PolyphaseResamplerStereo.h"',
+    }
+    for name, anchor in entries.items():
+        path = oboe / "src/flowgraph/resampler" / name
+        path.write_text(once(path.read_text(), anchor, "#include <cassert>\n" + anchor))
+
 def exports(readelf, path, pattern):
     # Dynamic symbols actually defined by this library (not its imports).
     return {line.split()[-1].split("@")[0] for line in
@@ -98,6 +110,8 @@ def main():
     run(sys.executable, NATIVE / "test/audio_shutdown.py", source)
     crypto = source / "cmake/OpenSSLExternalProject.cmake"
     crypto.write_text(patch_crypto(crypto.read_text()))
+    oboe = source / "android/app/src/main/cpp/oboe"
+    patch_oboe_asserts(oboe)
     tools = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin"
     readelf = tools / "llvm-readelf"
     build.mkdir(parents=True)
@@ -140,6 +154,7 @@ def main():
             manifest["libraries"][abi][path.name] = verify_library(readelf, path, old / path.name, r"Java_\w+")
         (build / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     (build / "source-changes.patch").write_text(output("git", "-C", source, "diff", "HEAD") + "\n")
+    (build / "oboe-changes.patch").write_text(output("git", "-C", oboe, "diff", "HEAD") + "\n")
     print("Candidate built; no installation or release authorized.")
 
 if __name__ == "__main__":

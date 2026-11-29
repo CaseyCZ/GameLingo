@@ -277,6 +277,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("NOT-FOR-RELEASE", job)
         self.assertNotIn("secrets.", job)
         self.assertIn("elf_load_segments", code(TOOLS/"build_ps_native_candidate.py"))
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            oboe = Path(tmp)
+            folder = oboe/"src/flowgraph/resampler"
+            folder.mkdir(parents=True)
+            for name, header in (("PolyphaseResampler.cpp", "#include <math.h>"),
+                                 ("PolyphaseResamplerMono.cpp", '#include "PolyphaseResamplerMono.h"'),
+                                 ("PolyphaseResamplerStereo.cpp", '#include "PolyphaseResamplerStereo.h"')):
+                (folder/name).write_text(header + "\n", encoding="utf-8")
+            candidate.patch_oboe_asserts(oboe)
+            for file in folder.glob("*.cpp"):
+                self.assertEqual(file.read_text().count("#include <cassert>"), 1)
+        self.assertIn("oboe-changes.patch", job)
 
     def test_android_build_uses_verified_local_source(self):
         workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")

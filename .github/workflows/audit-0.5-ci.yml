@@ -647,6 +647,7 @@ jobs:
             ${{ runner.temp }}/ps-native-candidate/jniLibs/
             ${{ runner.temp }}/ps-native-candidate/manifest.json
             ${{ runner.temp }}/ps-native-candidate/source-changes.patch
+            ${{ runner.temp }}/ps-native-candidate/oboe-changes.patch
           if-no-files-found: error
           retention-days: 7
 
