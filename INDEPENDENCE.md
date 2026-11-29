@@ -2,6 +2,16 @@
 
 Tato větev je oddělena od stabilizačního vydání. Nemění veřejná application ID ani podpisové klíče a nesmí publikovat release.
 
+### Současná příprava Androidu a Google TV
+
+Příkaz `python tools/prepare_android_project.py mobile CESTA` připraví mobilní projekt do nové složky. Pro Google TV použij `tv`. Zdrojové soubory, manifesty, Gradle wrapper, přijímače webOS a Tizen i přibalené nativní knihovny jsou součástí GameLingo. Příprava funguje bez sítě. Gradle při prvním sestavení potřebuje Android SDK a závislosti z běžných distribučních serverů.
+
+Společné soubory jsou v `android/common`, rozdíly v `android/mobile` a `android/tv`. Mapa `android/source-files.json` přiřazuje již existující zdroje v `tools` k jejich místu v projektu. Lokalizace a sdílené rozhraní se dál aktualizují z `shared`. Číslo sestavení pochází z `shared/version.json` a z čísla běhu CI.
+
+Původní strom v `vendor/playcaption` slouží k doložení původu licencí a nativních souborů. Staré transformační skripty používají historické regresní kontroly. Sestavení aplikací používá přímo připravený projekt. Namespace aplikace je `cz.caseycz.gamelingo`; třída `cz.titulky.tv.PametObraz` zachovává jméno, které vyžaduje přibalená JNI knihovna.
+
+### Historie převodu
+
 1. **Microsoft OAuth:** vlastní veřejný klient registrovaný v Microsoft Entra, bez client secret v aplikaci. Ověřit přihlášení, XSTS, výpis konzolí, xHome Remote Play a obnovení tokenu. Změna client ID vyžaduje nové přihlášení, starý refresh token není přenositelný.
 2. **Android a Google TV:** přesný snapshot 633a847400b6c4bac1e7f034463e7847a53a9590, strom 1adb6b336bc5c22122844e9c26af3783d4344ecf, pod vendor/playcaption. Zachovat původní zdroj, režimy souborů, binárky, licence a atribuci. Jednorázový import smí zapisovat pouze do feature/independence.
 3. **CI:** obě Android sestavení používají lokální ověřený strom; stávající patch pipeline je zatím zachována pro srovnání s referenčním buildem. Žádný automatický fallback na původní repozitář. Po ověření postupně integrovat patche přímo do zdrojů a odstranit generování.

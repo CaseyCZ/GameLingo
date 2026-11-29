@@ -1,0 +1,99 @@
+{
+  "common": {
+    "app/src/androidTest/java/cz/titulky/tv": {
+      "GameLingoTranslationCacheTest.kt": "tools/GameLingoTranslationCacheTest.kt"
+    },
+    "app/src/main/java/cz/titulky/tv": {
+      "GameLingoAutomaticOCR.kt": "tools/GameLingoAutomaticOCR.kt",
+      "GameLingoAutomaticTracker.kt": "tools/GameLingoAutomaticTracker.kt",
+      "GameLingoChoiceFlights.kt": "tools/GameLingoChoiceFlights.kt",
+      "GameLingoCircuitBreaker.kt": "tools/GameLingoCircuitBreaker.kt",
+      "GameLingoCredentialStore.kt": "tools/GameLingoCredentialStore.kt",
+      "GameLingoDialogueText.kt": "tools/GameLingoDialogueText.kt",
+      "GameLingoDialogueWindow.kt": "tools/GameLingoDialogueWindow.kt",
+      "GameLingoFrameGate.kt": "tools/GameLingoFrameGate.kt",
+      "GameLingoGlossary.kt": "tools/GameLingoGlossary.kt",
+      "GameLingoGlossaryStore.kt": "tools/GameLingoGlossaryStore.kt",
+      "GameLingoHelp.kt": "tools/GameLingoHelp.kt",
+      "GameLingoLanguages.kt": "tools/GameLingoLanguages.kt",
+      "GameLingoNavigation.kt": "tools/GameLingoNavigation.kt",
+      "GameLingoOCRCadence.kt": "tools/GameLingoOCRCadence.kt",
+      "GameLingoOCRConfig.kt": "tools/GameLingoOCRConfig.kt",
+      "GameLingoOCRPreprocessor.kt": "tools/GameLingoOCRPreprocessor.kt",
+      "GameLingoOCRSettings.kt": "tools/GameLingoOCRSettings.kt",
+      "GameLingoPairingQR.kt": "tools/GameLingoPairingQR.kt",
+      "GameLingoPerformance.kt": "tools/GameLingoPerformance.kt",
+      "GameLingoPhoneSubtitleStyle.kt": "tools/GameLingoPhoneSubtitleStyle.kt",
+      "GameLingoPlayStationConsoles.kt": "tools/GameLingoPlayStationConsoles.kt",
+      "GameLingoSettings.kt": "tools/GameLingoSettings.kt",
+      "GameLingoTranslationHistory.kt": "tools/GameLingoTranslationHistory.kt",
+      "GameLingoUIContract.kt": "tools/GameLingoUIContract.kt",
+      "GameLingoVisualKit.kt": "tools/GameLingoVisualKit.kt",
+      "GameLingoWindowInsets.kt": "tools/GameLingoWindowInsets.kt",
+      "GameLingoWireCrypto.kt": "tools/GameLingoWireCrypto.kt",
+      "GameLingoYellowOCRFilter.kt": "tools/GameLingoYellowOCRFilter.kt",
+      "GameLingoZonePacket.kt": "tools/GameLingoZonePacket.kt",
+      "Nastaveni.kt": "tools/Nastaveni.kt",
+      "TvVyber.kt": "tools/TvVyber.kt"
+    },
+    "app/src/test/java/cz/titulky/tv": {
+      "GameLingoAutomaticTrackerTest.kt": "tools/GameLingoAutomaticTrackerTest.kt",
+      "GameLingoCircuitBreakerTest.kt": "tools/GameLingoCircuitBreakerTest.kt",
+      "GameLingoDialogueTextTest.kt": "tools/GameLingoDialogueTextTest.kt",
+      "GameLingoFrameGateTest.kt": "tools/GameLingoFrameGateTest.kt",
+      "GameLingoGlossaryTest.kt": "tools/GameLingoGlossaryTest.kt",
+      "GameLingoOCRCadenceTest.kt": "tools/GameLingoOCRCadenceTest.kt",
+      "GameLingoOCRPreprocessorTest.kt": "tools/GameLingoOCRPreprocessorTest.kt",
+      "GameLingoPairingQRTest.kt": "tools/GameLingoPairingQRTest.kt",
+      "GameLingoPerformanceWindowTest.kt": "tools/GameLingoPerformanceWindowTest.kt",
+      "GameLingoTranslationHistoryTest.kt": "tools/GameLingoTranslationHistoryTest.kt",
+      "GameLingoWireCryptoTest.kt": "tools/GameLingoWireCryptoTest.kt"
+    }
+  },
+  "mobile": {
+    "app/src/main/java/cz/titulky/tv": {
+      "GameLingoAutomaticConfig.kt": "tools/GameLingoAutomaticConfig.kt",
+      "GameLingoCameraActivity.kt": "tools/GameLingoCameraActivity.kt",
+      "GameLingoDeviceCenter.kt": "tools/GameLingoDeviceCenter.kt",
+      "GameLingoDiagnostics.kt": "tools/GameLingoDiagnostics.kt",
+      "GameLingoFirstRun.kt": "tools/GameLingoFirstRun.kt",
+      "GameLingoGlossaryUi.kt": "tools/GameLingoGlossaryUi.kt",
+      "GameLingoHistoryUi.kt": "tools/GameLingoHistoryUi.kt",
+      "GameLingoMobileOffline.kt": "tools/GameLingoMobileOffline.kt",
+      "GameLingoOrangeOutput.kt": "tools/GameLingoOrangeOutput.kt",
+      "GameLingoProfiles.kt": "tools/GameLingoProfiles.kt",
+      "GameLingoPSLoginPIN.kt": "tools/GameLingoPSLoginPIN.kt",
+      "GameLingoQRScanner.kt": "tools/GameLingoQRScanner.kt",
+      "GameLingoRegions.kt": "tools/GameLingoRegions.kt",
+      "GameLingoSettingsPlatform.kt": "tools/android-resources/mobile/GameLingoSettingsPlatform.kt",
+      "GameLingoSubtitleAppearance.kt": "tools/GameLingoSubtitleAppearance.kt",
+      "GameLingoTVPairing.kt": "tools/GameLingoTVPairing.kt",
+      "MainActivity.kt": "tools/android-resources/mobile/MainActivity.kt",
+      "TelefonActivity.kt": "tools/android-resources/mobile/TelefonActivity.kt"
+    },
+    "app/src/main/res/values": {
+      "strings.xml": "tools/android-resources/mobile/values/strings.xml"
+    }
+  },
+  "tv": {
+    "app/src/androidTest/java/cz/titulky/tv": {
+      "IPhoneTVPairingKeystoreTest.kt": "tools/IPhoneTVPairingKeystoreTest.kt"
+    },
+    "app/src/main/java/cz/titulky/tv": {
+      "GameLingoQRScanner.kt": "tools/GameLingoQRScannerTV.kt",
+      "GameLingoSettingsPlatform.kt": "tools/android-resources/tv/GameLingoSettingsPlatform.kt",
+      "GameLingoTVFit.kt": "tools/GameLingoTVFit.kt",
+      "GameLingoTVSettings.kt": "tools/GameLingoTVSettings.kt",
+      "GameLingoZoneOverlay.kt": "tools/GameLingoZoneOverlay.kt",
+      "IPhoneTVPairing.kt": "tools/IPhoneTVPairing.kt",
+      "MainActivity.kt": "tools/android-resources/tv/MainActivity.kt",
+      "TelefonActivity.kt": "tools/android-resources/tv/TelefonActivity.kt"
+    },
+    "app/src/main/res/values": {
+      "strings.xml": "tools/android-resources/tv/values/strings.xml"
+    },
+    "app/src/test/java/cz/titulky/tv": {
+      "GameLingoZonePacketTest.kt": "tools/GameLingoZonePacketTest.kt"
+    }
+  }
+}

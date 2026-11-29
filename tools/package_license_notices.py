@@ -273,17 +273,16 @@ def native_provenance(upstream):
             "patch_sha256": patches, "source_binary_sha256": entries}
 
 
-def pcobraz_provenance(upstream):
+def pcobraz_provenance(upstream, kit, lock):
     """Record the original shim and its tracked prebuilts, not a reproducible build."""
-    revision = git(upstream, "rev-parse", "HEAD")
-    result = {"revision": revision, "source": "native/pcobraz.c",
+    result = {"revision": lock["revision"], "source": "native/pcobraz.c",
               "source_binary_sha256": {}, "rebuild_verified": False}
     paths = ["native/pcobraz.c"] + [
         "app/src/main/jniLibs/" + abi + "/libpcobraz1.so"
         for abi in ("arm64-v8a", "armeabi-v7a")]
     for rel in paths:
         source = (upstream / rel).read_bytes()
-        tracked = subprocess.check_output(["git", "-C", str(upstream), "show", revision + ":" + rel])
+        tracked = subprocess.check_output(["git", "-C", str(kit), "show", lock["tree"] + ":" + rel])
         if source != tracked:
             raise RuntimeError("PlayCaption shim differs from pinned source: " + rel)
         digest = hashlib.sha256(source).hexdigest()
@@ -312,15 +311,17 @@ def generate(args):
                 "sources": {}, "files": [], "schema": 2}
     parts = ["GameLingo — bundled license texts\n",
              "Inventory is limited to collected source notices. Binary and transitive license review remains required.\n"]
-    for root, label in [(kit, "GameLingo"), (upstream, "TP-Play" if args.platform == "ios" else "PlayCaption")]:
+    if args.platform == "ios":
+        origin = (upstream, "TP-Play")
+    else:
+        lock = json.loads((kit / "shared/android-base.json").read_text(encoding="utf-8"))
+        if git(kit, "rev-parse", "HEAD:" + lock["path"]) != lock["tree"]:
+            raise RuntimeError("Android provenance archive differs from its pinned tree")
+        manifest["android_base"] = {"original_revision": lock["revision"], "tree": lock["tree"]}
+        origin = (kit / lock["path"], "PlayCaption")
+    for root, label in [(kit, "GameLingo"), origin]:
         revision, files = collect(root, label)
         if label == "PlayCaption":
-            lock = json.loads((kit / "shared/android-base.json").read_text(encoding="utf-8"))
-            actual_tree = git(upstream, "rev-parse", "HEAD^{tree}")
-            if actual_tree != lock["tree"] or git(kit, "rev-parse", "HEAD:" + lock["path"]) != actual_tree:
-                raise RuntimeError("Local Android source does not match the verified import")
-            manifest["android_base"] = {"original_revision": lock["revision"],
-                "tree": actual_tree, "local_checkout_revision": revision}
             revision = lock["revision"]
         manifest["sources"][label] = revision
         parts.append(label + " revision: " + revision)
@@ -346,8 +347,7 @@ def generate(args):
                 add_notice(manifest, parts, label, data, text)
     if args.platform in ("mobile", "tv"):
         manifest["chiaki"] = native_provenance(upstream)
-        manifest["pcobraz"] = pcobraz_provenance(upstream)
-        manifest["pcobraz"]["revision"] = manifest["android_base"]["original_revision"]
+        manifest["pcobraz"] = pcobraz_provenance(upstream, kit, lock)
         manifest["runtime_dependencies"] = android_dependency_notices(args.runtime_artifacts, manifest, parts)
     else:
         manifest["swift_dependencies"] = ios_dependency_notices(args, manifest, parts)

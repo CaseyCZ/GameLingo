@@ -266,10 +266,13 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_android_build_uses_verified_local_source(self):
         workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
-        self.assertEqual(workflow.count("bash kit/tools/prepare_android_base.sh kit upstream"), 2)
+        for variant in ("mobile", "tv"):
+            self.assertIn(f"prepare_android_project.py {variant} upstream", workflow)
         self.assertNotIn("repository: AdamRuzick4/PlayCaption-app", workflow)
-        self.assertIn("HEAD:vendor/playcaption", code(TOOLS/"prepare_android_base.sh"))
-        self.assertIn("HEAD^{tree}", code(TOOLS/"package_license_notices.py"))
+        prepare = code(TOOLS/"prepare_android_project.py")
+        self.assertNotIn("vendor/playcaption", prepare)
+        self.assertNotIn("worktree", prepare)
+        self.assertIn('lock["tree"] + ":" + rel', code(TOOLS/"package_license_notices.py"))
 
     def test_translation_language_guard_and_receive_only_xbox_audio(self):
         ios = code(IOS/"XboxRemotePlay.swift")
@@ -1228,7 +1231,14 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                        "RECEIVE_BOOT_COMPLETED", "hasUsageAccess(context)", "allowBackup"):
             self.assertIn(marker, policy)
         for variant in ("mobile", "tv"):
-            self.assertIn(f"permission_policy.py {variant} --apply upstream", workflow)
+            import xml.etree.ElementTree as ET
+            manifest = ET.parse(ROOT/"android"/variant/"app/src/main/AndroidManifest.xml")
+            android = "{http://schemas.android.com/apk/res/android}"
+            tools = "{http://schemas.android.com/tools}"
+            self.assertEqual(manifest.find("application").get(android + "allowBackup"), "false")
+            mic = [e.get(tools + "node") for e in manifest.findall("uses-permission")
+                   if e.get(android + "name") == "android.permission.RECORD_AUDIO"]
+            self.assertEqual(mic, ["remove"])
             self.assertIn(f'permission_policy.py {variant} --verify "$APK"', workflow)
         self.assertIn("permission_policy.py ios --verify", workflow)
 

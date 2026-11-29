@@ -1,7 +1,6 @@
 package cz.caseycz.gamelingo
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -2825,7 +2824,7 @@ object GameLingoLanguages {
 
     private fun translationLanguageEditable(activity: Activity): Boolean {
         if (!translationSettingsBusy()) return true
-        AlertDialog.Builder(activity).setMessage(ui(activity, "Nejdřív zastav překlad."))
+        GameLingoSettingsPlatform.alert(activity).setMessage(ui(activity, "Nejdřív zastav překlad."))
             .setPositiveButton("OK", null).show()
         return false
     }
@@ -2861,7 +2860,7 @@ object GameLingoLanguages {
         }
         if (GameLingoTVUi.isTV(activity)) {
             GameLingoTVUi.select(activity, title, choices.map { it.title }.toTypedArray(), index, ::applyChoice)
-        } else AlertDialog.Builder(activity)
+        } else GameLingoSettingsPlatform.alert(activity)
             .setTitle(title)
             .setSingleChoiceItems(choices.map { it.title }.toTypedArray(), index) { picker, choice ->
                 picker.dismiss(); applyChoice(choice)
@@ -2904,7 +2903,7 @@ object GameLingoLanguages {
             val pad = GameLingoVisualKit.dp(activity, 21)
             setPadding(pad, pad, pad, pad)
         }
-        val parent = android.app.Dialog(activity, android.R.style.Theme_Material_NoActionBar_Fullscreen)
+        val parent = android.app.Dialog(activity, GameLingoSettingsPlatform.fullscreenTheme)
 
         fun addPicker(title: String, caption: String, languages: List<Language>,
                       selected: () -> String, onSelect: (String) -> Unit) {
@@ -2940,7 +2939,7 @@ object GameLingoLanguages {
                 val selectedIndex = languages.indexOfFirst {
                     it.code == selected()
                 }.coerceAtLeast(0)
-                AlertDialog.Builder(activity)
+                GameLingoSettingsPlatform.alert(activity)
                     .setTitle(title)
                     .setSingleChoiceItems(languages.map { it.title }.toTypedArray(),
                         selectedIndex) { picker, index ->
