@@ -116,6 +116,42 @@ struct OCRPreprocessorTests {
         precondition(choose(.init(sampleCount: 100, low: Int.min, high: Int.max)) == nil)
         precondition(choose(.init(sampleCount: 100, low: 32, high: 224, median: 255)) == nil)
         precondition(P.chooseRetry(width: 1920, height: 1080, lineHeight: 12, confidence: 0.6, profile: weak) == nil)
+
+        // Retry selection is independent of language; reject invalid confidence
+        // and severe text loss, and invoke the alternate OCR at most once.
+        let baseline = P.OCRQuality(text: "Příliš žluťoučký", confidence: 0.60)
+        let improved = P.OCRQuality(text: "Příliš žluťoučký", confidence: 0.90)
+        precondition(P.shouldAcceptRetry(original: baseline, candidate: improved))
+        for candidate in [
+            P.OCRQuality(text: "", confidence: 0.99),
+            P.OCRQuality(text: "...", confidence: 0.99),
+            P.OCRQuality(text: "Příliš", confidence: 0.99),
+            P.OCRQuality(text: "Příliš žluťoučký Příliš žluťoučký", confidence: 0.99),
+            P.OCRQuality(text: baseline.text, confidence: nil),
+            P.OCRQuality(text: baseline.text, confidence: .nan),
+            P.OCRQuality(text: baseline.text, confidence: 1.01),
+            P.OCRQuality(text: baseline.text, confidence: 0.70),
+            P.OCRQuality(text: String(repeating: "a", count: 4097), confidence: 0.99)
+        ] {
+            precondition(!P.shouldAcceptRetry(original: baseline, candidate: candidate))
+        }
+        precondition(!P.shouldAcceptRetry(original: .init(text: "Test", confidence: 0.73),
+                                          candidate: .init(text: "Test", confidence: 0.78)))
+        precondition(P.shouldAcceptRetry(original: .init(text: "字幕認識", confidence: 0.60),
+                                         candidate: .init(text: "字幕認識", confidence: 0.90)))
+        var attempts = 0
+        func retry(_ original: P.OCRQuality, _ choice: P.RetryChoice?, _ output: P.OCRQuality?) -> P.OCRQuality {
+            P.retryOnce(original: original, choice: choice, quality: { $0 }) { _ in
+                attempts += 1
+                return output
+            }
+        }
+        precondition(retry(baseline, nil, improved).confidence == baseline.confidence && attempts == 0)
+        precondition(retry(improved, .contrast, baseline).confidence == improved.confidence && attempts == 0)
+        precondition(retry(.init(text: "", confidence: 0.60), .contrast, improved).text.isEmpty && attempts == 0)
+        precondition(retry(baseline, .contrast, nil).confidence == baseline.confidence && attempts == 1)
+        precondition(retry(baseline, .contrast, .init(text: "?", confidence: 0.99)).text == baseline.text && attempts == 2)
+        precondition(retry(baseline, .contrast, improved).confidence == improved.confidence && attempts == 3)
         print("OCRPreprocessor: bounded analysis, filters and single retry selection passed")
     }
 }

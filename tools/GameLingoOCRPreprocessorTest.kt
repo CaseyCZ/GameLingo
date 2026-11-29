@@ -140,6 +140,43 @@ class GameLingoOCRPreprocessorTest {
         assertNull(p.chooseRetry(1920, 1080, 12, 0.6, weak))
     }
 
+
+    @Test fun singleRetryKeepsOriginalUnlessQualityMateriallyImproves() {
+        val p = GameLingoOCRPreprocessor
+        val baseline = GameLingoOCRPreprocessor.OCRQuality("Příliš žluťoučký", 0.60)
+        val improved = baseline.copy(confidence = 0.90)
+        assertTrue(p.shouldAcceptRetry(baseline, improved))
+        for (candidate in listOf(
+            baseline.copy(text = "", confidence = 0.99),
+            baseline.copy(text = "...", confidence = 0.99),
+            baseline.copy(text = "Příliš", confidence = 0.99),
+            baseline.copy(text = baseline.text + " " + baseline.text, confidence = 0.99),
+            baseline.copy(confidence = null),
+            baseline.copy(confidence = Double.NaN),
+            baseline.copy(confidence = 1.01),
+            baseline.copy(confidence = 0.70),
+            baseline.copy(text = "a".repeat(4097), confidence = 0.99)
+        )) assertFalse(p.shouldAcceptRetry(baseline, candidate))
+        assertFalse(p.shouldAcceptRetry(baseline.copy(confidence = 0.73), baseline.copy(confidence = 0.78)))
+        assertTrue(p.shouldAcceptRetry(baseline.copy(text = "字幕認識"), improved.copy(text = "字幕認識")))
+        var attempts = 0
+        fun retry(original: GameLingoOCRPreprocessor.OCRQuality,
+                  choice: GameLingoOCRPreprocessor.RetryChoice?,
+                  output: GameLingoOCRPreprocessor.OCRQuality?) =
+            p.retryOnce(original, choice, { it }) { attempts++; output }
+        val choice = GameLingoOCRPreprocessor.RetryChoice.Contrast
+        assertEquals(baseline, retry(baseline, null, improved))
+        assertEquals(improved, retry(improved, choice, baseline))
+        assertEquals(baseline.copy(text = ""), retry(baseline.copy(text = ""), choice, improved))
+        assertEquals(0, attempts)
+        assertEquals(baseline, retry(baseline, choice, null))
+        assertEquals(1, attempts)
+        assertEquals(baseline, retry(baseline, choice, baseline.copy(text = "?", confidence = 0.99)))
+        assertEquals(2, attempts)
+        assertEquals(improved, retry(baseline, choice, improved))
+        assertEquals(3, attempts)
+    }
+
     @Test fun largeCropUsesBoundedSamplesWithoutOverflow() {
         var samples = 0
         val max = Int.MAX_VALUE

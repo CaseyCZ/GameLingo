@@ -132,6 +132,53 @@ internal object GameLingoOCRPreprocessor {
         return null
     }
 
+
+    // Confidence must come from the same OCR engine and comparable
+    // aggregation on the same crop. These are initial heuristic bounds.
+    data class OCRQuality(val text: String, val confidence: Double?)
+
+    private fun textEvidence(text: String): Int? {
+        var index = 0
+        var count = 0
+        var evidence = 0
+        while (index < text.length) {
+            val point = Character.codePointAt(text, index)
+            index += Character.charCount(point)
+            if (++count > 4096) return null
+            if (Character.isLetterOrDigit(point)) evidence++
+        }
+        return evidence.takeIf { it > 0 }
+    }
+
+    private fun weakEvidence(quality: OCRQuality): Int? {
+        val confidence = quality.confidence ?: return null
+        if (!confidence.isFinite() || confidence <= 0 || confidence >= 0.75) return null
+        return textEvidence(quality.text)
+    }
+
+    /** Keep the original unless the second result provides materially better
+     * confidence without implausible text loss or expansion. Not semantic proof. */
+    fun shouldAcceptRetry(original: OCRQuality, candidate: OCRQuality): Boolean {
+        val before = weakEvidence(original) ?: return false
+        val initial = original.confidence ?: return false
+        val after = textEvidence(candidate.text) ?: return false
+        val revised = candidate.confidence ?: return false
+        return revised.isFinite() && revised >= 0.75 && revised <= 1 &&
+            revised - initial >= 0.08 &&
+            after * 4 >= before * 3 && after * 2 <= before * 3
+    }
+
+    /** One optional OCR operation. Adapter owns cleanup, cancellation and
+     * coordinate mapping; return null on a recoverable retry failure. */
+    fun <T> retryOnce(original: T, choice: RetryChoice?, quality: (T) -> OCRQuality,
+                      recognize: (RetryChoice) -> T?): T {
+        if (choice == null) return original
+        val baseline = quality(original)
+        if (weakEvidence(baseline) == null) return original
+        val candidate = recognize(choice) ?: return original
+        return if (shouldAcceptRetry(baseline, quality(candidate))) candidate else original
+    }
+
     /** Mutate only the caller-owned, tightly packed crop. Reject malformed
      * or oversized buffers before touching any pixel. No raster allocation
      * or geometry changes; never chain filters implicitly. */

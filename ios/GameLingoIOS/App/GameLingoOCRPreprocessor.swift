@@ -189,6 +189,63 @@ enum GameLingoOCRPreprocessor {
         return nil
     }
 
+
+    // Initial conservative retry acceptance policy. Confidence must be from
+    // the same OCR engine and comparable aggregation on the same crop.
+    struct OCRQuality {
+        let text: String
+        let confidence: Double?
+    }
+
+    private static func textEvidence(_ text: String) -> Int? {
+        var count = 0
+        var evidence = 0
+        for scalar in text.unicodeScalars {
+            count += 1
+            if count > 4096 { return nil }
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter,
+                 .modifierLetter, .otherLetter, .decimalNumber:
+                evidence += 1
+            default: break
+            }
+        }
+        return evidence > 0 ? evidence : nil
+    }
+
+    private static func weakEvidence(_ quality: OCRQuality) -> Int? {
+        guard let confidence = quality.confidence, confidence.isFinite,
+              confidence > 0, confidence < 0.75 else { return nil }
+        return textEvidence(quality.text)
+    }
+
+    /// Never replace a usable original with empty, implausibly shortened or
+    /// expanded text, unknown confidence, or a marginal confidence increase.
+    /// This is a heuristic, not proof of semantic correctness.
+    static func shouldAcceptRetry(original: OCRQuality, candidate: OCRQuality) -> Bool {
+        guard let before = weakEvidence(original), let initial = original.confidence,
+              let after = textEvidence(candidate.text), let revised = candidate.confidence,
+              revised.isFinite, revised >= 0.75, revised <= 1,
+              revised - initial >= 0.08,
+              after * 4 >= before * 3, after * 2 <= before * 3 else { return false }
+        return true
+    }
+
+    /// One optional OCR operation, with the original result as the fallback.
+    /// The adapter owns image cleanup, cancellation and coordinate mapping;
+    /// return nil on a recoverable retry failure. Never recursively retry.
+    static func retryOnce<Result>(original: Result, choice: RetryChoice?,
+                                  quality: (Result) -> OCRQuality,
+                                  recognize: (RetryChoice) -> Result?) -> Result {
+        guard let choice else { return original }
+        let baseline = quality(original)
+        guard weakEvidence(baseline) != nil,
+              let candidate = recognize(choice),
+              shouldAcceptRetry(original: baseline, candidate: quality(candidate))
+        else { return original }
+        return candidate
+    }
+
     /// Only mutate a caller-owned, tightly packed crop. Reject malformed or
     /// oversized buffers before touching any pixel. No additional raster
     /// allocation, no geometry changes, and no implicit filter chaining.
