@@ -101,7 +101,7 @@ public sealed class ZoneProcessingService : IProcessingService
             if(config.Mode==1&&!once){
                 var source=settings.AutomaticTarget;
                 if(source==null)throw new InvalidOperationException(UiText.T("Select and save a capture source in OCR settings.","Vyberte a uložte zdroj snímání v nastavení OCR."));
-                await Task.Run(()=>RunAutomatic(source,lang.Descriptor,originalTranslator,cts.Token));
+                await Task.Run(()=>RunAutomatic(source,lang.Descriptor,originalTranslator,config,cts.Token));
             }
             else await Task.Run(()=>Run(config,lang,cts.Token,once,originalTranslator));
         }catch(OperationCanceledException) when(cts.IsCancellationRequested){}
@@ -187,7 +187,7 @@ public sealed class ZoneProcessingService : IProcessingService
     }
 
     // Automatic capture is separate from the original and manual modes.
-    private async Task RunAutomatic(CaptureTarget source,LanguageDescriptor descriptor,ITranslator translator,CancellationToken token)
+    private async Task RunAutomatic(CaptureTarget source,LanguageDescriptor descriptor,ITranslator translator,TranslumoZoneOptions config,CancellationToken token)
     {
         GraphicsSourceCapture capture=null;
         ScreenRect screen=null;
@@ -197,7 +197,9 @@ public sealed class ZoneProcessingService : IProcessingService
         var engine=new PositionedWindowsOcr(descriptor);
         var memory=new TranslationMemory(1000);
         var visible=new Dictionary<PositionedText,ZoneOverlay>();
-        var tracker=new AutomaticPlacementTracker();
+        var tracker=new AutomaticPlacementTracker(config.Stability,config.CompareSimilarText);
+        string lastFingerprint=null;
+        bool newObservation=false;
         var clock=Stopwatch.StartNew();
         health.Start(0);
         long nextOpen=0;
@@ -207,7 +209,7 @@ public sealed class ZoneProcessingService : IProcessingService
                 foreach(var entry in visible.Values){if(overlays.Remove(entry))entry.Close();}
                 visible.Clear();
             });
-            tracker=new AutomaticPlacementTracker();detected=null;
+            tracker=new AutomaticPlacementTracker(config.Stability,config.CompareSimilarText);detected=null;lastFingerprint=null;
         }
         void CloseCapture(){
             try{capture?.Dispose();}catch(Exception ex){logger.LogWarning(ex,"WGC disposal failed");}
@@ -217,6 +219,7 @@ public sealed class ZoneProcessingService : IProcessingService
         bool failure=false;DateTime retry=DateTime.MinValue;
         try{
             while(!token.IsCancellationRequested){
+                newObservation=false;
                 var now=clock.ElapsedMilliseconds;
                 var bounds=source.Bounds();
                 if(bounds?.ValidPositioned!=true||!CaptureSources.Foreground(source)){
@@ -236,7 +239,11 @@ public sealed class ZoneProcessingService : IProcessingService
                     token.ThrowIfCancellationRequested();
                     if(source.Bounds()!=screen||!CaptureSources.Foreground(source)){ClearVisible();CloseCapture();screen=null;continue;}
                     if(bytes!=null){
-                        detected=engine.Read(bytes,screen);
+                        var fingerprint=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+                        if(detected==null||fingerprint!=lastFingerprint){
+                            detected=engine.Read(bytes,screen);lastFingerprint=fingerprint;
+                        }
+                        newObservation=true;
                         health.Frame(clock.ElapsedMilliseconds);fresh=true;
                         if(captureWarning){mediator.ClearTexts();captureWarning=false;}
                     }else{
@@ -273,7 +280,7 @@ public sealed class ZoneProcessingService : IProcessingService
                     catch(Exception ex){retry=DateTime.UtcNow.AddSeconds(5);if(!failure){mediator.SendText(UiText.T("Translation unavailable.","Překlad nedostupný.")+" "+ex.Message,false);failure=true;}}
                     finally{pending=null;requested=null;}
                 }
-                var stable=tracker.Observe(detected,clock.ElapsedMilliseconds);
+                var stable=newObservation?tracker.Observe(detected,clock.ElapsedMilliseconds):tracker.Current;
                 var wanted=stable.Where(x=>memory.TryGet(x.Text,out var value)&&value!=x.Text).ToHashSet();
                 Application.Current.Dispatcher.Invoke(()=>{
                     if(token.IsCancellationRequested)return;

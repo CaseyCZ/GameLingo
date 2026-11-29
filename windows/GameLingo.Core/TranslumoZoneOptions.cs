@@ -15,9 +15,11 @@ public sealed record ScreenZone(ScreenRect Input,ScreenRect Output,bool ReplaceO
 {
     public ScreenRect EffectiveOutput=>ReplaceOriginal?Input:Output;
 }
-public sealed record TranslumoZoneOptions(List<ScreenZone> Zones,bool History=false,bool Gpu=false,int Mode=0,bool OriginalHistory=true)
+public enum AutomaticOcrStability { Fast, Balanced, Stable }
+public sealed record TranslumoZoneOptions(List<ScreenZone> Zones,bool History=false,bool Gpu=false,int Mode=0,bool OriginalHistory=true,
+    AutomaticOcrStability Stability=AutomaticOcrStability.Balanced,bool CompareSimilarText=true)
 {
-    public bool Valid=>Mode is >=0 and <=2&&Zones is {Count:<=10}&&Zones.All(z=>z is not null&&z.Input?.Valid==true&&z.Output?.Valid==true)&&
+    public bool Valid=>Mode is >=0 and <=2&&Enum.IsDefined(Stability)&&Zones is {Count:<=10}&&Zones.All(z=>z is not null&&z.Input?.Valid==true&&z.Output?.Valid==true)&&
         Zones.Select((a,i)=>(a,i)).All(x=> (x.a.ReplaceOriginal||!x.a.Input.Overlaps(x.a.EffectiveOutput))&&
             Zones.Select((b,j)=>(b,j)).All(y=>x.i==y.j||
                 (!x.a.EffectiveOutput.Overlaps(y.b.Input)&&!x.a.EffectiveOutput.Overlaps(y.b.EffectiveOutput))));
@@ -29,14 +31,35 @@ public static class TextPlacement
     public static bool SamePosition(PositionedText a,PositionedText b)=>a.Text==b.Text&&Math.Abs(a.Bounds.X-b.Bounds.X)<=4&&Math.Abs(a.Bounds.Y-b.Bounds.Y)<=4&&Math.Abs(a.Bounds.Width-b.Bounds.Width)<=6&&Math.Abs(a.Bounds.Height-b.Bounds.Height)<=6;
     public static bool SameSource(PositionedText a,PositionedText b)
     {
-        if(!string.Equals(a.Text,b.Text,StringComparison.Ordinal))return false;
-        if(SamePosition(a,b))return true;
+        return string.Equals(a.Text,b.Text,StringComparison.Ordinal)&&NearPosition(a,b);
+    }
+    public static bool NearPosition(PositionedText a,PositionedText b)
+    {
+        if(Math.Abs(a.Bounds.X-b.Bounds.X)<=4&&Math.Abs(a.Bounds.Y-b.Bounds.Y)<=4&&Math.Abs(a.Bounds.Width-b.Bounds.Width)<=6&&Math.Abs(a.Bounds.Height-b.Bounds.Height)<=6)return true;
         var x=a.Bounds;var y=b.Bounds;
         long w=Math.Max(0,Math.Min((long)x.X+x.Width,(long)y.X+y.Width)-Math.Max(x.X,y.X));
         long h=Math.Max(0,Math.Min((long)x.Y+x.Height,(long)y.Y+y.Height)-Math.Max(x.Y,y.Y));
         long area=w*h;
         long union=(long)x.Width*x.Height+(long)y.Width*y.Height-area;
         return union>0 && area*100>=union*55;
+    }
+    public static bool SimilarText(string a,string b)
+    {
+        if(a.Length<16||b.Length<16||a.Length>500||b.Length>500)return false;
+        a=a.ToLowerInvariant();b=b.ToLowerInvariant();
+        const string critical=@"\p{Nd}+|\b(no|not|never|none|without|cannot|nicht|kein\w*|nie|pas|jamais|sans|nunca|sin|non|senza)\b|n't\b";
+        if(!System.Text.RegularExpressions.Regex.Matches(a,critical).Select(m=>m.Value)
+            .SequenceEqual(System.Text.RegularExpressions.Regex.Matches(b,critical).Select(m=>m.Value)))return false;
+        int limit=Math.Max(1,(int)(Math.Max(a.Length,b.Length)*.08));
+        if(Math.Abs(a.Length-b.Length)>limit)return false;
+        var row=Enumerable.Range(0,b.Length+1).ToArray();
+        for(int i=1;i<=a.Length;i++){
+            int diagonal=row[0];row[0]=i;
+            for(int j=1;j<=b.Length;j++){
+                int above=row[j];row[j]=Math.Min(Math.Min(row[j-1]+1,above+1),diagonal+(a[i-1]==b[j-1]?0:1));diagonal=above;
+            }
+        }
+        return row[b.Length]<=limit;
     }
     public static IReadOnlyList<PositionedText> Select(IEnumerable<PositionedText> lines,ScreenRect screen)
     {
@@ -57,8 +80,18 @@ public static class TextPlacement
 // One absent or jittered reading must not destroy an already visible overlay.
 public sealed class AutomaticPlacementTracker
 {
-    private sealed record Track(PositionedText Source,int Hits,int Misses,long MissingAt);
+    private sealed record Track(PositionedText Source,int Hits,int Required,int Misses,long MissingAt);
     private List<Track> tracks=new();
+    private readonly AutomaticOcrStability stability;
+    private readonly bool compareSimilar;
+    public AutomaticPlacementTracker(AutomaticOcrStability stability=AutomaticOcrStability.Balanced,bool compareSimilar=true)
+    {this.stability=stability;this.compareSimilar=compareSimilar;}
+    public IReadOnlyList<PositionedText> Current=>tracks.Where(x=>x.Hits>=x.Required).Select(x=>x.Source).ToArray();
+    private int Required(bool similar)=>stability switch{
+        AutomaticOcrStability.Fast=>2,
+        AutomaticOcrStability.Stable=>similar?4:3,
+        _=>similar?3:2
+    };
     public IReadOnlyList<PositionedText> Observe(IReadOnlyList<PositionedText> detected,long nowMs)
     {
         var previous=tracks.ToList();
@@ -66,24 +99,28 @@ public sealed class AutomaticPlacementTracker
         foreach(var line in detected.Take(40)){
             if(next.Any(x=>TextPlacement.SameSource(x.Source,line)))continue;
             int i=previous.FindIndex(x=>TextPlacement.SameSource(x.Source,line));
-            if(i<0)next.Add(new(line,1,0,0));
+            if(i<0){
+                bool similar=compareSimilar&&previous.Any(x=>x.Hits>=x.Required&&TextPlacement.NearPosition(x.Source,line)&&TextPlacement.SimilarText(x.Source.Text,line.Text));
+                next.Add(new(line,1,Required(similar),0,0));
+            }
             else{
                 var old=previous[i];previous.RemoveAt(i);
                 // Anchor the accepted geometry, palette and identity through OCR jitter.
-                next.Add(old with {Hits=Math.Min(2,old.Hits+1),Misses=0,MissingAt=0});
+                next.Add(old with {Hits=Math.Min(old.Required,old.Hits+1),Misses=0,MissingAt=0});
             }
         }
         var observed=next.ToArray();
         foreach(var old in previous){
-            if(old.Hits<2)continue;
-            if(observed.Any(x=>x.Hits>=2 && x.Source.Bounds.Overlaps(old.Source.Bounds)))continue;
+            if(old.Hits<old.Required)continue;
+            if(observed.Any(x=>x.Hits>=x.Required && x.Source.Bounds.Overlaps(old.Source.Bounds)))continue;
             int misses=old.Misses+1;
             long since=old.Misses==0?nowMs:old.MissingAt;
-            if(misses>=3 && nowMs-since>=800)continue;
+            bool confirming=observed.Any(x=>x.Hits<x.Required&&x.Source.Bounds.Overlaps(old.Source.Bounds));
+            if(misses>=3 && nowMs-since>=(confirming?1500:800))continue;
             next.Add(old with {Misses=misses,MissingAt=since});
         }
         tracks=next.Take(80).ToList();
-        return tracks.Where(x=>x.Hits>=2).Select(x=>x.Source).ToArray();
+        return Current;
     }
 }
 

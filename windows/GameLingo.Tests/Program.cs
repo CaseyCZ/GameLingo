@@ -170,6 +170,26 @@ Check(!health.NeedsReconnect(11501)&&!health.NeedsReconnect(16499)&&health.Needs
 Check(!health.CanRetain(13000),"Reopening must not extend stale-frame grace");
 health.Start(14000);
 Check(!health.CanRetain(14000),"Old source retained after reset");
+var defaultOcr=System.Text.Json.JsonSerializer.Deserialize<TranslumoZoneOptions>("{\"Zones\":[]}")!;
+Check(defaultOcr.Stability==AutomaticOcrStability.Balanced&&defaultOcr.CompareSimilarText,"Legacy OCR settings");
+var longA=new PositionedText(new ScreenRect(100,200,320,30),"Collect the ancient artifact");
+var longB=longA with{Text="Collect the ancient artifacx"};
+Check(TextPlacement.SimilarText(longA.Text,longB.Text),"Similar OCR read not detected");
+Check(!TextPlacement.SimilarText("Collect 10 ancient artifacts","Collect 11 ancient artifacts"),"Numeric change classified as noise");
+Check(!TextPlacement.SimilarText("You must collect the item","You must not collect the item"),"Negation classified as noise");
+var balanced=new AutomaticPlacementTracker();
+Check(balanced.Observe([longA],0).Count==0&&balanced.Current.Count==0,"Premature confirmation");
+Check(balanced.Observe([longA],250).Single()==longA,"Original not confirmed");
+Check(balanced.Observe([longB],500).Single()==longA,"One similar read displaced original");
+Check(balanced.Observe([longB],750).Single()==longA,"Two similar reads displaced original");
+Check(balanced.Observe([longB],1000).Single()==longB,"Genuine change not accepted");
+var strict=new AutomaticPlacementTracker(AutomaticOcrStability.Stable);
+strict.Observe([longA],0);strict.Observe([longA],250);
+Check(strict.Current.Count==0,"Stable accepted two reads");
+Check(strict.Observe([longA],500).Single()==longA,"Stable confirmation missing");
+strict.Observe([longB],750);strict.Observe([longB],1000);strict.Observe([longB],1250);
+Check(strict.Current.Single()==longA,"Stable mode accepted similar change too soon");
+Check(strict.Observe([longB],1500).Single()==longB,"Stable change never accepted");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

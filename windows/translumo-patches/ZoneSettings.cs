@@ -50,6 +50,11 @@ public sealed class ZoneSettings
         RefreshSources();
         sourcePanel.Children.Add(source);
         sourcePanel.Children.Add(new TextBlock{Text=UiText.T("Choose the game window for overlap-free capture. Select the source again after restarting the app.","Pro překlad přes originál zvolte herní okno. Po restartu aplikace zdroj vyberte znovu."),TextWrapping=TextWrapping.Wrap});
+        sourcePanel.Children.Add(new TextBlock{Text=UiText.T("OCR stability","Stabilita OCR")});
+        var stability=new ComboBox{Margin=new Thickness(0,4,0,6),ItemsSource=new[]{
+            UiText.T("Fast","Rychlá"),UiText.T("Balanced","Vyvážená"),UiText.T("Stable","Stabilní")},SelectedIndex=(int)draft.Stability};
+        var similar=new CheckBox{Content=UiText.T("Compare similar OCR results","Porovnávat podobné výsledky OCR"),IsChecked=draft.CompareSimilarText};
+        sourcePanel.Children.Add(stability);sourcePanel.Children.Add(similar);
         root.Children.Add(sourcePanel);
         var history=new CheckBox{Content=UiText.T("Keep original dialogue history","Zachovat historii původního dialogu"),IsChecked=draft.OriginalHistory,Margin=new Thickness(0,4,0,4)};
         root.Children.Add(history);
@@ -88,7 +93,7 @@ public sealed class ZoneSettings
             if(service.IsStarted){status.Text=UiText.T("Stop translation first.","Nejprve zastavte překlad.");return;}
             try{
                 if(invalid)throw new InvalidDataException(UiText.T("Invalid settings preserved: ","Neplatné nastavení zachováno: ")+path);
-                var next=draft with{Mode=mode.SelectedIndex,OriginalHistory=history.IsChecked==true,Gpu=gpu.IsChecked==true,History=manualHistory.IsChecked==true};
+                var next=draft with{Mode=mode.SelectedIndex,OriginalHistory=history.IsChecked==true,Gpu=gpu.IsChecked==true,History=manualHistory.IsChecked==true,Stability=(AutomaticOcrStability)stability.SelectedIndex,CompareSimilarText=similar.IsChecked==true};
                 if(!next.Valid||next.Mode==2&&next.Zones.Count==0)throw new InvalidDataException(UiText.T("Select at least one manual zone.","Vyberte alespoň jednu ruční zónu."));
                 if(next.Mode==1&&source.SelectedItem is not CaptureTarget)throw new InvalidDataException(UiText.T("Select a capture source.","Vyberte zdroj snímání."));
                 Directory.CreateDirectory(Path.GetDirectoryName(path));

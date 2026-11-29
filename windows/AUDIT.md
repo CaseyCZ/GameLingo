@@ -46,3 +46,7 @@ Default processing routes to the actual upstream service, with its original OCR,
 ## Automatic Windows Graphics Capture candidate
 
 Independent implementation using documented Windows SDK interop and existing SharpDX device dependency, not GPL source. Explicit monitor/window choice, process identity and foreground checks, DWM frame bounds, bounded capture dimensions, no desktop fallback, periodic refresh for static/no-frame sources, reconnect with bounded grace, and diagnostic logging. Added core tests for negative monitor origin and capture-health policy. Existing manual and original modes unchanged. WGC runtime, 4K HDR/VRR, output positioning, anti-cheat and performance must be verified on real Windows hardware. The approved redesigned shell is not part of this capture patch.
+
+## Automatic OCR stability
+
+Three persisted stability levels and optional near-text confirmation. Numeric and negation differences do not qualify for additional similar-text confirmation. Exact frame digest avoids repeat OCR; no-new-frame ticks do not add evidence. Added core regression cases. Position stabilization and cache remain enabled as before. Windows OCR only in packaged derivative; Tesseract fallback and independent toggles remain outstanding. Real static/dynamic capture, timing and accuracy need physical acceptance.
