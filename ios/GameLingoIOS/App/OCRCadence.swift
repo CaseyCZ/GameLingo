@@ -23,3 +23,39 @@ struct OCRCadence {
         return max(floor, min(1.5, cost * 1.5))
     }
 }
+
+/// Start-to-start budget. Pressure: 0 normal, 1 constrained, 2 hot, 3 critical.
+enum OCRAdaptiveBudget {
+    static func record(previous: TimeInterval, elapsed: TimeInterval) -> TimeInterval {
+        let old = previous.isFinite ? min(1, max(0, previous)) : 0
+        guard elapsed.isFinite, elapsed >= 0 else { return old }
+        let cost = min(1, elapsed)
+        return old == 0 ? cost : old * 0.75 + cost * 0.25
+    }
+    static func interval(base: TimeInterval, recentCost: TimeInterval,
+                         pressure: Int, zones: Int = 1) -> TimeInterval {
+        let floor = base.isFinite ? min(1.5, max(0.05, base)) : 0.6
+        let cost = recentCost.isFinite ? min(1, max(0, recentCost)) : 0
+        // Limit round-robin delay under normal conditions. Heat overrides it.
+        let cap = max(floor, min(1.5, 4.0 / Double(max(1, min(10, zones)))))
+        let thermalFloor: TimeInterval = pressure >= 3 ? 1.5 : pressure == 2 ? 1 : pressure == 1 ? 0.6 : 0
+        return max(thermalFloor, max(floor, min(cap, cost * 1.5)))
+    }
+    static func allowsRetry(pressure: Int, recentCost: TimeInterval) -> Bool {
+        pressure == 0 && recentCost.isFinite && recentCost >= 0 && recentCost < 0.20
+    }
+    static func devicePressure() -> Int {
+        #if os(iOS) || os(macOS)
+        let info = ProcessInfo.processInfo
+        switch info.thermalState {
+        case .critical: return 3
+        case .serious: return 2
+        case .fair: return 1
+        case .nominal: return info.isLowPowerMode ? 1 : 0
+        @unknown default: return 1
+        }
+        #else
+        return 0
+        #endif
+    }
+}

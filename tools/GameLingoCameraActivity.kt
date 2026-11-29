@@ -11,7 +11,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Bundle
-import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Size
 import android.view.Gravity
@@ -299,6 +298,7 @@ class GameLingoCameraActivity : ComponentActivity() {
     @Volatile private var running = false
     private var lastSample = 0L // analysis worker only
     @Volatile private var analysisCost = 0L
+    private val ocrPressure by lazy { GameLingoOCRDevicePressure(this) }
     @Volatile private var stableFrames = 0
     private var previousOCR = "" // main thread
     private var provider: ProcessCameraProvider? = null
@@ -764,7 +764,9 @@ class GameLingoCameraActivity : ComponentActivity() {
     private fun analyze(frame: ImageProxy, token: Int) {
         val now = SystemClock.elapsedRealtime()
         val base = if (region.full) 350L else 450L
-        val sampleInterval = if (region.full) maxOf(base, analysisCost * 5 / 4, if (stableFrames >= 3) 550L else base).coerceAtMost(700L) else base
+        val pressure = ocrPressure.level(now)
+        val floor = if (region.full && stableFrames >= 3) maxOf(base,550L) else base
+        val sampleInterval = GameLingoOCRAdaptiveBudget.interval(floor,analysisCost,pressure)
         if (!running || token != generation || now - lastSample < sampleInterval || !ocrBusy.compareAndSet(false, true)) {
             frame.close(); return
         }
@@ -787,7 +789,7 @@ class GameLingoCameraActivity : ComponentActivity() {
                 fun validFrame() = running && token == generation && current == configRevision && !isFinishing
                 fun finishFrame(refinedIndex: Int = -1, refinedText: String? = null) {
                 if (cropped !== bitmap) cropped.recycle()
-                analysisCost = (analysisCost * 7 + (SystemClock.elapsedRealtime() - now) * 3) / 10
+                analysisCost = GameLingoOCRAdaptiveBudget.record(analysisCost,SystemClock.elapsedRealtime()-now)
                 if (!validFrame()) {
                     bitmap.recycle(); ocrBusy.set(false); return
                 }
@@ -870,7 +872,7 @@ class GameLingoCameraActivity : ComponentActivity() {
                 // At most one additional asynchronous recognition, only when the
                 // first OCR was quick and a single weak line has usable geometry.
                 if (validFrame() && task.isSuccessful &&
-                    (getSystemService(POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == false &&
+                    GameLingoOCRAdaptiveBudget.allowsRetry(ocrPressure.level(SystemClock.elapsedRealtime()),analysisCost) &&
                     SystemClock.elapsedRealtime() - now < 200L) {
                     for ((index, block) in task.result.textBlocks.take(20).withIndex()) {
                         val line = block.lines.singleOrNull() ?: continue

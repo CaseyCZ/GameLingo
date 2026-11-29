@@ -75,6 +75,24 @@ class GameLingoOCRCadenceTest {
         assertEquals(1, GameLingoOCRCadence.standaloneRegion(true,false,2,9999))
         assertEquals(2, GameLingoOCRCadence.standaloneRegion(false,true,0,0))
     }
+    @Test fun adaptiveBudgetUsesMeasuredCostAndThermalPressure() {
+        val b = GameLingoOCRAdaptiveBudget
+        assertEquals(280L,b.interval(280,0,0))
+        assertEquals(900L,b.interval(280,600,0))
+        assertEquals(400L,b.interval(280,900,0,10))
+        assertEquals(600L,b.interval(600,900,0,10))
+        assertEquals(600L,b.interval(280,0,1))
+        assertEquals(1000L,b.interval(280,0,2))
+        assertEquals(1500L,b.interval(280,0,3))
+        assertEquals(280L,b.interval(280,-1,0))
+        assertEquals(1000L,b.record(0,2000))
+        assertEquals(700L,b.record(800,400))
+        assertEquals(500L,b.record(500,-1))
+        assertTrue(b.allowsRetry(0,199))
+        assertFalse(b.allowsRetry(0,200))
+        assertFalse(b.allowsRetry(1,0))
+        assertFalse(b.allowsRetry(0,-1))
+    }
     @Test fun automaticZoneCadenceUsesSelectedSpeed() {
         for (phone in listOf(true, false)) {
             assertTrue(GameLingoOCRCadence.automaticZones("classic", phone) >

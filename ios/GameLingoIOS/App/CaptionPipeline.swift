@@ -113,6 +113,7 @@ actor CaptionPipeline {
         automaticLanes.removeAll()
         nextAutomaticZone = 0
         lastAutomaticAttempt = -.infinity
+        automaticRecentCost = 0
         lastText = ""
         dialogueStability.reset()
         lastRead = nil
@@ -155,6 +156,7 @@ actor CaptionPipeline {
     private var automaticLanes: [UUID: AutomaticLane] = [:]
     private var nextAutomaticZone = 0
     private var lastAutomaticAttempt: TimeInterval = -.infinity
+    private var automaticRecentCost: TimeInterval = 0
 
 
     /// One actual crop per invocation, round-robin across enabled regions.
@@ -167,7 +169,10 @@ actor CaptionPipeline {
         let enabled = zones.filter { $0.enabled && $0.valid }
         guard !enabled.isEmpty else { return nil }
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastAutomaticAttempt >= mode.minimumOCRInterval else { return nil }
+        let pressure = OCRAdaptiveBudget.devicePressure()
+        let interval = OCRAdaptiveBudget.interval(base: mode.minimumOCRInterval,
+            recentCost: automaticRecentCost, pressure: pressure, zones: enabled.count)
+        guard now - lastAutomaticAttempt >= interval else { return nil }
         let image = CIImage(cvPixelBuffer: buffer)
         let e = image.extent
         for offset in 0..<enabled.count {
@@ -176,11 +181,15 @@ actor CaptionPipeline {
             let roi = CGRect(x: zone.rect.minX, y: 1-zone.rect.maxY,
                              width: zone.rect.width, height: zone.rect.height)
             var lane = automaticLanes[zone.id] ?? AutomaticLane()
-            guard now - lane.lastAttempt >= mode.minimumOCRInterval else { continue }
+            guard now - lane.lastAttempt >= interval else { continue }
             let fingerprint = OCRFrameFingerprint.read(buffer, visionROI: roi)
             guard lane.gate.shouldRead(fingerprint, now: now) else { continue }
             lane.lastAttempt = now
             lastAutomaticAttempt = now
+            defer {
+                automaticRecentCost = OCRAdaptiveBudget.record(previous: automaticRecentCost,
+                    elapsed: ProcessInfo.processInfo.systemUptime - now)
+            }
             nextAutomaticZone = (index + 1) % enabled.count
             automaticLanes[zone.id] = lane
             let crop = CGRect(x: e.minX + e.width * roi.minX, y: e.minY + e.height * roi.minY,
@@ -197,7 +206,8 @@ actor CaptionPipeline {
                 automaticLanes[zone.id] = lane
                 let observations = request.results ?? []
                 let refined: String?
-                if observations.count == 1, let item = observations.first,
+                if OCRAdaptiveBudget.allowsRetry(pressure: pressure, recentCost: automaticRecentCost),
+                   observations.count == 1, let item = observations.first,
                    let original = item.topCandidates(1).first {
                     refined = GameLingoOCRPreprocessor.refinedVisionText(item, original: original, crop: local, request: request, started: now, context: automaticColorContext)
                 } else { refined = nil }

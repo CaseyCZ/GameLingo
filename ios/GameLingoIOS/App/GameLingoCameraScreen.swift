@@ -562,11 +562,14 @@ private final class GLCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBuf
         let now = ProcessInfo.processInfo.systemUptime
         let wholeImage = region == CGRect(x: 0, y: 0, width: 1, height: 1)
         let base = wholeImage ? 0.35 : 0.45
-        let interval = wholeImage ? min(0.7, max(base, max(analysisCost * 1.25, stableFrames >= 3 ? 0.55 : base))) : base
+        let pressure = OCRAdaptiveBudget.devicePressure()
+        let floor = wholeImage && stableFrames >= 3 ? max(base, 0.55) : base
+        let interval = OCRAdaptiveBudget.interval(base: floor, recentCost: analysisCost, pressure: pressure)
         guard running, now - lastRead >= interval,
               let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastRead = now
-        defer { analysisCost = analysisCost * 0.7 + (ProcessInfo.processInfo.systemUptime - now) * 0.3 }
+        defer { analysisCost = OCRAdaptiveBudget.record(previous: analysisCost,
+            elapsed: ProcessInfo.processInfo.systemUptime - now) }
         autoreleasepool {
         let image = CIImage(cvPixelBuffer: buffer)
         guard let cg = context.createCGImage(image, from: image.extent) else { return }
@@ -600,7 +603,7 @@ private final class GLCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBuf
                 guard var recognized = observation.topCandidates(1).first,
                       !recognized.string.isEmpty, remaining > 0 else { continue }
                 if wholeImage && !attemptedRectification && recognized.confidence < 0.75 &&
-                    !ProcessInfo.processInfo.isLowPowerMode &&
+                    OCRAdaptiveBudget.allowsRetry(pressure: pressure, recentCost: analysisCost) &&
                     ProcessInfo.processInfo.systemUptime - now < 0.20 {
                     if let refined = rectifiedText(observation, original: recognized, image: image, request: request,
                                                    attempted: &attemptedRectification) {
@@ -608,7 +611,8 @@ private final class GLCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBuf
                     }
                 }
                 var filteredText: String?
-                if observations.count == 1 && !attemptedRectification &&
+                if OCRAdaptiveBudget.allowsRetry(pressure: pressure, recentCost: analysisCost) &&
+                    observations.count == 1 && !attemptedRectification &&
                     recognized.confidence > 0 && recognized.confidence < 0.75 {
                     let e = image.extent
                     let roi = request.regionOfInterest

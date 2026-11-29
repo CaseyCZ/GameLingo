@@ -51,3 +51,26 @@ internal object GameLingoCaptureWatchdog {
         else -> "Bez zjištěného výpadku"
     }
 }
+
+/** Start-to-start scheduling; the existing busy gate still owns the reader. */
+internal object GameLingoOCRAdaptiveBudget {
+    fun record(previousMs: Long, elapsedMs: Long): Long {
+        val old = previousMs.coerceIn(0L,1000L)
+        if (elapsedMs < 0L) return old
+        val cost = elapsedMs.coerceAtMost(1000L)
+        return if (old == 0L) cost else (old*3 + cost)/4
+    }
+    fun interval(baseMs: Long, recentCostMs: Long, pressure: Int, zones: Int = 1): Long {
+        val floor = baseMs.coerceIn(50L,1500L)
+        val cap = maxOf(floor,minOf(1500L,4000L/zones.coerceIn(1,10)))
+        val thermalFloor = when {
+            pressure >= 3 -> 1500L
+            pressure == 2 -> 1000L
+            pressure == 1 -> 600L
+            else -> 0L
+        }
+        return maxOf(thermalFloor,floor,minOf(cap,recentCostMs.coerceIn(0L,1000L)*3/2))
+    }
+    fun allowsRetry(pressure: Int, recentCostMs: Long): Boolean =
+        pressure == 0 && recentCostMs in 0L until 200L
+}

@@ -172,3 +172,25 @@ internal class GameLingoPerformance {
         return "[Diagnostika paměť: ${pss?.let { "$it MiB PSS" } ?: "nedostupná"}; thermal=$state]"
     }
 }
+
+/** Cached power/thermal state: no binder call on every video frame. */
+internal class GameLingoOCRDevicePressure(context: Context) {
+    private val power = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    private var sampledAt: Long? = null
+    private var cached = 0
+    @Synchronized fun level(now: Long): Int {
+        val last = sampledAt
+        if (last != null && now >= last && now-last < 1000L) return cached
+        val lowPower = runCatching { power?.isPowerSaveMode }.getOrNull()
+        val thermal = if (Build.VERSION.SDK_INT >= 29)
+            runCatching { power?.currentThermalStatus }.getOrNull() else null
+        cached = when {
+            thermal != null && thermal >= 4 -> 3
+            thermal == 3 -> 2
+            thermal == 2 || lowPower != false -> 1
+            else -> 0
+        }
+        sampledAt = now
+        return cached
+    }
+}

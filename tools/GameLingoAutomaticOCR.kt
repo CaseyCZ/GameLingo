@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.os.SystemClock
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -27,7 +26,11 @@ internal class GameLingoAutomaticOCR(
     private val busy=AtomicBoolean(false)
     private val frameAt=AtomicLong(0)
     private val lastAttempt=AtomicLong(0)
-    private val intervalMs = GameLingoOCRCadence.automaticZones(GameLingoOCRConfig.mode, !GameLingoTVUi.isTV(context))
+    private val baseIntervalMs = GameLingoOCRCadence.automaticZones(GameLingoOCRConfig.mode, !GameLingoTVUi.isTV(context))
+    private val pressure = GameLingoOCRDevicePressure(context)
+    @Volatile private var recentCostMs = 0L
+    private fun intervalMs(now: Long) = GameLingoOCRAdaptiveBudget.interval(
+        baseIntervalMs, recentCostMs, pressure.level(now), enabled.size)
     private val source=GameLingoLanguages.game(context)
     private val target=GameLingoLanguages.target(context)
     private val translator=Prekladac(context,target,source)
@@ -57,7 +60,7 @@ internal class GameLingoAutomaticOCR(
     init { ui.post(tick) }
     fun alive()=!closed.get() && valid()
     fun readyForFrame() = alive() && enabled.isNotEmpty() && !busy.get() &&
-        SystemClock.elapsedRealtime()-lastAttempt.get() >= intervalMs
+        SystemClock.elapsedRealtime().let { it-lastAttempt.get() >= intervalMs(it) }
     fun close() {
         if(!closed.compareAndSet(false,true))return
         ui.removeCallbacks(tick)
@@ -69,7 +72,7 @@ internal class GameLingoAutomaticOCR(
         val now=SystemClock.elapsedRealtime()
         frameAt.set(now)
         aspect=(w.toFloat()/h).coerceIn(.5f,4f)
-        if(enabled.isEmpty()||now-lastAttempt.get()<intervalMs||!busy.compareAndSet(false,true))return
+        if(enabled.isEmpty()||now-lastAttempt.get()<intervalMs(now)||!busy.compareAndSet(false,true))return
         lastAttempt.set(now)
         var bitmap:Bitmap?=null
         try {
@@ -130,14 +133,17 @@ internal class GameLingoAutomaticOCR(
                     translate(SystemClock.elapsedRealtime())
                 } catch (_: Exception) {
                     // A malformed or failed recognition never replaces a zone.
-                } finally { image.recycle();busy.set(false) }
+                } finally {
+                    recentCostMs = GameLingoOCRAdaptiveBudget.record(recentCostMs,SystemClock.elapsedRealtime()-now)
+                    image.recycle();busy.set(false)
+                }
                 }
                 // At most one retry per selected zone; retain original geometry.
                 // Busy remains set and the original bitmap remains live until
                 // the retry completes, including failure and cancellation.
                 if (alive() && task.isSuccessful &&
                     SystemClock.elapsedRealtime()-now < 150L &&
-                    (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == false) {
+                    GameLingoOCRAdaptiveBudget.allowsRetry(pressure.level(SystemClock.elapsedRealtime()),recentCostMs)) {
                     val line = task.result.textBlocks.flatMap { it.lines }.singleOrNull()
                         ?.takeIf { GameLingoYellowOCRFilter.keepsAutomaticDialogue(it.text,
                             GameLingoOCRConfig.filterMenuText, GameLingoOCRConfig.ignoredBlueEntries) }

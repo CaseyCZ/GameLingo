@@ -306,13 +306,13 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                     "self.translationRequest == request", "self.previousVisible.contains(original)",
                     "self.overlayCache[$0.text] == nil", "cacheOrder.removeFirst()",
                     "private let textRequest = VNRecognizeTextRequest()", "autoreleasepool {",
-                    "min(0.7, max(base", "stableFrames >= 3 ? 0.55",
+                    "OCRAdaptiveBudget.interval(base: floor", "stableFrames >= 3 ? max(base, 0.55)",
                     "candidate.split(whereSeparator: { $0.isWhitespace })"):
             self.assertIn(key, ios)
         for key in ("visible.intersect(previousVisible)", "request == translationRequest",
                     "original in previousVisible", "it.text !in overlayCache",
                     "overlayCache.keys.firstOrNull()", "output.post { next() }",
-                    "analysisCost * 5 / 4", "coerceAtMost(700L)", "Bitmap.createScaledBitmap",
+                    "GameLingoOCRAdaptiveBudget.interval(floor,analysisCost,pressure)", "GameLingoOCRAdaptiveBudget.record", "Bitmap.createScaledBitmap",
                     "if (fallback !== bitmap) bitmap.recycle()", "normalized(candidate) == normalized(text)"):
             self.assertIn(key, android)
 
@@ -1417,7 +1417,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         engine = code(TOOLS/"GameLingoAutomaticOCR.kt")
         standalone = code(TOOLS/"GameLingoScreenTranslationService.kt")
         settings = code(TOOLS/"GameLingoOCRSettings.kt")
-        self.assertIn("lastAutomaticAttempt >= mode.minimumOCRInterval", pipeline)
+        self.assertIn("lastAutomaticAttempt >= interval", pipeline)
+        self.assertIn("OCRAdaptiveBudget.interval(base: mode.minimumOCRInterval", pipeline)
         self.assertIn("minimumHeight: minBlueHeight, mode: ocrMode", model)
         self.assertIn("GameLingoOCRCadence.automaticZones(GameLingoOCRConfig.mode", engine)
         self.assertIn("GameLingoOCRCadence.automaticZones(GameLingoOCRConfig.mode, false)", standalone)
