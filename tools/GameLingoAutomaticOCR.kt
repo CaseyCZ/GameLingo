@@ -126,7 +126,7 @@ internal class GameLingoAutomaticOCR(
                         block.copy(background=colors.first,ink=colors.second)
                     }
                     tracker.observe(zone.id,blocks,SystemClock.elapsedRealtime())
-                    lane.confirming=tracker.tracks.any { it.zone==zone.id&&it.confirmations<2 }
+                    lane.confirming=tracker.tracks.any { it.zone==zone.id&&(it.confirmations<2||it.missingSince!=null) }
                     lane.gate.record(hash,now)
                     publish(SystemClock.elapsedRealtime())
                     translate(SystemClock.elapsedRealtime())
@@ -237,7 +237,7 @@ internal class GameLingoAutomaticOCR(
                 translating=false
                 if(!alive())return@post
                 val at=SystemClock.elapsedRealtime()
-                if(tracker.tracks.any{it.id==t.id&&it.missingSince==null&&at-it.seen<=5000L}){
+                if(tracker.tracks.any{it.id==t.id&&it.missingSince==null}){
                     if(!value.isNullOrBlank() && !GameLingoOCRConfig.expired(context, at-now)) {
                         val corrected = GameLingoGlossaryStore.apply(context,t.block.text,value,source,target)
                         translations[t.id] = corrected

@@ -31,21 +31,11 @@ internal class GameLingoAutomaticTracker {
     val tracks: List<Track> get() = current
     fun clear() { current = emptyList() }
     fun expire(now: Long) {
-        current = current.filter { track ->
-            now >= track.seen && now-track.seen <= 5000L &&
-                (track.missingSince?.let { now >= it && now-it < 800L } ?: true)
-        }
+        // No lifetime limit for visible text; source loss is handled by the frame watchdog.
+        current = current.filter { now >= it.seen && (it.missingSince?.let { since -> now >= since } ?: true) }
     }
     fun observe(zone: String, blocks: List<AutoBlock>, now: Long) {
         expire(now)
-        // Brief blur must not flicker a confirmed translation. Unconfirmed
-        // noise is removed immediately; missing tracks cannot start OCR output.
-        if (blocks.isEmpty()) {
-            current = current.filter { it.zone != zone || it.confirmations >= 2 }.map {
-                if (it.zone == zone && it.missingSince == null) it.copy(missingSince=now) else it
-            }
-            return
-        }
         val previous = current.filter { it.zone == zone }.toMutableList()
         val next = current.filter { it.zone != zone }.toMutableList()
         for (raw in blocks.take(8)) {
@@ -57,6 +47,16 @@ internal class GameLingoAutomaticTracker {
             val index = previous.indexOfFirst { same(it.block,block) }
             next += if(index >= 0) previous.removeAt(index).let { it.copy(block=stabilized(it.block,block),confirmations=min(2,it.confirmations+1),seen=now,missingSince=null) }
                 else Track(UUID.randomUUID().toString(),zone,block,1,now)
+        }
+        // Missing blocks are retired only by a later successful OCR observation
+        // of the same zone, not by an elapsed timer or another zone's update.
+        val observed = next.filter { it.zone == zone }
+        for (old in previous) {
+            if (next.size >= 64) break
+            if (old.confirmations < 2 || observed.any { it.block.rect.overlaps(old.block.rect) }) continue
+            val since = old.missingSince
+            if (since != null && now-since >= 800L) continue
+            next += old.copy(missingSince=since ?: now)
         }
         current=next
     }

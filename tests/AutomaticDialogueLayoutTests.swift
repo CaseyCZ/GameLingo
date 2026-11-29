@@ -86,6 +86,8 @@ import CoreGraphics
         tracker.observe(zone: zone, blocks: [], now: 4)
         tracker.observe(zone: zone, blocks: [], now: 4.3)
         tracker.expire(now: 4.81)
+        precondition(tracker.tracks.count == 4) // elapsed time is not a new OCR observation
+        tracker.observe(zone: zone, blocks: [], now: 4.9)
         precondition(tracker.tracks.count == 1 && tracker.tracks[0].zone == other)
         var textTracker = AutomaticBlockTracker()
         func withText(_ text: String) -> AutomaticDialogueLayout.Block {
@@ -101,7 +103,27 @@ import CoreGraphics
         textTracker.observe(zone: zone, blocks: [], now: 3.1)
         precondition(textTracker.tracks.isEmpty)
         tracker.expire(now: 8)
+        precondition(tracker.tracks.count == 1)
+        tracker.reset()
         precondition(tracker.tracks.isEmpty)
+        // A mission can remain on screen for an entire match, even if other
+        // zones monopolize OCR or the scheduler skips an unchanged frame.
+        var mission = AutomaticBlockTracker()
+        let quest = blocks[0]
+        let second = blocks[1]
+        mission.observe(zone: zone, blocks: [quest, second], now: 10)
+        mission.observe(zone: zone, blocks: [quest, second], now: 11)
+        let questID = mission.tracks.first { $0.block.text == quest.text }!.id
+        mission.expire(now: 1811)
+        precondition(mission.tracks.count == 2)
+        mission.observe(zone: zone, blocks: [second], now: 1812)
+        mission.expire(now: 1815)
+        precondition(mission.tracks.contains { $0.id == questID })
+        mission.observe(zone: zone, blocks: [quest, second], now: 1816)
+        precondition(mission.tracks.contains { $0.id == questID && $0.missingSince == nil })
+        mission.observe(zone: zone, blocks: [second], now: 1817)
+        mission.observe(zone: zone, blocks: [second], now: 1818)
+        precondition(mission.tracks.count == 1 && mission.tracks[0].block.text == second.text)
         print("AUTOMATIC_DIALOGUE_LAYOUT_TESTS passed")
     }
 }

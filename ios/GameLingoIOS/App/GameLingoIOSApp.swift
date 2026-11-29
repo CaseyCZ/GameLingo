@@ -1152,8 +1152,7 @@ final class CaptionAppModel: ObservableObject {
         for track in automaticTracker.tracks where automaticTasks.count < 2 {
             let id = track.id
             guard track.confirmations >= 2, track.missingSince == nil, automaticTranslations[id] == nil,
-                  automaticTasks[id] == nil, now >= (automaticRetries[id] ?? 0),
-                  now - track.lastSeen <= AutomaticBlockTracker.staleAfter else { continue }
+                  automaticTasks[id] == nil, now >= (automaticRetries[id] ?? 0) else { continue }
             let original = track.block.text
             automaticTasks[id] = Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -1164,7 +1163,7 @@ final class CaptionAppModel: ObservableObject {
                 else { return }
                 self.automaticTasks.removeValue(forKey: id)
                 let finished = ProcessInfo.processInfo.systemUptime
-                if current.missingSince == nil, finished - current.lastSeen <= AutomaticBlockTracker.staleAfter,
+                if current.missingSince == nil,
                    (!self.skipOldTranslations || finished - now <= self.maxTranslationAge),
                    case .success(let raw) = outcome, !raw.isEmpty {
                     let corrected = self.glossaryTranslation(original: original, translated: raw,

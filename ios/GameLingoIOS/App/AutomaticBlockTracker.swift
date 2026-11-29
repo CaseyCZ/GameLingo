@@ -14,7 +14,7 @@ struct AutomaticBlockTracker {
     }
     private(set) var tracks: [Track] = []
     static let maxTracks = 64
-    static let staleAfter: TimeInterval = 5
+    static let disappearanceGrace: TimeInterval = 0.8
     static func normalized(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
@@ -50,22 +50,12 @@ struct AutomaticBlockTracker {
     }
     mutating func reset() { tracks.removeAll() }
     mutating func expire(now: TimeInterval) {
-        tracks.removeAll {
-            now < $0.lastSeen || now - $0.lastSeen > Self.staleAfter ||
-                ($0.missingSince.map { now < $0 || now - $0 >= 0.8 } ?? false)
-        }
+        // Wall time alone is not evidence of disappearance. The video/session
+        // watchdog separately clears the tracker when the source disconnects.
+        tracks.removeAll { now < $0.lastSeen || ($0.missingSince.map { now < $0 } ?? false) }
     }
     mutating func observe(zone: UUID, blocks: [AutomaticDialogueLayout.Block], now: TimeInterval) {
         expire(now: now)
-        // A single successful empty read may be motion blur. Preserve only
-        // confirmed tracks for a bounded interval; never refresh lastSeen.
-        if blocks.isEmpty {
-            for i in tracks.indices where tracks[i].zone == zone && tracks[i].confirmations >= 2 {
-                if tracks[i].missingSince == nil { tracks[i].missingSince = now }
-            }
-            tracks.removeAll { $0.zone == zone && $0.confirmations < 2 }
-            return
-        }
         var previous = tracks.filter { $0.zone == zone }
         tracks.removeAll { $0.zone == zone }
         for raw in blocks.prefix(8) where tracks.count < Self.maxTracks {
@@ -90,6 +80,16 @@ struct AutomaticBlockTracker {
             } else {
                 tracks.append(Track(id: UUID(), zone: zone, block: block, confirmations: 1, lastSeen: now))
             }
+        }
+        // Preserve a confirmed block missed by a single OCR read, including
+        // partial reads of a zone. A different block in its place is a change.
+        let observed = tracks.filter { $0.zone == zone }
+        for var old in previous where old.confirmations >= 2 && tracks.count < Self.maxTracks {
+            guard !observed.contains(where: { Self.overlaps($0.block.rect, old.block.rect) }) else { continue }
+            if let since = old.missingSince {
+                if now - since >= Self.disappearanceGrace { continue }
+            } else { old.missingSince = now }
+            tracks.append(old)
         }
     }
 }
