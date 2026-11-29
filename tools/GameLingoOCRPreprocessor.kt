@@ -8,6 +8,43 @@ internal object GameLingoOCRPreprocessor {
         val spread: Int get() = high - low
     }
 
+    // Initial safety bounds, shared with Swift; not measured OCR thresholds.
+    const val TARGET_SPREAD = 144
+    const val MINIMUM_SPREAD = 12
+    const val MINIMUM_SAMPLES = 16
+    const val MAXIMUM_GAIN_Q8 = 512 // 2x
+    const val MAXIMUM_BRIGHTNESS_SHIFT = 24
+
+    class ContrastCurve internal constructor(midpoint: Int, val gainQ8: Int, val brightnessShift: Int) {
+        private val table = IntArray(256) { value ->
+            (midpoint + brightnessShift + (value - midpoint) * gainQ8 / 256).coerceIn(0, 255)
+        }
+
+        fun map(value: Int): Int = table[value.coerceIn(0, 255)]
+
+        /** Preserve alpha and RGB channel differences unless a channel clips. */
+        fun apply(argb: Int): Int {
+            val before = luminance(argb)
+            val delta = table[before] - before
+            val r = (((argb ushr 16) and 255) + delta).coerceIn(0, 255)
+            val g = (((argb ushr 8) and 255) + delta).coerceIn(0, 255)
+            val b = ((argb and 255) + delta).coerceIn(0, 255)
+            return (argb and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or b
+        }
+    }
+
+    /** No candidate for flat, undersampled, invalid or high-contrast crops.
+     * The caller must retain the original OCR result. */
+    fun contrastCurve(profile: LuminanceProfile): ContrastCurve? {
+        if (profile.sampleCount !in MINIMUM_SAMPLES..(SAMPLE_AXIS_LIMIT * SAMPLE_AXIS_LIMIT) ||
+            profile.low !in 0..255 || profile.high !in 0..255 ||
+            profile.spread !in (MINIMUM_SPREAD until TARGET_SPREAD)) return null
+        val midpoint = (profile.low + profile.high) / 2
+        val gain = minOf(MAXIMUM_GAIN_Q8, TARGET_SPREAD * 256 / profile.spread)
+        val shift = (128 - midpoint).coerceIn(-MAXIMUM_BRIGHTNESS_SHIFT, MAXIMUM_BRIGHTNESS_SHIFT)
+        return ContrastCurve(midpoint, gain, shift)
+    }
+
     /** ARGB/RGB integer luminance; alpha is deliberately ignored. */
     fun luminance(argb: Int): Int {
         val r = (argb ushr 16) and 255

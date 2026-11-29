@@ -31,6 +31,28 @@ struct OCRPreprocessorTests {
             return 0xFF808080
         }
         precondition(samples == 4096 && large?.sampleCount == 4096)
-        print("OCRPreprocessor: luminance, robust percentiles and bounded sampling passed")
+        // Identical fixtures on both platforms. Low contrast must be expanded,
+        // brightness bounded, and flat/high-contrast images left alone.
+        let curve = P.contrastCurve(for: .init(sampleCount: 4096, low: 64, high: 128))!
+        precondition(curve.gainQ8 == 512 && curve.brightnessShift == 24)
+        precondition(curve.map(64) == 56 && curve.map(128) == 184)
+        precondition(curve.apply(0x80404040) == 0x80383838)
+        precondition(curve.apply(0xFF604020) == 0xFF5E3E1E)
+        precondition(curve.map(0) == 0 && curve.map(255) == 255)
+        let dark = P.contrastCurve(for: .init(sampleCount: 16, low: 10, high: 30))!
+        precondition(dark.brightnessShift == 24 && dark.map(10) == 24 && dark.map(30) == 64)
+        let bright = P.contrastCurve(for: .init(sampleCount: 16, low: 190, high: 230))!
+        precondition(bright.brightnessShift == -24 && bright.map(190) == 146 && bright.map(230) == 226)
+        for rejected in [(15, 64, 128), (4097, 64, 128), (16, 40, 40), (16, 40, 51),
+                         (16, 0, 144), (16, 0, 255), (16, -1, 64), (16, 0, 256),
+                         (16, 200, 50), (16, Int.min, Int.max)] {
+            precondition(P.contrastCurve(for: .init(sampleCount: rejected.0, low: rejected.1, high: rejected.2)) == nil)
+        }
+        for candidate in [curve, dark, bright] {
+            for value in 1...255 {
+                precondition(candidate.map(UInt8(value)) >= candidate.map(UInt8(value - 1)))
+            }
+        }
+        print("OCRPreprocessor: bounded analysis and adaptive contrast passed")
     }
 }

@@ -12,6 +12,53 @@ enum GameLingoOCRPreprocessor {
         var spread: Int { high - low }
     }
 
+    // Conservative candidate parameters, shared with Kotlin. These are
+    // initial safety bounds, not measured OCR-quality thresholds.
+    static let targetSpread = 144
+    static let minimumSpread = 12
+    static let minimumSamples = 16
+    static let maximumGainQ8 = 512 // 2x
+    static let maximumBrightnessShift = 24
+
+    struct ContrastCurve {
+        let gainQ8: Int
+        let brightnessShift: Int
+        private let table: [UInt8]
+
+        fileprivate init(midpoint: Int, gainQ8: Int, brightnessShift: Int) {
+            self.gainQ8 = gainQ8
+            self.brightnessShift = brightnessShift
+            table = (0...255).map { value in
+                UInt8(clamping: midpoint + brightnessShift + (value - midpoint) * gainQ8 / 256)
+            }
+        }
+
+        func map(_ value: UInt8) -> UInt8 { table[Int(value)] }
+
+        /// Apply a shared RGB offset derived from luminance; preserve alpha and
+        /// channel differences except where an RGB channel reaches its limit.
+        func apply(_ argb: UInt32) -> UInt32 {
+            let before = GameLingoOCRPreprocessor.luminance(argb)
+            let delta = Int(table[before]) - before
+            let r = UInt32(UInt8(clamping: Int((argb >> 16) & 255) + delta))
+            let g = UInt32(UInt8(clamping: Int((argb >> 8) & 255) + delta))
+            let b = UInt32(UInt8(clamping: Int(argb & 255) + delta))
+            return (argb & 0xFF000000) | (r << 16) | (g << 8) | b
+        }
+    }
+
+    /// Return no candidate for flat, undersampled, invalid or already
+    /// high-contrast crops. The caller must retain the original OCR result.
+    static func contrastCurve(for profile: LuminanceProfile) -> ContrastCurve? {
+        guard (minimumSamples...(sampleAxisLimit * sampleAxisLimit)).contains(profile.sampleCount),
+              (0...255).contains(profile.low), (0...255).contains(profile.high),
+              (minimumSpread..<targetSpread).contains(profile.spread) else { return nil }
+        let midpoint = (profile.low + profile.high) / 2
+        let gain = min(maximumGainQ8, targetSpread * 256 / profile.spread)
+        let shift = min(maximumBrightnessShift, max(-maximumBrightnessShift, 128 - midpoint))
+        return ContrastCurve(midpoint: midpoint, gainQ8: gain, brightnessShift: shift)
+    }
+
     /// ARGB/RGB integer luminance; alpha is deliberately ignored.
     static func luminance(_ argb: UInt32) -> Int {
         let r = Int((argb >> 16) & 255)

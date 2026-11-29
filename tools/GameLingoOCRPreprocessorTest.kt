@@ -38,6 +38,36 @@ class GameLingoOCRPreprocessorTest {
         assertEquals(0, outliers!!.spread)
     }
 
+    @Test fun adaptiveContrastAndBrightnessMatchesSwift() {
+        val p = GameLingoOCRPreprocessor
+        val curve = p.contrastCurve(GameLingoOCRPreprocessor.LuminanceProfile(4096, 64, 128))!!
+        assertEquals(512, curve.gainQ8)
+        assertEquals(24, curve.brightnessShift)
+        assertEquals(56, curve.map(64))
+        assertEquals(184, curve.map(128))
+        assertEquals(0x80383838.toInt(), curve.apply(0x80404040.toInt()))
+        assertEquals(0xFF5E3E1E.toInt(), curve.apply(0xFF604020.toInt()))
+        assertEquals(0, curve.map(0))
+        assertEquals(255, curve.map(255))
+        val dark = p.contrastCurve(GameLingoOCRPreprocessor.LuminanceProfile(16, 10, 30))!!
+        assertEquals(24, dark.brightnessShift)
+        assertEquals(24, dark.map(10))
+        assertEquals(64, dark.map(30))
+        val bright = p.contrastCurve(GameLingoOCRPreprocessor.LuminanceProfile(16, 190, 230))!!
+        assertEquals(-24, bright.brightnessShift)
+        assertEquals(146, bright.map(190))
+        assertEquals(226, bright.map(230))
+        for ((count, low, high) in listOf(Triple(15, 64, 128), Triple(4097, 64, 128),
+            Triple(16, 40, 40), Triple(16, 40, 51), Triple(16, 0, 144), Triple(16, 0, 255),
+            Triple(16, -1, 64), Triple(16, 0, 256), Triple(16, 200, 50),
+            Triple(16, Int.MIN_VALUE, Int.MAX_VALUE))) {
+            assertNull(p.contrastCurve(GameLingoOCRPreprocessor.LuminanceProfile(count, low, high)))
+        }
+        for (candidate in listOf(curve, dark, bright)) {
+            for (value in 1..255) assertTrue(candidate.map(value) >= candidate.map(value - 1))
+        }
+    }
+
     @Test fun largeCropUsesBoundedSamplesWithoutOverflow() {
         var samples = 0
         val max = Int.MAX_VALUE
