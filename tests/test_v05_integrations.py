@@ -22,7 +22,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         camera = code(IOS/"GameLingoCameraScreen.swift")
         home = code(IOS/"GameLingoHome.swift")
         setup = code(IOS/"GameLingoSetupView.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         self.assertIn("AVCaptureDevice.requestAccess(for: .video)", camera)
         self.assertIn("alwaysDiscardsLateVideoFrames = true", camera)
         self.assertIn("request.regionOfInterest", camera)
@@ -131,7 +131,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_automatic_ocr_filters_ignored_lines_before_grouping(self):
         pipeline = code(IOS/"CaptionPipeline.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         automatic = code(TOOLS/"GameLingoAutomaticOCR.kt")
         self.assertIn("filterMenus: filterMenuText, ignoredLines: ignoredBlueLines", model)
         self.assertIn("YellowOCRFilter.keepsAutomaticDialogue(text, filterMenus: filterMenus, ignored: ignored)", pipeline)
@@ -192,13 +192,13 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                        'GameLingoLanguages.translationSettingsBusy()'):
             self.assertIn(marker, settings)
         self.assertIn("GameLingoOCRConfig.expired(context, at-now)", code(TOOLS/"GameLingoAutomaticOCR.kt"))
-        self.assertIn("!self.skipOldTranslations || finished - now <= self.maxTranslationAge", code(IOS/"PlayCaptionIOSApp.swift"))
+        self.assertIn("!self.skipOldTranslations || finished - now <= self.maxTranslationAge", code(IOS/"GameLingoIOSApp.swift"))
 
     def test_advanced_ocr_height_and_geometry_parity(self):
         ui = code(TOOLS/"GameLingoOCRSettings.kt")
         automatic = code(TOOLS/"GameLingoAutomaticOCR.kt")
         pipeline = code(IOS/"CaptionPipeline.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         self.assertIn("GameLingoLanguages.translationSettingsBusy()", ui)
         reset = ui.split('action("Výchozí nastavení OCR"', 1)[1]
         self.assertIn("GameLingoOCRConfig.reset(activity)", reset)
@@ -249,6 +249,17 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("patch_xbox_identity(folder)", code(TOOLS/"wire_android_devices.py"))
         self.assertIn("serverId", remote)
         self.assertIn("serverId", session)
+
+    def test_ios_internal_identity_uses_gamelingo_names(self):
+        self.assertFalse((IOS/"PlayCaptionIOSApp.swift").exists())
+        self.assertFalse((IOS/"PlayCaptionTV.swift").exists())
+        self.assertIn("struct GameLingoIOSApp: App", code(IOS/"GameLingoIOSApp.swift"))
+        self.assertIn("final class GameLingoTVReceiver", code(IOS/"GameLingoTVReceiver.swift"))
+        self.assertIn("struct GameLingoDiscoveredTV", code(IOS/"GameLingoTVReceiver.swift"))
+        self.assertIn("PLAYCAPTION_TV", code(IOS/"GameLingoTVReceiver.swift"))
+        import re
+        for path in IOS.rglob("*.swift"):
+            self.assertIsNone(re.search(r"\bPlayCaption(?:TV|Device|IOSApp)\b", code(path)), str(path))
 
     def test_ps_native_candidate_is_isolated(self):
         import importlib.util
@@ -446,7 +457,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("if (overlaySource != from)", android)
 
     def test_history_records_accepted_camera_and_automatic_results(self):
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         camera = code(IOS/"GameLingoCameraScreen.swift")
         android = code(TOOLS/"GameLingoCameraActivity.kt")
         automatic = code(TOOLS/"GameLingoAutomaticOCR.kt")
@@ -523,7 +534,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         camera = code(IOS/"GameLingoCameraScreen.swift")
         android = code(TOOLS/"GameLingoCameraActivity.kt")
         pipeline = code(IOS/"CaptionPipeline.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         self.assertIn('Text("Automaticky").tag("auto")', camera)
         self.assertIn("NLLanguageRecognizer()", camera)
         self.assertIn("request.supportedRecognitionLanguages()", camera)
@@ -570,7 +581,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('button("Obnovit oblast")', android)
 
     def test_reset_defaults_preserves_profiles_and_pairing(self):
-        ios_model = code(IOS/"PlayCaptionIOSApp.swift")
+        ios_model = code(IOS/"GameLingoIOSApp.swift")
         reset = ios_model.split("func restoreDefaultSettings() {", 1)[1].split(
             '    @Published var status = "Připraveno"', 1)[0]
         self.assertIn("guard !isRunning else { return }", reset)
@@ -764,7 +775,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         tv_profiles = code(TOOLS/"GameLingoTVProfiles.kt")
         tv_settings = code(TOOLS/"GameLingoTVSettings.kt")
         automatic = code(TOOLS/"GameLingoAutomaticConfig.kt")
-        ios = code(IOS/"PlayCaptionIOSApp.swift")
+        ios = code(IOS/"GameLingoIOSApp.swift")
         self.assertIn("if (GameLingoAutomaticConfig.enabled(activity)) GameLingoAutomaticConfig.showZones(activity)", settings)
         self.assertIn("GameLingoOCRSettings.show(activity, ::openModeAreas)", settings)
         self.assertIn("showTranslation(activity, settings, ::openModeAreas, onLanguage)", settings)
@@ -935,7 +946,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         home=code(IOS/"GameLingoHome.swift")
         setup=code(IOS/"GameLingoSetupView.swift")
         device_ui=code(IOS/"GameLingoXboxScreen.swift")
-        model=code(IOS/"PlayCaptionIOSApp.swift")
+        model=code(IOS/"GameLingoIOSApp.swift")
         for entry in (home, setup):
             self.assertIn('GameLingoXboxScreen(devices: devices, auth: model.xbox)', entry)
             self.assertNotIn("XboxRemotePlayView", entry)
@@ -996,7 +1007,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_actual_playstation_not_placeholder(self):
         ps=code(IOS/"PlayStation/GameLingoPlayStation.swift")
         core=code(IOS/"PlayStation/RemotePlaySession.swift")
-        model=code(IOS/"PlayCaptionIOSApp.swift")
+        model=code(IOS/"GameLingoIOSApp.swift")
         native=code(IOS/"PlayStation/TPPlayCore.c")
         for label in ('RemotePlaySession(', 'onDecodedFrame:', 'tp_play_session_create'):
             self.assertIn(label,ps+core+native)
@@ -1009,7 +1020,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('submitLoginPIN(',ps)
 
     def test_live_connection_state_is_backed_by_real_frames(self):
-        model=code(IOS/"PlayCaptionIOSApp.swift")
+        model=code(IOS/"GameLingoIOSApp.swift")
         home=code(IOS/"GameLingoHome.swift")
         self.assertIn("model.isRunning && model.frameCount > 0",home)
         self.assertIn('model.frameCount > 0 ? GLInterfaceText.localized("Snímání aktivní") : GLInterfaceText.localized("Připojuji…")',home)
@@ -1022,7 +1033,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("frameCount = 0",ps)
 
     def test_async_ocr_tasks_cannot_leak_between_remote_play_sessions(self):
-        model=code(IOS/"PlayCaptionIOSApp.swift")
+        model=code(IOS/"GameLingoIOSApp.swift")
         options=model.split("guard let englishChoices = await",1)[1]
         options=options.split("self.lastTranslatedChoiceItems = translated",1)[0]
         self.assertIn("self.sessionRevision == currentSession",options)
@@ -1034,7 +1045,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("processingOCR = false",stopped)
 
     def test_four_regions_and_output_selection(self):
-        model=code(IOS/"PlayCaptionIOSApp.swift")
+        model=code(IOS/"GameLingoIOSApp.swift")
         edit=code(IOS/"SubtitleSettingsView.swift")
         for name in ('manualOCRBox','choicesArea','choicesOutputArea',
                      'outputFont','outputWidth','choicesOutputFont'):
@@ -1045,7 +1056,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('model.lastChoices',code(IOS/"GameLingoHome.swift"))
 
     def test_subtitles_go_only_to_selected_output_and_television(self):
-        model=code(IOS/"PlayCaptionIOSApp.swift")
+        model=code(IOS/"GameLingoIOSApp.swift")
         home=code(IOS/"GameLingoHome.swift")
         relocation=model.split("func relocateActiveChoices() -> Bool", 1)[1]
         relocation=relocation.split("func stop()", 1)[0]
@@ -1060,7 +1071,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("selectedTV.ipAddress", home)
         self.assertIn("previous == .googleTV && output == .phone", home)
         self.assertIn("model.tv.clearOverlays(at: previousIP)",home)
-        tv=code(IOS/"PlayCaptionTV.swift")
+        tv=code(IOS/"GameLingoTVReceiver.swift")
         self.assertIn("clearOverlays(at: oldValue)",tv)
         self.assertIn("func clearOverlays(at address: String)",tv)
         self.assertIn("forceDatagram: true",tv)
@@ -1074,7 +1085,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('GameLingo iOS \\(version)', model)
 
     def test_both_translation_lanes_require_verified_tv_receiver(self):
-        model=code(IOS/"PlayCaptionIOSApp.swift")
+        model=code(IOS/"GameLingoIOSApp.swift")
         self.assertIn("private var verifiedTelevisionOutput: Bool",model)
         self.assertIn("tv.receiverPaired && tv.receiverConnected",model)
         self.assertRegex(model, r"if self\.verifiedTelevisionOutput\s*\{\s*self\.tv\.sendChoices\(")
@@ -1224,7 +1235,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_tv_iphone_pairing_retries_are_identical_and_safe(self):
         receiver=code(TOOLS/"IPhoneTVPairing.kt")
         patch=code(TOOLS/"patch_tv_iphone.py")
-        ios=code(IOS/"PlayCaptionTV.swift")
+        ios=code(IOS/"GameLingoTVReceiver.swift")
         native=code(TOOLS/"redesign_gamelingo.py")
         # Both clients must use one exact protocol, not two superficially
         # similar PIN screens that cannot communicate.
@@ -1286,7 +1297,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("accountGeneration", code(IOS/"XboxAuthorization.swift"))
 
     def test_p0_1_no_unsigned_caption_fallback(self):
-        ios = code(IOS/"PlayCaptionTV.swift")
+        ios = code(IOS/"GameLingoTVReceiver.swift")
         android = code(TOOLS/"GameLingoTVPairing.kt")
         wire = code(TOOLS/"wire_android_devices.py")
         receiver = code(TOOLS/"patch_tv_iphone.py")
@@ -1306,7 +1317,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("GameLingoTVPairing.setLegacyEnabled(a, it)", tv)
 
     def test_p0_2_replay_guard_and_signed_pong(self):
-        ios = code(IOS/"PlayCaptionTV.swift")
+        ios = code(IOS/"GameLingoTVReceiver.swift")
         android = code(TOOLS/"GameLingoTVPairing.kt")
         receiver = code(TOOLS/"IPhoneTVPairing.kt")
         patch = code(TOOLS/"patch_tv_iphone.py")
@@ -1326,7 +1337,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("MessageDigest.isEqual(", android)
 
     def test_tv_text2_is_encrypted_and_no_automatic_plaintext_fallback(self):
-        ios = code(IOS/"PlayCaptionTV.swift")
+        ios = code(IOS/"GameLingoTVReceiver.swift")
         android = code(TOOLS/"GameLingoTVPairing.kt")
         receiver = code(TOOLS/"IPhoneTVPairing.kt")
         patch = code(TOOLS/"patch_tv_iphone.py")
@@ -1356,7 +1367,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         sender = code(TOOLS/"GameLingoTVPairing.kt")
         self.assertIn('"gamelingo_tv_sender_v2"', sender)
         self.assertIn('"cz.caseycz.gamelingo.tv.sender.v2"', sender)
-        ios = code(IOS/"PlayCaptionTV.swift")
+        ios = code(IOS/"GameLingoTVReceiver.swift")
         self.assertIn('"cz.caseycz.gamelingo.tvpairing.v2"', ios)
         self.assertNotIn("cz.caseycz.playcaption.tvpairing", ios)
         self.assertIn("SecItemUpdate(query as CFDictionary", ios)
@@ -1437,7 +1448,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertEqual(pipeline.count("shouldRead(fingerprint"), 3)
 
     def test_p1_2_latest_frame_mailboxes_are_bounded_and_session_owned(self):
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         mailbox = code(IOS/"LatestFrameMailbox.swift")
         self.assertIn("pending = value", mailbox)
         self.assertIn("guard !draining else { return false }", mailbox)
@@ -1503,7 +1514,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('sendSigned(it,ip,InetAddress.getByName(ip),payload,port)', code(TOOLS/"GameLingoTVPairing.kt"))
 
     def test_adaptive_zone_negotiation_and_color_capture(self):
-        tv = code(IOS/"PlayCaptionTV.swift")
+        tv = code(IOS/"GameLingoTVReceiver.swift")
         receiver = code(TOOLS/"patch_tv_iphone.py")
         pairing = code(TOOLS/"IPhoneTVPairing.kt")
         android = code(TOOLS/"GameLingoTVPairing.kt")
@@ -1518,8 +1529,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('canvas.clipRect(left,top,right,bottom)', code(TOOLS/"GameLingoZoneOverlay.kt"))
 
     def test_automatic_zones_use_signed_bounded_snapshots_and_old_profiles(self):
-        ios = code(IOS/"PlayCaptionIOSApp.swift")
-        tv = code(IOS/"PlayCaptionTV.swift")
+        ios = code(IOS/"GameLingoIOSApp.swift")
+        tv = code(IOS/"GameLingoTVReceiver.swift")
         parser = code(TOOLS/"GameLingoZonePacket.kt")
         overlay = code(TOOLS/"GameLingoZoneOverlay.kt")
         receiver = code(TOOLS/"patch_tv_iphone.py")
@@ -1540,7 +1551,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_automatic_ocr_speed_and_standard_only_settings(self):
         pipeline = code(IOS/"CaptionPipeline.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         engine = code(TOOLS/"GameLingoAutomaticOCR.kt")
         standalone = code(TOOLS/"GameLingoScreenTranslationService.kt")
         settings = code(TOOLS/"GameLingoOCRSettings.kt")
@@ -1606,7 +1617,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_p1_4_translation_failures_never_render_original_text(self):
         pipeline = code(IOS/"CaptionPipeline.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         outcome = code(IOS/"TranslationOutcome.swift")
         wiring = code(TOOLS/"wire_gamelingo_languages.py")
         self.assertIn("async -> Result<String, GLTranslationFailure>", pipeline)
@@ -1630,7 +1641,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_p1_5_stabilization_and_bounded_dialogue_display(self):
         pipeline = code(IOS/"CaptionPipeline.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         stability = code(IOS/"CaptionStability.swift")
         wiring = code(TOOLS/"wire_gamelingo_languages.py")
         self.assertIn("dialogueStability.needsConfirmation", pipeline)
@@ -1679,7 +1690,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("shownUntil = shownAt + duration", translate)
         self.assertIn("render(displayText, duration)", translate)
         self.assertIn("dialogueWindow.render(value, corrected", translate)
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         failure = model.split("guard case .success(let rawTranslation) = outcome else {", 1)[1].split("let czech =", 1)[0]
         self.assertNotIn("clearDialogueOutput()", failure)
         self.assertNotIn("scheduleDialogueExpiry", failure)
@@ -1778,7 +1789,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_point10_pipeline_metrics_are_measured_at_real_boundaries(self):
         capture = code(TOOLS/"GameLingoScreenTranslationService.kt")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         for marker in ("postedAt - cropStarted", "SystemClock.elapsedRealtime() - postedAt",
                        "phases.record(\"Dialog OCR\", lastOcrMs)",
                        "phases.record(\"Dialog čekání po OCR\", now - started)",
@@ -1796,7 +1807,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("videoMetrics.frame(sirka, vyska, android.os.SystemClock.elapsedRealtime())", wiring)
         self.assertIn("GameLingoXboxDiagnostics.begin(videoMetrics)", wiring)
         self.assertIn("videoMetrics.stop()", wiring)
-        self.assertIn("remotePlay.streamSummary()", code(IOS/"PlayCaptionIOSApp.swift"))
+        self.assertIn("remotePlay.streamSummary()", code(IOS/"GameLingoIOSApp.swift"))
 
     def test_point12_native_webrtc_stats_use_video_counters_and_selected_pair(self):
         xbox = code(IOS/"XboxRemotePlay.swift")
@@ -1823,10 +1834,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("ocrInFlightAt = ocrStarted", capture)
         self.assertIn("ocrInFlightAt = started", capture)
         self.assertIn("watchdogState", capture)
-        self.assertIn("processingOCR && now - ocrStartedAt >= 5", code(IOS/"PlayCaptionIOSApp.swift"))
+        self.assertIn("processingOCR && now - ocrStartedAt >= 5", code(IOS/"GameLingoIOSApp.swift"))
 
     def test_point14_xbox_reconnect_is_bounded_same_console_and_cancellable(self):
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         xbox = code(IOS/"XboxRemotePlay.swift")
         self.assertIn("guard xboxReconnectAttempts < 2", model)
         self.assertIn("self.sessionRevision == waitingRevision", model)
@@ -1852,7 +1863,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn('Xbox zamítl Remote Play:', xbox)
 
     def test_xbox_recovery_respects_terminal_stop_and_current_generation(self):
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         recovery = code(TOOLS/"xbox_recovery.py")
         self.assertIn("if xboxReconnectAttempts > 0,", model)
         self.assertIn("Self.isTransientXboxRecoveryError(networkError.code)", model)
@@ -1867,7 +1878,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("s = protect_xbox_recovery(s)", code(TOOLS/"wire_gamelingo_languages.py"))
 
     def test_tv_receiver_heartbeat_uses_monotonic_time(self):
-        ios = code(IOS/"PlayCaptionTV.swift")
+        ios = code(IOS/"GameLingoTVReceiver.swift")
         self.assertIn("private var lastPong: TimeInterval?", ios)
         self.assertIn("private var portCheckAt: TimeInterval?", ios)
         for stamp in ("pong", "last", "checked"):
@@ -1877,7 +1888,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertEqual(ios.count("portCheckAt = ProcessInfo.processInfo.systemUptime"), 2)
 
     def test_point15_receiver_reconnect_keeps_auth_and_session_generation(self):
-        ios = code(IOS/"PlayCaptionTV.swift")
+        ios = code(IOS/"GameLingoTVReceiver.swift")
         self.assertIn("self.receiverGeneration == generation", ios)
         self.assertIn("receiverRetrySeconds = min(30, delay * 2)", ios)
         self.assertIn("self.scheduleReceiverReconnect(conn, target: target)", ios)
@@ -1916,7 +1927,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_p1_7_local_performance_diagnostics_are_bounded(self):
         swift = code(IOS/"PerformanceWindow.swift")
         device = code(IOS/"LocalDeviceDiagnostics.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         android = code(TOOLS/"GameLingoPerformance.kt")
         wiring = code(TOOLS/"wire_gamelingo_languages.py")
         self.assertIn("capacity: Int = 128", swift)
@@ -1936,7 +1947,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_p1_8_modes_use_independent_adaptive_game_text_cadence(self):
         pipeline = code(IOS/"CaptionPipeline.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         config = code(TOOLS/"GameLingoOCRConfig.kt")
         cadence = code(TOOLS/"GameLingoOCRCadence.kt")
         redesign = code(TOOLS/"redesign_gamelingo.py")
@@ -1954,7 +1965,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("gameTextOcrCostMs", wiring)
 
     def test_p1_9_translation_generation_invalidates_old_results(self):
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         devices = code(IOS/"GameLingoDevices.swift")
         wiring = code(TOOLS/"wire_gamelingo_languages.py")
         languages = code(TOOLS/"GameLingoLanguages.kt")
@@ -1987,7 +1998,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_p2_3_history_is_opt_in_bounded_and_separate(self):
         swift = code(IOS/"TranslationHistory.swift")
         kotlin = code(TOOLS/"GameLingoTranslationHistory.kt")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         wiring = code(TOOLS/"wire_gamelingo_languages.py")
         self.assertIn("enabled = false", swift)
         self.assertIn("limit = 200", swift)
@@ -2012,7 +2023,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("InputFilter.LengthFilter(25_000)", ui)
 
     def test_p2_4_glossary_is_profile_local_and_post_translation(self):
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         profile = code(IOS/"SettingsHomeView.swift")
         store = code(TOOLS/"GameLingoGlossaryStore.kt")
         wiring = code(TOOLS/"wire_gamelingo_languages.py")
@@ -2112,7 +2123,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_tv_automatic_udp_port_fallback_is_coordinated(self):
         """Do not move TV port without moving iOS/Android pairing and captions."""
         tv_patch=code(TOOLS/"patch_tv_iphone.py")
-        ios=code(IOS/"PlayCaptionTV.swift")
+        ios=code(IOS/"GameLingoTVReceiver.swift")
         android=code(TOOLS/"GameLingoTVPairing.kt")
         tv_screen=code(TOOLS/"redesign_gamelingo.py")
         self.assertIn("listOf(PORT_TITULKY, 41990, 41991, 41992, 41993)",tv_patch)
@@ -2145,8 +2156,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_tv_style_control_and_live_game_profile_save(self):
         """TV style is authenticated and persisted; running games may be saved."""
-        ios=code(IOS/"PlayCaptionTV.swift")
-        model=code(IOS/"PlayCaptionIOSApp.swift")
+        ios=code(IOS/"GameLingoTVReceiver.swift")
+        model=code(IOS/"GameLingoIOSApp.swift")
         settings=code(IOS/"SettingsHomeView.swift")
         regions=code(IOS/"SubtitleSettingsView.swift")
         patch=code(TOOLS/"patch_tv_iphone.py")
@@ -2322,7 +2333,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         ios = code(IOS/"GameLingoTVSetupScreen.swift")
         android = code(TOOLS/"GameLingoTVPairing.kt")
         panel = code(IOS/"GameLingoDevicesPanel.swift")
-        receiver = code(IOS/"PlayCaptionTV.swift")
+        receiver = code(IOS/"GameLingoTVReceiver.swift")
         for source in (ios, android):
             self.assertIn("Text titulků na spárovanou TV se šifruje.", source)
             self.assertNotIn("Titulky jsou podepsané, ne šifrované.", source)
@@ -2590,7 +2601,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_profile_confirmation_and_glossary_list_lifecycle(self):
         ios = code(IOS/"SettingsHomeView.swift")
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         tv = code(TOOLS/"GameLingoTVProfiles.kt")
         glossary = code(TOOLS/"GameLingoGlossaryUi.kt")
         self.assertIn('pendingOverwrite = existing.name', ios)
@@ -2885,7 +2896,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_configured_languages_change_real_ocr_and_translation(self):
         language=code(IOS/"GameLingoLanguages.swift")
-        model=code(IOS/"PlayCaptionIOSApp.swift")
+        model=code(IOS/"GameLingoIOSApp.swift")
         pipeline=code(IOS/"CaptionPipeline.swift")
         settings=code(IOS/"SettingsHomeView.swift")
         setup=code(IOS/"GameLingoSetupView.swift")
@@ -2915,7 +2926,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('CFBundleShortVersionString: "$(MARKETING_VERSION)"', project)
 
     def test_caption_retransmission_preserves_original_expiry(self):
-        ios = code(IOS/"PlayCaptionTV.swift")
+        ios = code(IOS/"GameLingoTVReceiver.swift")
         android = code(TOOLS/"wire_android_devices.py")
         self.assertIn("let expiry = ProcessInfo.processInfo.systemUptime", ios)
         self.assertIn("repeatFields[2] = String(remaining)", ios)
@@ -2953,7 +2964,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("GameLingoYellowOCRFilter.keeps(it.first, GameLingoOCRConfig.filterChoiceControls)", result)
         self.assertIn('store.getBoolean("filterChoiceControls", false)', code(TOOLS/"GameLingoOCRConfig.kt"))
         self.assertIn("YellowOCRFilter.keeps($0, enabled: filterControls)", code(IOS/"CaptionPipeline.swift"))
-        self.assertIn("if oldValue != filterChoiceControls { invalidateOptions() }", code(IOS/"PlayCaptionIOSApp.swift"))
+        self.assertIn("if oldValue != filterChoiceControls { invalidateOptions() }", code(IOS/"GameLingoIOSApp.swift"))
         for profile in ("GameLingoTVProfiles.kt", "GameLingoProfiles.kt"):
             self.assertIn('optBoolean("filterChoiceControls", false)', code(TOOLS/profile))
 
@@ -2994,7 +3005,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('Button("Obnovit filtry žluté oblasti")', ios)
 
     def test_point24_previous_dialogue_only_changes_display(self):
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         self.assertIn("self.dialogueWindow.render(source: reading.english, translation: czech", model)
         self.assertIn("original: reading.english, translated: czech", model)
         self.assertIn("self.tv.sendSubtitle(displayText", model)
@@ -3008,14 +3019,14 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_point26_source_disappearance_is_opt_in(self):
         config = code(TOOLS/"GameLingoOCRConfig.kt")
         self.assertIn('getBoolean("hideOnSourceGone", false)', config)
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         self.assertIn("guard hideOnSourceGone, let deadline = dialogueDisplayDeadline", model)
         self.assertIn("if (GameLingoOCRConfig.hideOnSourceGone(this))", code(TOOLS/"wire_gamelingo_languages.py"))
         standalone = code(TOOLS/"GameLingoScreenTranslationService.kt")
         self.assertIn("!storyMode && GameLingoOCRConfig.hideOnSourceGone(this)", standalone)
 
     def test_point27_source_gone_delay_never_extends_display_deadline(self):
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         self.assertIn("let target = min(deadline, now + Double", model)
         self.assertIn("latestDeadline: target", model)
         self.assertIn("let deadline = min(now + seconds, latestDeadline ?? .infinity)", model)
@@ -3044,7 +3055,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         diagnostics = code(TOOLS/"GameLingoDiagnostics.kt")
         self.assertIn("GameLingoTVPairing.connected(savedTv.ip)", diagnostics)
         self.assertIn("GameLingoTVPairing.verify(activity, selected)", diagnostics)
-        model = code(IOS/"PlayCaptionIOSApp.swift")
+        model = code(IOS/"GameLingoIOSApp.swift")
         self.assertEqual(model.count("frameReceivedAt: frame.receivedAt"), 2)
         self.assertEqual(model.count("systemUptime - frameReceivedAt"), 2)
         self.assertIn("Dialog od snímku k předání", model)

@@ -166,7 +166,7 @@ struct GameLingoHome: View {
             if !devices.completedSetup { setupSheet = true }
         }
         .onChange(of: devices.preferredTelevisionID) { previous, selected in
-            // prepareTV updates the IP; PlayCaptionTV clears both overlays on
+            // prepareTV updates the IP; GameLingoTVReceiver clears both overlays on
             // the former receiver before replacing its authenticated session.
             if previous != selected { devices.prepareTV(model.tv) }
         }

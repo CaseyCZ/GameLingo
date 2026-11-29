@@ -473,7 +473,7 @@ final class CaptionAppModel: ObservableObject {
         }
     }
 
-    let tv = PlayCaptionTV()
+    let tv = GameLingoTVReceiver()
     let xbox = XboxAuthorization()
     let playStation = GameLingoPlayStation()
     let devices = GameLingoDevices()

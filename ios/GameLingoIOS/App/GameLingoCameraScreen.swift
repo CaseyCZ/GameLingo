@@ -1087,7 +1087,7 @@ struct GameLingoCameraScreen: View {
     private static let defaultRegion = CGRect(x: 0.05, y: 0.66, width: 0.9, height: 0.24)
     @State private var zoom = 1.0
     @ObservedObject var devices: GameLingoDevices
-    @ObservedObject var receiver: PlayCaptionTV
+    @ObservedObject var receiver: GameLingoTVReceiver
 
     private var selectedRegion: CGRect {
         let h = min(1, max(0.08, regionHeight))

@@ -6,7 +6,7 @@ import AVFoundation
 /// Saving an IP is not the same as successfully pairing or connecting a TV.
 struct GameLingoTVSetupScreen: View {
     @ObservedObject var devices: GameLingoDevices
-    @ObservedObject var tv: PlayCaptionTV
+    @ObservedObject var tv: GameLingoTVReceiver
     @EnvironmentObject private var model: CaptionAppModel
     @Environment(\.dismiss) private var dismiss
 
@@ -142,7 +142,7 @@ struct GameLingoTVSetupScreen: View {
 }
 
 private struct GameLingoTVPairingPanel: View {
-    @ObservedObject var tv: PlayCaptionTV
+    @ObservedObject var tv: GameLingoTVReceiver
     let isRunning: Bool
 
     @State private var showManualIP = false

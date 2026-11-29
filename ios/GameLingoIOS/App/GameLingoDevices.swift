@@ -268,7 +268,7 @@ final class GameLingoDevices: ObservableObject {
         return auth.consoles.first(where: { "xbox:" + $0.id == id })
     }
 
-    func prepareTV(_ receiver: PlayCaptionTV) {
+    func prepareTV(_ receiver: GameLingoTVReceiver) {
         guard subtitleOutput == .googleTV,
               let tv = chosenTelevision else { return }
         if receiver.ip != tv.ipAddress { receiver.ip = tv.ipAddress }

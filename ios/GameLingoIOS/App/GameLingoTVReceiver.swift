@@ -50,14 +50,14 @@ private enum ReceiverSecretStore {
 }
 
 
-struct PlayCaptionDevice: Identifiable, Hashable {
+struct GameLingoDiscoveredTV: Identifiable, Hashable {
     var id: String
     var name: String
     var ip: String
 }
 
 @MainActor
-final class PlayCaptionTV: ObservableObject {
+final class GameLingoTVReceiver: ObservableObject {
     @Published var ip: String = UserDefaults.standard.string(forKey: "tvIP") ?? "" {
         didSet {
             UserDefaults.standard.set(ip, forKey: "tvIP")
@@ -109,7 +109,7 @@ final class PlayCaptionTV: ObservableObject {
     var receiverPaired: Bool {
         ReceiverSecretStore.load(ip.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
     }
-    @Published var discovered: [PlayCaptionDevice] = []
+    @Published var discovered: [GameLingoDiscoveredTV] = []
     @Published var message = "Na Google TV otevři GameLingo TV a zvol „Překlad z telefonu“."
     private let queue = DispatchQueue(label: "cz.caseycz.gamelingo.udp")
 
@@ -213,7 +213,7 @@ final class PlayCaptionTV: ObservableObject {
                 let parts = message.components(separatedBy: "\t")
                 if parts.count >= 3 && parts[0] == "PLAYCAPTION_TV",
                    case .hostPort(let host, _) = connection.endpoint {
-                    let device = PlayCaptionDevice(id: parts[1], name: parts[2], ip: host.debugDescription)
+                    let device = GameLingoDiscoveredTV(id: parts[1], name: parts[2], ip: host.debugDescription)
                     Task { @MainActor in
                         if !self.discovered.contains(where: { $0.id == device.id }) {
                             self.discovered.append(device)

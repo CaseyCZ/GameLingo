@@ -335,7 +335,7 @@ class ReleaseLocalizationTests(unittest.TestCase):
         self.assertIn("GLInterfaceText.localizedStatus(tv.receiverStatus)", text(IOS / "GameLingoTVSetupScreen.swift"))
         self.assertIn("GLInterfaceText.localizedStatus(tv.message)", text(IOS / "GameLingoTVSetupScreen.swift"))
         self.assertIn("GLInterfaceText.localizedStatus(ps.status)", text(IOS / "PlayStation/GameLingoPlayStationSetup.swift"))
-        self.assertIn("GLInterfaceText.localizedStatus(auth.status)", text(IOS / "PlayCaptionIOSApp.swift"))
+        self.assertIn("GLInterfaceText.localizedStatus(auth.status)", text(IOS / "GameLingoIOSApp.swift"))
         self.assertIn("GLInterfaceText.localizedStatus(model.status)", text(IOS / "GameLingoHome.swift"))
 
     def test_setup_action_and_diagnostics_dynamic_labels_are_localized(self):

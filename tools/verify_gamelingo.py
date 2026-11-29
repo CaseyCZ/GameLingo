@@ -35,7 +35,7 @@ def ios():
     contains(ROOT / "ios/GameLingoIOS/App/GameLingoDevices.swift",
         "refreshPlayStation", "refreshXbox", "addTelevision",
         "addXbox", "removeConsole", "removeTelevision")
-    contains(ROOT / "ios/GameLingoIOS/App/PlayCaptionIOSApp.swift",
+    contains(ROOT / "ios/GameLingoIOS/App/GameLingoIOSApp.swift",
         "func start(_ console: RegisteredConsole)", "func start(_ console: XboxConsole)",
         "private func processFrame(", "playStation.start(",
         "self.devices.subtitleOutput == .phone")
@@ -44,7 +44,7 @@ def ios():
         "registered", "registration.start(", "submitLoginPIN")
     contains(ROOT / "ios/GameLingoIOS/App/PlayStation/GameLingoPlayStationSetup.swift",
         "GameLingoPSNLookup", "ps.register(", "ps.discover()", "ForEach(registered.consoles)")
-    contains(ROOT / "ios/GameLingoIOS/App/PlayCaptionTV.swift",
+    contains(ROOT / "ios/GameLingoIOS/App/GameLingoTVReceiver.swift",
         "PCPAIR1", "receiverCode", "sendChoices", "sendSubtitle")
 
 
