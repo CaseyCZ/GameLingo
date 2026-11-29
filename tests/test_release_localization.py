@@ -376,13 +376,13 @@ class ReleaseLocalizationTests(unittest.TestCase):
         self.assertIn("back.nextFocusRightId = help.id", text(TOOLS / "GameLingoTVUi.kt"))
 
     def test_standard_region_editor_is_not_a_translation_session(self):
-        wire = text(TOOLS / "wire_android_devices.py")
+        captions = text(TOOLS / "android-resources/mobile/TelefonActivity.kt")
         self.assertIn('putExtra("gamelingo_editor_only", true)', MOBILE_HOME)
-        self.assertIn("showStandaloneEditor()", wire)
-        self.assertIn("editor never starts remote play", wire)
-        self.assertIn("editor cannot stop live service", wire)
-        self.assertIn("rotation stays in editor", wire)
-        self.assertIn("hide legacy LG setup in editor", wire)
+        self.assertIn('intent.getBooleanExtra("gamelingo_editor_only", false)', captions)
+        self.assertIn("if (editorOnly) {\n            showStandaloneEditor()\n            return", captions)
+        self.assertIn("if (editorOnly) ui.removeCallbacksAndMessages(null)\n        else if (isFinishing) zastav()", captions)
+        self.assertIn("super.onConfigurationChanged(newConfig)\n        if (editorOnly) return", captions)
+        self.assertIn("if (!editorOnly) obal.addView(LgDevModeView(this)", captions)
 
     def test_mobile_onboarding_cannot_open_legacy_beta_on_rotation(self):
         brand = text(TOOLS / "brand_android.py")

@@ -44,12 +44,6 @@ palette = {
     "#FF1129": BLUE,
 }
 
-def replace_one(src, before, after, *, filename):
-    count = src.count(before)
-    if count != 1:
-        raise RuntimeError(f"{filename}: expected one anchor, found {count}: {before[:100]!r}")
-    return src.replace(before,after,1)
-
 def theme_text(src):
     # Escape-free plain literal colors only; no protocol or data changes.
     for a,b in palette.items():
@@ -65,43 +59,6 @@ def main():
         raise SystemExit("Usage: polish_gamelingo.py <upstream_checkout>")
     root=Path(sys.argv[1])
     directory=root/ROOT
-
-    phone_file=directory/"TelefonActivity.kt"
-    phone=phone_file.read_text(encoding="utf-8")
-    phone=theme_text(phone)
-    phone=replace_one(
-        phone,
-        "}, LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT))",
-        """}, LinearLayout.LayoutParams(dp(55), ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(LinearLayout(this@TelefonActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(this@TelefonActivity).apply {
-                    text = "GameLingo"
-                    textSize = 20f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.WHITE)
-                })
-                addView(TextView(this@TelefonActivity).apply {
-                    text = "České titulky"
-                    textSize = 11f
-                    setTextColor(Color.parseColor("#94A3B8"))
-                })
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { leftMargin = dp(7) })""",
-        filename=phone_file.name,
-    )
-    # UI mode selection is now brand blue. Green remains a pairing indicator.
-    phone=phone.replace('Color.parseColor(if (vybrano) "#3CFF6E" else "#172033")',
-                        'Color.parseColor(if (vybrano) "#0284C7" else "#172033")')
-    phone=phone.replace('Color.parseColor(if (vybrano) "#3CFF6E" else "#737380")',
-                        'Color.parseColor(if (vybrano) "#38BDF8" else "#2A3850")')
-    phone=phone.replace('button.setTextColor(if (vybrano) Color.BLACK else Color.WHITE)',
-                        'button.setTextColor(Color.WHITE)')
-    phone=phone.replace('setBackgroundColor(Color.BLACK)',
-                        'setBackgroundColor(Color.parseColor("#070B14"))')
-    write(phone_file,phone)
 
     # Secondary screens: matching navy surfaces and blue focus/action states.
     # Do not touch transport, security and recognizer service files.

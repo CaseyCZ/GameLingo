@@ -75,45 +75,6 @@ def main():
         source=Path(__file__).with_name(module)
         (base/SRC/source.name).write_text(source.read_text(encoding="utf8"),encoding="utf8")
     if mode=="mobile":
-        # Apply the same locally selected font, foreground and background to
-        # the actual in-game captions on the Android phone (not a fake preview).
-        phone=base/SRC/"TelefonActivity.kt"
-        code=phone.read_text(encoding="utf8")
-        changes=(
-            ('''    private fun nastavVelikost(t: TextView) {
-        t.setAutoSizeTextTypeUniformWithConfiguration(
-            14, VELIKOSTI[velikost].toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-    }''',
-             '''    private fun nastavVelikost(t: TextView) {
-        val scale = if (Propojeni.Vysilac.cilIp == null)
-            GameLingoPhoneSubtitleStyle.scale(this) else 1f
-        t.setAutoSizeTextTypeUniformWithConfiguration(
-            1, (VELIKOSTI[velikost] * scale).toInt().coerceAtLeast(2),
-            1, android.util.TypedValue.COMPLEX_UNIT_SP)
-    }'''),
-            ('''            nastavVelikost(this)
-            setOnClickListener {''',
-             '''            nastavVelikost(this)
-            GameLingoPhoneSubtitleStyle.apply(this@TelefonActivity, this)
-            setOnClickListener {'''),
-            ('''                    titulek.text = obarviJmena(text, TelefonTitulky.barvy)
-                    titulek.setTextColor(Color.WHITE)''',
-             '''                    titulek.text = obarviJmena(text, TelefonTitulky.barvy)
-                    GameLingoPhoneSubtitleStyle.apply(this@TelefonActivity, titulek)
-                    nastavVelikost(titulek)'''),
-            ('''                addView(titulek, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))''',
-             '''                addView(titulek, FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))'''),
-        )
-        for old,new in changes:
-            if code.count(old)!=1:
-                raise RuntimeError("Android phone caption renderer anchor changed: "+old[:65])
-            code=code.replace(old,new,1)
-        code=code.replace('posuvnik(t("tvPismo"), 50, 250,', 'posuvnik(t("tvPismo"), 10, 200,')
-        code=code.replace('(9f * rozvrh[3]).coerceIn(7f, 20f)', '(9f * rozvrh[3]).coerceIn(0.9f, 18f)')
-        phone.write_text(code,encoding="utf8")
-
         # Independent native UI belongs only to GameLingo's Android mobile
         # build, never to the Google TV remote-control receiver application.
         for module in ("GameLingoProfiles.kt",

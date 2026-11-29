@@ -18,6 +18,7 @@ def code(path):
     return path.read_text(encoding="utf-8")
 
 MOBILE_HOME = code(TOOLS / "android-resources/mobile/MainActivity.kt")
+MOBILE_CAPTIONS = code(TOOLS / "android-resources/mobile/TelefonActivity.kt")
 TV_HOME = code(TOOLS / "android-resources/tv/MainActivity.kt")
 
 class GameLingoIntegrationContracts(unittest.TestCase):
@@ -175,14 +176,13 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('put("tvBackground"', profiles)
 
     def test_standard_region_editor_selects_four_independent_regions(self):
-        wire = code(TOOLS/"wire_android_devices.py")
         orange = code(TOOLS/"GameLingoOrangeOutput.kt")
         tv = code(TOOLS/"GameLingoDirectTVLayout.kt")
         for marker in ("gamelingoSelectedRegion", "orangeFrame", "regionFrames[gamelingoSelectedRegion]",
                        "gamelingoSelectedRegion == 0", "gamelingoSelectedRegion == 2",
                        "gamelingoSelectedRegion == 3", "GameLingoOrangeOutput.moveCenter",
                        "sameReceiver", "includePreview = false"):
-            self.assertIn(marker, wire)
+            self.assertIn(marker, MOBILE_CAPTIONS)
         self.assertIn("if (includePreview) panel.addView(preview", orange)
         self.assertIn("val width = r[2]-r[0]; val height = r[3]-r[1]", orange)
         self.assertIn("if(locks[selected] || busy()) return", tv)
@@ -285,18 +285,17 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_phone_blackout_is_only_for_live_tv_output_and_restores(self):
         ios = code(IOS/"GameLingoHome.swift")
-        android = code(TOOLS/"wire_android_devices.py")
         self.assertIn("Color.black", ios)
         self.assertIn("screen.brightness = 0", ios)
         self.assertIn("screen.brightness = brightness", ios)
         self.assertIn("if phase != .active { restoreScreen() }", ios)
         self.assertIn("if !connected { restoreScreen() }", ios)
-        self.assertIn("!editorOnly && !isFinishing", android)
-        self.assertIn("Propojeni.Vysilac.cilIp?.let { GameLingoTVPairing.connected(it) } == true", android)
-        self.assertIn("FLAG_KEEP_SCREEN_ON", android)
-        self.assertIn("screenBrightness = 0.01f", android)
-        self.assertIn("if (!canDimScreen()) restoreScreen()", android)
-        self.assertIn("dialog.dismiss()", android)
+        self.assertIn("!editorOnly && !isFinishing", MOBILE_CAPTIONS)
+        self.assertIn("Propojeni.Vysilac.cilIp?.let { GameLingoTVPairing.connected(it) } == true", MOBILE_CAPTIONS)
+        self.assertIn("FLAG_KEEP_SCREEN_ON", MOBILE_CAPTIONS)
+        self.assertIn("screenBrightness = 0.01f", MOBILE_CAPTIONS)
+        self.assertIn("if (!canDimScreen()) restoreScreen()", MOBILE_CAPTIONS)
+        self.assertIn("dialog.dismiss()", MOBILE_CAPTIONS)
 
     def test_short_dialogue_geometry_respects_selected_mode(self):
         redesign = code(TOOLS/"redesign_gamelingo.py")
@@ -1179,7 +1178,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("GameLingoOCRSettings.show(activity, ::openModeAreas)",settings)
         self.assertIn("GameLingoOCRConfig.intervalMs()",redesign)
         self.assertIn("GameLingoOCRConfig.filterMenuText",redesign)
-        self.assertIn("GameLingoPhoneSubtitleStyle.apply",redesign)
+        self.assertIn("GameLingoPhoneSubtitleStyle.apply", MOBILE_CAPTIONS)
         self.assertIn("fun setFilterMenu(",ocr)
         self.assertIn("fun setExpandSearch(",ocr)
         self.assertIn("fun setMode(",ocr)
@@ -1446,7 +1445,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('geometry("Velikost písma",3,10,200)', code(TOOLS/"GameLingoTVCaptionStyle.kt"))
         self.assertIn('slider("Velikost písma", 10, 200', code(TOOLS/"GameLingoOrangeOutput.kt"))
         self.assertIn('font in .1f..2.5f', code(TOOLS/"GameLingoZonePacket.kt"))
-        self.assertIn('posuvnik(t("tvPismo"), 10, 200,', code(TOOLS/"redesign_gamelingo.py"))
+        self.assertIn('posuvnik(t("tvPismo"), 10, 200,', MOBILE_CAPTIONS)
 
     def test_region_locks_and_automatic_editor_focus(self):
         standard = code(IOS/"SubtitleSettingsView.swift")
