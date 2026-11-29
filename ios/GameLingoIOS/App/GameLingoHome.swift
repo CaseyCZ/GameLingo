@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // GameLingo 0.5 — original navigation, native SwiftUI controls.
 // Remote Play, OCR, pairing and translation remain in CaptionAppModel.
@@ -17,6 +18,10 @@ private enum GLVisual {
 
 struct GameLingoHome: View {
     @EnvironmentObject private var model: CaptionAppModel
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var screenDimmed = false
+    @State private var dimmedScreen: UIScreen?
+    @State private var savedBrightness: CGFloat?
     @ObservedObject var devices: GameLingoDevices
 
     @StateObject private var updates = GameLingoUpdateModel()
@@ -122,6 +127,26 @@ struct GameLingoHome: View {
                 selectionOverlay
             }
         }
+        .overlay {
+            if screenDimmed {
+                Color.black
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { restoreScreen() }
+                    .accessibilityLabel("Obnovit obrazovku")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { restoreScreen() }
+            }
+        }
+        .statusBarHidden(screenDimmed)
+        .persistentSystemOverlays(screenDimmed ? .hidden : .automatic)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { restoreScreen() }
+        }
+        .onReceive(model.tv.$receiverConnected) { connected in
+            if !connected { restoreScreen() }
+        }
+        .onDisappear { restoreScreen() }
         .task { if !model.isRunning && devices.completedSetup { updates.checkAtStartup() } }
         .onChange(of: updates.available) { _, _ in offerUpdateIfReady() }
         .onChange(of: setupSheet) { _, open in
@@ -129,7 +154,10 @@ struct GameLingoHome: View {
         }
         .onChange(of: model.isRunning) { _, running in
             if running { showUpdateOffer = false }
-            else if devices.completedSetup { updates.checkAtStartup(); offerUpdateIfReady() }
+            else {
+                restoreScreen()
+                if devices.completedSetup { updates.checkAtStartup(); offerUpdateIfReady() }
+            }
         }
         .onAppear {
             devices.refreshXbox(model.xbox.consoles)
@@ -143,6 +171,7 @@ struct GameLingoHome: View {
             if previous != selected { devices.prepareTV(model.tv) }
         }
         .onChange(of: devices.subtitleOutput) { previous, output in
+            if output != .googleTV { restoreScreen() }
             if previous == .googleTV && output == .phone {
                 // The saved TV may differ from an IP manually typed in setup.
                 // Always clear the selected receiver rather than a new target.
@@ -474,6 +503,15 @@ struct GameLingoHome: View {
             }
             .buttonStyle(.plain)
             actionButton
+            if model.isRunning && devices.subtitleOutput == .googleTV && outputActuallyReady {
+                Button { dimScreen() } label: {
+                    Label("Ztmavit obrazovku", systemImage: "moon.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(GLVisual.cyan)
+                }
+                .buttonStyle(.plain)
+            }
             LazyVGrid(columns: [GridItem(.flexible()),
                                 GridItem(.flexible())], spacing: 9) {
                 tile("Oblasti", icon: "rectangle.dashed") { regionsSheet = true }
@@ -534,6 +572,28 @@ struct GameLingoHome: View {
                 }
             }
         }
+    }
+
+    private func dimScreen() {
+        guard !screenDimmed, model.isRunning, devices.subtitleOutput == .googleTV,
+              outputActuallyReady, scenePhase == .active,
+              let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                  .first(where: { $0.activationState == .foregroundActive && $0.windows.contains(where: { $0.isKeyWindow }) })
+        else { return }
+        let screen = scene.screen
+        savedBrightness = screen.brightness
+        dimmedScreen = screen
+        screenDimmed = true
+        screen.brightness = 0
+    }
+
+    private func restoreScreen() {
+        if let screen = dimmedScreen, let brightness = savedBrightness {
+            screen.brightness = brightness
+        }
+        savedBrightness = nil
+        dimmedScreen = nil
+        screenDimmed = false
     }
 
     private var actionButton: some View {

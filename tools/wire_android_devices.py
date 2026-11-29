@@ -734,6 +734,67 @@ def main():
             "        if (editorOnly) return\n        GameLingoPSLoginPIN.resume(this)\n        ui.removeCallbacks(obnova)", "login PIN on phone player")
         phone_code = one(phone_code, "    override fun onPause() {",
             "    override fun onPause() {\n        GameLingoPSLoginPIN.pause(this)", "dismiss PIN prompt on phone pause")
+        # Blackout belongs to the actual live player, not the region editor.
+        phone_code = one(phone_code, "    override fun onCreate(savedInstanceState: Bundle?) {",
+            """    private var dimDialog: android.app.Dialog? = null
+    private var dimButton: View? = null
+    private fun canDimScreen(): Boolean = !editorOnly && !isFinishing &&
+        RemotePlayService.aktivni && !RemotePlayService.pozastaveno &&
+        Propojeni.Vysilac.cilIp != null
+
+    private fun restoreScreen() {
+        dimDialog?.dismiss()
+        dimDialog = null
+    }
+
+    private fun dimScreen() {
+        if (!canDimScreen() || dimDialog != null) return
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen)
+        val black = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            contentDescription = GameLingoLanguages.ui(this@TelefonActivity, "Obnovit obrazovku")
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { dialog.dismiss() }
+        }
+        dialog.setContentView(black)
+        dialog.setOnDismissListener { if (dimDialog === dialog) dimDialog = null }
+        dialog.setCanceledOnTouchOutside(false)
+        dimDialog = dialog
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+            setLayout(-1, -1)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            attributes = attributes.apply { screenBrightness = 0.01f }
+            @Suppress("DEPRECATION")
+            decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                insetsController?.hide(android.view.WindowInsets.Type.systemBars())
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {""", "phone-only blackout")
+        phone_code = one(phone_code, "        setContentView(koren)",
+            """        val dim = GameLingoTVUi.action(this, GameLingoLanguages.ui(this, "Ztmavit obrazovku")) { dimScreen() }
+        dim.visibility = if (canDimScreen()) View.VISIBLE else View.GONE
+        dimButton = dim
+        koren.addView(dim, 1, LinearLayout.LayoutParams(-1, -2))
+        setContentView(koren)""", "live player dim control")
+        phone_code = one(phone_code, "            val doTv = Propojeni.Vysilac.cilIp != null",
+            """            val doTv = Propojeni.Vysilac.cilIp != null
+            dimButton?.visibility = if (canDimScreen()) View.VISIBLE else View.GONE
+            if (!canDimScreen()) restoreScreen()""", "clear blackout on stop or output switch")
+        phone_code = one(phone_code, "    override fun onPause() {",
+            "    override fun onPause() {\\n        restoreScreen()", "restore normal window on pause")
+        phone_code = one(phone_code, "    override fun onDestroy() {",
+            "    override fun onDestroy() {\\n        restoreScreen()", "release blackout window on destroy")
         phone.write_text(phone_code, encoding="utf8")
 
     # Remove the remaining legacy welcome paths on both variants, including

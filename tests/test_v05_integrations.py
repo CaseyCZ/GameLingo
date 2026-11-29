@@ -209,6 +209,21 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         section = pipeline.split("func recognizeAutomaticZone", 1)[1].split("func recognize(", 1)[0]
         self.assertIn("request.minimumTextHeight", section)
 
+    def test_phone_blackout_is_only_for_live_tv_output_and_restores(self):
+        ios = code(IOS/"GameLingoHome.swift")
+        android = code(TOOLS/"wire_android_devices.py")
+        self.assertIn("Color.black", ios)
+        self.assertIn("screen.brightness = 0", ios)
+        self.assertIn("screen.brightness = brightness", ios)
+        self.assertIn("if phase != .active { restoreScreen() }", ios)
+        self.assertIn("if !connected { restoreScreen() }", ios)
+        self.assertIn("!editorOnly && !isFinishing", android)
+        self.assertIn("Propojeni.Vysilac.cilIp != null", android)
+        self.assertIn("FLAG_KEEP_SCREEN_ON", android)
+        self.assertIn("screenBrightness = 0.01f", android)
+        self.assertIn("if (!canDimScreen()) restoreScreen()", android)
+        self.assertIn("dialog.dismiss()", android)
+
     def test_short_dialogue_geometry_respects_selected_mode(self):
         redesign = code(TOOLS/"redesign_gamelingo.py")
         wire = code(TOOLS/"wire_gamelingo_languages.py")
