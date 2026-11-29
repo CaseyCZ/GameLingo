@@ -286,6 +286,16 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                     "sorted.size - i >= 2"):
             self.assertIn(key, android)
 
+    def test_ios_camera_delivery_has_one_latest_frame_mailbox(self):
+        camera = code(IOS/"GameLingoCameraScreen.swift")
+        self.assertIn("LatestFrameMailbox<(UIImage, [GLCameraBlock], Int)>", camera)
+        self.assertIn("guard frames.offer((image, blocks, frameRevision)) else { return }", camera)
+        self.assertIn("while let (image, blocks, frameRevision) = frames.takeNext()", camera)
+        self.assertIn("self.revision == frameRevision", camera)
+        self.assertIn("cameraFrames?.setEnabled(false)", camera)
+        self.assertIn("cameraFrames?.setEnabled(true)", camera)
+        self.assertIn("cameraFrames?.close()\n        cameraFrames = nil", camera)
+
     def test_camera_live_block_pipeline_optimization(self):
         ios = code(IOS/"GameLingoCameraScreen.swift")
         android = code(TOOLS/"GameLingoCameraActivity.kt")

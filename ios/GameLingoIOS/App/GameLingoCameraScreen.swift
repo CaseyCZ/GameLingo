@@ -700,6 +700,7 @@ private final class GLCameraState: ObservableObject {
     @Published var torchFailed = false
     private var torchRequest = 0
     private var capture: GLCameraCapture?
+    private var cameraFrames: LatestFrameMailbox<(UIImage, [GLCameraBlock], Int)>?
     private var task: Task<Void, Never>?
     private var translationRequest = 0
     private var previousVisible = Set<String>()
@@ -737,11 +738,22 @@ private final class GLCameraState: ObservableObject {
         let allowed = await AVCaptureDevice.requestAccess(for: .video)
         guard running, lifetime == current else { return }
         guard allowed else { unavailable = true; running = false; return }
+        cameraFrames?.close()
+        let frames = LatestFrameMailbox<(UIImage, [GLCameraBlock], Int)>()
+        cameraFrames = frames
         let capture = GLCameraCapture(frame: { [weak self] image, blocks, frameRevision in
-            Task { @MainActor in
-                guard let self, self.running, !self.paused, self.lifetime == current,
-                      self.revision == frameRevision else { return }
-                self.receive(image: image, blocks: blocks)
+            guard frames.offer((image, blocks, frameRevision)) else { return }
+            Task { @MainActor [weak self] in
+                while let (image, blocks, frameRevision) = frames.takeNext() {
+                    guard let self, self.running, self.lifetime == current else {
+                        frames.close()
+                        return
+                    }
+                    if !self.paused, self.revision == frameRevision {
+                        self.receive(image: image, blocks: blocks)
+                    }
+                    await Task.yield()
+                }
             }
         }, ready: { [weak self] session in
             Task { @MainActor in
@@ -990,12 +1002,14 @@ private final class GLCameraState: ObservableObject {
         guard capture != nil else { return }
         paused.toggle()
         if paused {
+            cameraFrames?.setEnabled(false)
             revision += 1; task?.cancel(); task = nil; translating = false
             capture?.stop(); resetTorch()
             if tvOutput { model?.sendCameraSubtitle("") }
         } else {
             resetTranslation(); applyConfiguration()
             previewSession = nil
+            cameraFrames?.setEnabled(true)
             capture?.start()
         }
     }
@@ -1024,6 +1038,8 @@ private final class GLCameraState: ObservableObject {
     func stop() {
         running = false
         lifetime += 1
+        cameraFrames?.close()
+        cameraFrames = nil
         resetTranslation()
         capture?.stop(); capture = nil
         previewSession = nil; image = nil; resetTorch()
