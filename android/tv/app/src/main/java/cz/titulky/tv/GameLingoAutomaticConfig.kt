@@ -19,6 +19,14 @@ import java.util.UUID
 internal object GameLingoAutomaticConfig {
     private fun prefs(c: Context) = c.getSharedPreferences("gamelingo_automatic",Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("enabled",false)
+    fun stability(c: Context) = GameLingoAutomaticTracker.Stability.from(prefs(c).getString("stability",null))
+    fun setStability(c: Context, value: GameLingoAutomaticTracker.Stability) {
+        prefs(c).edit().putString("stability",value.key).apply()
+    }
+    fun matchBackground(c: Context) = prefs(c).getBoolean("matchBackground",true)
+    fun setMatchBackground(c: Context, value: Boolean) {
+        prefs(c).edit().putBoolean("matchBackground",value).apply()
+    }
     private fun initial(c: Context) = listOf(AutoZone("dialogue",GameLingoLanguages.ui(c, "Dialogy"),true,AutoRect(0f,.65f,1f,1f),true))
     fun zones(c: Context): List<AutoZone> = prefs(c).getString("zones",null)?.let { decode(it) } ?: initial(c)
     private fun decode(raw: String): List<AutoZone>? = runCatching {
@@ -42,8 +50,11 @@ internal object GameLingoAutomaticConfig {
     }
     private fun save(c: Context,zones: List<AutoZone>) { prefs(c).edit().putString("zones",encode(zones).toString()).apply() }
     fun profile(c: Context): JSONObject = JSONObject().put("enabled",enabled(c)).put("zones",encode(zones(c)))
+        .put("stability",stability(c).key).put("matchBackground",matchBackground(c))
     fun restore(c: Context,data: JSONObject?) {
         val editor=prefs(c).edit().putBoolean("enabled",data?.optBoolean("enabled",false)==true)
+            .putString("stability",GameLingoAutomaticTracker.Stability.from(data?.optString("stability")).key)
+            .putBoolean("matchBackground",data?.optBoolean("matchBackground",true) ?: true)
         data?.optJSONArray("zones")?.let { decode(it.toString()) }?.let { editor.putString("zones",encode(it).toString()) }
         editor.apply()
     }
@@ -69,8 +80,13 @@ internal object GameLingoAutomaticConfig {
         fun areaDetail() = if (enabled(a)) "Automatické zóny" else "Standardní oblasti"
         val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         val areas = GameLingoVisualKit.detailRow(a, "rectangle.dashed", tr("Oblasti obrazovky"), tr(areaDetail())) { openAreas() }
+        fun translationDetail() = if (enabled(a)) "Stabilita překladu" else "Časování a aktuálnost titulků"
+        val translation = GameLingoVisualKit.detailRow(a, "character.book.closed.fill", tr("Překlad"), tr(translationDetail())) {
+            GameLingoSettings.showTranslation(a, settings, ::openAreas, onLanguage)
+        }
         body.addView(modePicker(a, onChanged = {
             areas.findViewWithTag<TextView>("gamelingo-detail")?.text = tr(areaDetail())
+            translation.findViewWithTag<TextView>("gamelingo-detail")?.text = tr(translationDetail())
             onChanged()
         }, showTitle = false))
         fun addRow(row: View) {
@@ -81,9 +97,7 @@ internal object GameLingoAutomaticConfig {
         addRow(GameLingoVisualKit.detailRow(a, "slider.horizontal.3", tr("Pokročilé nastavení OCR"), tr("Citlivost, režim a filtrování textu")) {
             GameLingoOCRSettings.show(a, ::openAreas)
         })
-        addRow(GameLingoVisualKit.detailRow(a, "character.book.closed.fill", tr("Překlad"), tr("Časování a aktuálnost titulků")) {
-            GameLingoSettings.showTranslation(a, settings, ::openAreas, onLanguage)
-        })
+        addRow(translation)
         addRow(areas)
         GameLingoTVUi.page(a, tr("Režim překladu"), body, helpTopic = "regions")
     }
