@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         ConsentText.Text=T("Povolím odesílat OCR text a jazyky službě Google přes HTTPS. Nesnímej citlivý obsah.","Allow OCR text and language codes to be sent to Google over HTTPS. Avoid sensitive content.","Povolím odosielať OCR text a jazyky službe Google cez HTTPS. Nesnímaj citlivý obsah.");
         StartButton.Content=T("▶ Spustit překlad","▶ Start translation","▶ Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");
         ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");Updates.Content=T("Zkontrolovat aktualizace","Check for updates","Skontrolovať aktualizácie");
+        WhatsNew.Content=T("Co je nového","What’s new","Čo je nové");
         ReleasesButton.Content=T("Historie vydání","Release history","História vydaní");
         Help.Text=T("Ctrl+Alt+F8 zastaví překlad. Používej okno nebo borderless fullscreen. Snímaná oblast nesmí překrývat titulky.","Ctrl+Alt+F8 stops translation. Use windowed or borderless fullscreen. Capture regions must not overlap subtitle regions.","Ctrl+Alt+F8 zastaví preklad. Použi okno alebo borderless fullscreen. Snímaná oblasť nesmie prekrývať titulky.");
         RefreshZones(ZoneList.SelectedIndex);
@@ -366,6 +367,19 @@ public partial class MainWindow : Window
         }catch(OperationCanceledException){if(!closing)Status.Text=T("Aktualizace zrušena nebo vypršel čas.","Update cancelled or timed out.","Aktualizácia zrušená alebo vypršal čas.");}
         catch(Exception ex){if(!closing)Status.Text=T("Aktualizace selhala: ","Update failed: ","Aktualizácia zlyhala: ")+ex.GetType().Name;}
         finally{updateSession=null;if(!closing){Updates.IsEnabled=true;StartButton.IsEnabled=true;Options.IsEnabled=true;StopButton.IsEnabled=false;}}
+    }
+    private void WhatsNewClicked(object s,RoutedEventArgs e)
+    {
+        try{
+            var assembly=typeof(MainWindow).Assembly.GetName().Version??new Version(0,0,0);
+            var version=new Version(assembly.Major,assembly.Minor,Math.Max(0,assembly.Build)).ToString(3);
+            using var doc=JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"GameLingoReleaseNotes.json")));
+            var entry=doc.RootElement.GetProperty(version);
+            var groups=entry.TryGetProperty(ui,out var localized)?localized:entry.GetProperty("en");
+            var lines=groups.GetProperty("common").EnumerateArray().Concat(groups.GetProperty("windows").EnumerateArray())
+                .Select(x=>"• "+x.GetString());
+            MessageBox.Show(string.Join(Environment.NewLine+Environment.NewLine,lines),"GameLingo "+version,MessageBoxButton.OK,MessageBoxImage.Information);
+        }catch(Exception){Status.Text=T("Novinky nejsou dostupné.","Release notes unavailable.","Novinky nie sú dostupné.");}
     }
     private void ReleasesClicked(object s,RoutedEventArgs e)=>Process.Start(new ProcessStartInfo("https://github.com/CaseyCZ/GameLingo/releases"){UseShellExecute=true});
 }

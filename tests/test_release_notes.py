@@ -16,7 +16,7 @@ class ReleaseNotesTests(unittest.TestCase):
         catalog = load_catalog()
         for language, groups in catalog[version].items():
             self.assertGreaterEqual(len(groups["common"]), 1, language)
-            for platform in ("ios", "android", "tv"):
+            for platform in ("ios", "android", "tv", "windows"):
                 self.assertTrue(groups["common"] + groups[platform])
         swift = (ROOT / "ios/GameLingoIOS/App/GameLingoSupport.swift").read_text()
         kotlin = (ROOT / "tools/GameLingoHelp.kt").read_text()
@@ -42,7 +42,8 @@ class ReleaseNotesTests(unittest.TestCase):
             stage(directory)
             self.assertEqual((directory / ASSET).read_bytes(), CATALOG.read_bytes())
             for name, asset in (("test.apk", "assets/" + ASSET),
-                                ("test.ipa", "Payload/GameLingoIOS.app/" + ASSET)):
+                                ("test.ipa", "Payload/GameLingoIOS.app/" + ASSET),
+                                ("test.zip", ASSET)):
                 package = directory / name
                 with zipfile.ZipFile(package, "w") as archive:
                     archive.writestr(asset, CATALOG.read_bytes())

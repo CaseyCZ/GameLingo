@@ -8,7 +8,8 @@
       ],
       "ios": [],
       "android": [],
-      "tv": []
+      "tv": [],
+      "windows": []
     },
     "en": {
       "common": [
@@ -18,7 +19,8 @@
       ],
       "ios": [],
       "android": [],
-      "tv": []
+      "tv": [],
+      "windows": []
     },
     "sk": {
       "common": [
@@ -28,7 +30,8 @@
       ],
       "ios": [],
       "android": [],
-      "tv": []
+      "tv": [],
+      "windows": []
     }
   },
   "0.5.11": {
@@ -48,7 +51,8 @@
       "tv": [
         "GameLingo TV se sestavuje z vlastních zdrojů.",
         "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
-      ]
+      ],
+      "windows": []
     },
     "en": {
       "common": [
@@ -66,7 +70,8 @@
       "tv": [
         "GameLingo TV is built from its own sources.",
         "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
-      ]
+      ],
+      "windows": []
     },
     "sk": {
       "common": [
@@ -84,7 +89,8 @@
       "tv": [
         "GameLingo TV sa zostavuje z vlastných zdrojov.",
         "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
-      ]
+      ],
+      "windows": []
     }
   },
   "0.5.12": {
@@ -105,7 +111,8 @@
       "tv": [
         "GameLingo TV se sestavuje z vlastních zdrojů.",
         "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
-      ]
+      ],
+      "windows": []
     },
     "en": {
       "common": [
@@ -124,7 +131,8 @@
       "tv": [
         "GameLingo TV is built from its own sources.",
         "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
-      ]
+      ],
+      "windows": []
     },
     "sk": {
       "common": [
@@ -143,6 +151,54 @@
       "tv": [
         "GameLingo TV sa zostavuje z vlastných zdrojov.",
         "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
+      ],
+      "windows": []
+    }
+  },
+  "0.5.13": {
+    "cs": {
+      "common": [
+        "GameLingo má novou samostatnou aplikaci pro Windows x64."
+      ],
+      "ios": [],
+      "android": [],
+      "tv": [
+        "Opravy rozhraní TV a ovládání překryvu."
+      ],
+      "windows": [
+        "Lokální OCR, GPU snímání a překlad přímo přes obraz hry bez telefonu.",
+        "Až deset oblastí, automatické vyhledání titulků, profily a slovníky.",
+        "Kontrola aktualizací a ověření staženého instalátoru. Fyzické ověření ve hrách ještě zbývá."
+      ]
+    },
+    "en": {
+      "common": [
+        "GameLingo has a new standalone Windows x64 application."
+      ],
+      "ios": [],
+      "android": [],
+      "tv": [
+        "TV interface and overlay control fixes."
+      ],
+      "windows": [
+        "Local OCR, GPU capture and translation directly over the game without a phone.",
+        "Up to ten regions, automatic subtitle discovery, profiles and glossaries.",
+        "Update checks and installer integrity verification. Physical game testing is still pending."
+      ]
+    },
+    "sk": {
+      "common": [
+        "GameLingo má novú samostatnú aplikáciu pre Windows x64."
+      ],
+      "ios": [],
+      "android": [],
+      "tv": [
+        "Opravy rozhrania TV a ovládania prekrytia."
+      ],
+      "windows": [
+        "Lokálne OCR, GPU snímanie a preklad priamo cez obraz hry bez telefónu.",
+        "Až desať oblastí, automatické vyhľadanie titulkov, profily a slovníky.",
+        "Kontrola aktualizácií a overenie stiahnutého inštalátora. Praktické testovanie hier ešte zostáva."
       ]
     }
   }

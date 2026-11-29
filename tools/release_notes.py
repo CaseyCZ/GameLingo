@@ -8,7 +8,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "shared/release-notes.json"
-PLATFORMS = {"common", "ios", "android", "tv"}
+PLATFORMS = {"common", "ios", "android", "tv", "windows"}
 ASSET = "GameLingoReleaseNotes.json"
 
 
@@ -33,6 +33,8 @@ def load_catalog(required_version=None):
                         or len(entries) > 30 or not all(isinstance(item, str) and item.strip()
                                                        and len(item) <= 500 for item in entries)):
                     raise ValueError("Invalid release note entries: " + version + "/" + locale + "/" + platform)
+    if not all(groups["windows"] for groups in catalog[current].values()):
+        raise ValueError("Missing Windows release notes for " + current)
     return catalog
 
 
@@ -49,6 +51,8 @@ def verify(package):
         if package.suffix == ".ipa":
             paths = [name for name in archive.namelist()
                      if re.fullmatch(r"Payload/[^/]+\.app/" + ASSET, name)]
+        elif package.suffix == ".zip":
+            paths = [name for name in archive.namelist() if name == ASSET]
         else:
             paths = [name for name in archive.namelist() if name == "assets/" + ASSET]
         if len(paths) != 1 or archive.read(paths[0]) != expected:
