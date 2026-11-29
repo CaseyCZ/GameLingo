@@ -36,9 +36,6 @@ def main() -> None:
          '        }\n'
          '        release { isMinifyEnabled = false }\n'
          '    }')
-    once(root / "app/src/main/res/values/strings.xml",
-         '<string name="app_name">PlayCaption</string>',
-         '<string name="app_name">PlayCaption iPhone TV TEST</string>')
 
     # Dedicated pairing manager, separate from original PCS1 Xbox-account transfer.
     pairing_source = pathlib.Path(__file__).with_name("IPhoneTVPairing.kt")

@@ -4,6 +4,7 @@ import pathlib
 from sync_version import load_release
 import os
 import re
+import shutil
 import sys
 from tv_translation_policy import strip_dependency
 
@@ -18,12 +19,12 @@ def main():
         raise SystemExit("Usage: brand_android.py mobile|tv <upstream-checkout>")
     mode,root=sys.argv[1],pathlib.Path(sys.argv[2])
     gradle=root/"app/build.gradle.kts"
-    strings=root/"app/src/main/res/values/strings.xml"
+    resources = pathlib.Path(__file__).with_name("android-resources") / mode
+    shutil.copyfile(resources / "values/strings.xml", root / "app/src/main/res/values/strings.xml")
     main=root/"app/src/main/java/cz/titulky/tv/MainActivity.kt"
     if mode=="mobile":
         exactly_one(gradle,'applicationId = "cz.titulky.tv"',
                     'applicationId = "cz.caseycz.gamelingo.mobile"')
-        exactly_one(strings,">PlayCaption</string>",">GameLingo</string>")
         # Keep the live dashboard, settings dialogs and onboarding state on
         # rotation. The dedicated phone subtitle activity remains rotatable.
         manifest = root / "app/src/main/AndroidManifest.xml"
@@ -38,7 +39,6 @@ def main():
                     '// Independent GameLingo TV application ID')
         exactly_one(gradle,'versionNameSuffix = "-iphone-tv-test"',
                     'versionNameSuffix = "-tv"')
-        exactly_one(strings,">PlayCaption iPhone TV TEST</string>",">GameLingo TV</string>")
         gradle.write_text(strip_dependency(gradle.read_text(encoding="utf8")), encoding="utf8")
     # One immutable version per CI run, including reruns; visible in the APK.
     run = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
