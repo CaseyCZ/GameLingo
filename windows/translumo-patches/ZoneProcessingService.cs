@@ -99,8 +99,8 @@ public sealed class ZoneProcessingService : IProcessingService
             var snapshot=new TranslationConfiguration{TranslateFromLang=languages.TranslateFromLang,TranslateToLang=languages.TranslateToLang,Translator=Translators.Google};
             var originalTranslator=translatorFactory.CreateTranslator(snapshot);
             if(config.Mode==1&&!once){
-                var source=settings.AutomaticTarget??CaptureSources.List().FirstOrDefault(x=>x.Monitor);
-                if(source==null)throw new InvalidOperationException(UiText.T("No capture source.","Zdroj snímání není dostupný."));
+                var source=settings.AutomaticTarget;
+                if(source==null)throw new InvalidOperationException(UiText.T("Select and save a capture source in OCR settings.","Vyberte a uložte zdroj snímání v nastavení OCR."));
                 await Task.Run(()=>RunAutomatic(source,lang.Descriptor,originalTranslator,cts.Token));
             }
             else await Task.Run(()=>Run(config,lang,cts.Token,once,originalTranslator));
@@ -201,6 +201,7 @@ public sealed class ZoneProcessingService : IProcessingService
         var clock=Stopwatch.StartNew();
         health.Start(0);
         long nextOpen=0;
+        bool fresh=false;
         void ClearVisible(){
             Application.Current.Dispatcher.Invoke(()=>{
                 foreach(var entry in visible.Values){if(overlays.Remove(entry))entry.Close();}
@@ -210,7 +211,7 @@ public sealed class ZoneProcessingService : IProcessingService
         }
         void CloseCapture(){
             try{capture?.Dispose();}catch(Exception ex){logger.LogWarning(ex,"WGC disposal failed");}
-            capture=null;
+            capture=null;fresh=false;
         }
         Task<string> pending=null;PositionedText requested=null;
         bool failure=false;DateTime retry=DateTime.MinValue;
@@ -227,21 +228,26 @@ public sealed class ZoneProcessingService : IProcessingService
                     if(capture==null){
                         if(now<nextOpen){await Task.Delay(150,token);continue;}
                         capture=new GraphicsSourceCapture(source);
+                        health.Reopen(now);
                     }
-                    var bytes=await capture.ReadAsync(screen,token);
+                    using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+                    deadline.CancelAfter(TimeSpan.FromSeconds(4));
+                    var bytes=await capture.ReadAsync(screen,deadline.Token);
                     token.ThrowIfCancellationRequested();
                     if(source.Bounds()!=screen||!CaptureSources.Foreground(source)){ClearVisible();CloseCapture();screen=null;continue;}
                     if(bytes!=null){
                         detected=engine.Read(bytes,screen);
-                        health.Frame(clock.ElapsedMilliseconds);
+                        health.Frame(clock.ElapsedMilliseconds);fresh=true;
                         if(captureWarning){mediator.ClearTexts();captureWarning=false;}
-                    }else if(health.NeedsReconnect(now)){
-                        CloseCapture();nextOpen=now+500;
-                        // Keep a known static frame during a brief refresh, but never indefinitely.
-                        if(!health.CanRetain(now))ClearVisible();
-                        await Task.Delay(150,token);continue;
+                    }else{
+                        if(!health.CanRetain(now)&&detected!=null)ClearVisible();
+                        if(health.NeedsReconnect(now)){
+                            CloseCapture();nextOpen=now+500;
+                            await Task.Delay(150,token);continue;
+                        }
                     }
-                    if(detected==null){await Task.Delay(150,token);continue;}
+                    // A newly opened session cannot confirm or translate from its predecessor's frame.
+                    if(!fresh||detected==null){await Task.Delay(150,token);continue;}
                 }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
                 catch(Exception ex){
                     logger.LogWarning(ex,"WGC/OCR interrupted; reconnecting selected source");

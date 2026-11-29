@@ -34,7 +34,7 @@ public sealed class ZoneSettings
         root.Children.Add(new TextBlock{Text=UiText.T("GameLingo options","Volitelné úpravy GameLingo"),FontWeight=FontWeights.Bold});
         var mode=new ComboBox{Margin=new Thickness(0,6,0,6),ItemsSource=new[]{
             UiText.T("Original Translumo","Původní Translumo"),
-            UiText.T("Automatic full screen","Automaticky – celá obrazovka"),
+            UiText.T("Automatic","Automatický režim"),
             UiText.T("Manual zones","Ruční zóny")},SelectedIndex=draft.Mode};
         root.Children.Add(mode);
         var sourcePanel=new StackPanel();

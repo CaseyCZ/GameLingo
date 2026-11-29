@@ -95,6 +95,7 @@ public sealed class CaptureFrameHealth
     private long started;
     public void Start(long now){started=now;lastFrame=null;}
     public void Frame(long now)=>lastFrame=now;
-    public bool NeedsReconnect(long now)=>now-(lastFrame??started)>=5000;
+    public void Reopen(long now)=>started=now;
+    public bool NeedsReconnect(long now)=>now-Math.Max(lastFrame??started,started)>=5000;
     public bool CanRetain(long now)=>lastFrame.HasValue&&now-lastFrame.Value<7000;
 }
