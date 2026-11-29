@@ -461,6 +461,15 @@ class ReleaseLocalizationTests(unittest.TestCase):
         helper = text(IOS / "GameLingoAppLanguage.swift")
         self.assertIn("localizedStatus(value, translate: translate)", helper)
 
+    def test_xbox_authorization_errors_are_localized(self):
+        keys = set(android_keys())
+        auth = text(IOS / "XboxAuthorization.swift")
+        for raw in re.findall(r'XboxError\.message\(\s*' + STRING, auth):
+            key = re.sub(r'\\\([^)]*\)', "%@", raw)
+            self.assertIn(key, keys)
+        for key in ("ICE: %@", "ICE odpojeno", "Xbox handshake OK", "Remote Play zastaveno", "Xbox/Microsoft: HTTP %@", "Obnovení Xbox zrušeno – mění se cache", "Nepovolená adresa služby Xbox/Microsoft", "Xbox vrátil nepovolený region", "Xbox vrátil neplatnou adresu relace", "Xbox vrátil nepovolenou adresu relace", "Microsoft nevrátil přihlašovací kód", "Microsoft přesměrování přihlášení odmítnuto", "Nejsi přihlášen k Microsoftu", "Microsoft obnovu přihlášení odmítl. Přihlas se znovu.", "Chybí přihlášení", "Xbox nevrátil token pro připojení ke konzoli", "Xbox Live token chybí", "Xbox XSTS token chybí", "Xbox neposkytl xHome region a přístup", "Neznámá chyba Xboxu"):
+            self.assertIn(key, keys)
+
     def test_dynamic_status_templates_exist_in_every_locale(self):
         shared = ROOT / "shared" / "locales"
         manifest = json.loads(text(shared / "manifest.json"))

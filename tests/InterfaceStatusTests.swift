@@ -58,6 +58,16 @@ struct InterfaceStatusTests {
                      "Connecting to TV on UDP 9876…")
         precondition(GLInterfaceText.localizedStatus("custom status", translate: { en[$0] ?? $0 }) == "custom status")
         precondition(GLInterfaceText.localizedStatus("Nalezeno konzolí: 2", translate: { $0 == "Nalezeno konzolí: %@" ? "invalid" : $0 }) == "Nalezeno konzolí: 2")
+        let xbox: [String: String] = [
+            "Xbox Remote Play: %@": "Xbox Remote Play: %@",
+            "Spuštění relace Xbox: %@": "Starting Xbox session: %@",
+            "Xbox zamítl Remote Play": "Xbox declined Remote Play",
+            "%@ · automatické obnovení vyčerpáno": "%@ · automatic reconnection attempts exhausted",
+            "Spouštím vzdálené hraní na Xboxu: %@…": "Starting Xbox Remote Play: %@…",
+        ]
+        precondition(GLInterfaceText.localizedStatus("Xbox Remote Play: Xbox zamítl Remote Play", translate: { xbox[$0] ?? $0 }) == "Xbox Remote Play: Xbox declined Remote Play")
+        precondition(GLInterfaceText.localizedStatus("Xbox zamítl Remote Play · automatické obnovení vyčerpáno", translate: { xbox[$0] ?? $0 }) == "Xbox declined Remote Play · automatic reconnection attempts exhausted")
+        precondition(GLInterfaceText.localizedStatus("Spouštím vzdálené hraní na Xboxu: Xbox zamítl Remote Play…", translate: { xbox[$0] ?? $0 }) == "Starting Xbox Remote Play: Xbox zamítl Remote Play…")
         let metrics = "Průměr / P95 (posledních 128 vzorků)\nDialog OCR: 15 / 20 ms (n=3)\nXbox síť (video): 120 kb/s · ztráta 1 % (2 paketů) · jitter 3 ms\nPaměť: 100 MiB RSS · teplotní stav: nominal"
         let translations: [String: String] = [
             "Průměr / P95 (posledních 128 vzorků)": "Average / P95 (last 128 samples)",

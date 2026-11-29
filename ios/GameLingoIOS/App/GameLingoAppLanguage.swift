@@ -85,6 +85,8 @@ enum GLInterfaceText {
         "TV neodpovídá: %@",
         "Nelze odeslat: %@",
         "PlayStation: %@",
+        "ICE: %@",
+        "Xbox/Microsoft: HTTP %@",
         "Připojuji %@…",
     ]
 
