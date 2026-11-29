@@ -21,7 +21,23 @@ assert "ukazUvod()" in boot and "hratSTelefonem()" not in boot
 assert 'if (obrazovka == "hlavni") ukazHlavni()' in resume
 assert "hratSTelefonem()" not in resume
 assert '"prijem" -> zpetNaVyber()' in back
-assert "finish()" not in back and "PrijemService.zastav(this)" not in back
+assert '"hlavni" -> if (telefon) super.onBackPressed() else zpetNaHlavni()' in back
+navigation_back = section(back, "when (obrazovka)", "private fun zpetNaHlavni")
+assert "ukonciAplikaci()" not in navigation_back and "PrijemService.zastav(this)" not in navigation_back
+exit_prompt = section(back, "private fun zpetNaHlavni()", "private fun ukonciAplikaci()")
+assert "ted - predchozi > 3000L" in exit_prompt and "Toast.makeText" in exit_prompt
+assert "BUTTON_NEGATIVE" in exit_prompt and "ukonciAplikaci()" in exit_prompt
+exit_action = section(back, "private fun ukonciAplikaci()", "finishAndRemoveTask()")
+assert "AutoStart.nastavZapnuto(this, false)" in exit_action
+for service in ("RemotePlayService", "PrijemService", "OverlayService"):
+    assert f"stopService(Intent(this, {service}::class.java))" in exit_action
+assert "GameLingoScreenTranslationService.stop(this)" in exit_action
+assert "finishAndRemoveTask()" in back
+assert "ui.postDelayed(kontrolaNavratuPovoleni, 1000)" in resume
+assert "vykreslenePovoleni = if (telefon) null else Settings.canDrawOverlays(this)" in main
+assert "vykreslenePovoleni != Settings.canDrawOverlays(this@MainActivity)" in main
+assert "if (vykreslenePovoleni == true) potvrdPovoleni()" in main
+assert "navodPovoleni?.dismiss()" in main
 assert "ukazHlavni()" in return_home and "PrijemService.zastav" not in return_home
 assert "PrijemService.zastav(this)" in stop and "zpetNaVyber()" in stop
 assert 'if (!telefon && PrijemService.bezi) { ukazPrijem(); return }' not in main

@@ -41,6 +41,9 @@ class MainActivity : Activity() {
     private val udaje by lazy { RemotePlayUdaje(this) }
     private val ui = Handler(Looper.getMainLooper())
     private var obrazovka = ""
+    private var vykreslenePovoleni: Boolean? = null
+    private var posledniZpet: Long? = null
+    private var navodPovoleni: android.app.AlertDialog? = null
     /** Na telefonu: vše pod sebou a překlad na bílé obrazovce (TelefonActivity). */
     private val telefon by lazy { Rezim.jeTelefon(this) }
     private val sirkaObsahu get() = if (telefon) ViewGroup.LayoutParams.MATCH_PARENT else dp(900)
@@ -99,17 +102,29 @@ class MainActivity : Activity() {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (obrazovka == "hlavni") ukazHlavni()
-        // vrátil se z nastavení a povolení pořád nemá → televize ho asi schovává, ukázat návod
-        if (zkouselPovoleni && !Rezim.jeTelefon(this) && !Settings.canDrawOverlays(this)) ukazNavodPovoleni()
+        // Některé TV doručí změnu AppOps až po onResume. Nezobrazuj návod předčasně.
+        if (!telefon && zkouselPovoleni) {
+            if (Settings.canDrawOverlays(this)) potvrdPovoleni()
+            else {
+                ui.removeCallbacks(kontrolaNavratuPovoleni)
+                ui.postDelayed(kontrolaNavratuPovoleni, 1000)
+            }
+        }
     }
 
     override fun onPause() {
         GameLingoPSLoginPIN.pause(this)
+        posledniZpet = null
+        ui.removeCallbacks(kontrolaNavratuPovoleni)
         ui.removeCallbacks(obnova)
         super.onPause()
     }
 
     override fun onDestroy() {
+        ui.removeCallbacks(kontrolaNavratuPovoleni)
+        ui.removeCallbacks(obnova)
+        navodPovoleni?.dismiss()
+        navodPovoleni = null
         zastavServer()
         super.onDestroy()
     }
@@ -122,8 +137,44 @@ class MainActivity : Activity() {
             "xbox" -> { xboxRelace?.zastav(); xboxRelace = null; ukazHlavni() }
             "pripojeni", "jazyk" -> if (nast.jazyk != null) ukazHlavni() else super.onBackPressed()
             "prijem" -> zpetNaVyber()
+            "hlavni" -> if (telefon) super.onBackPressed() else zpetNaHlavni()
             else -> super.onBackPressed()
         }
+    }
+
+    /** Na TV teprve druhé samostatné Zpět nabídne ukončení; první nic nevypíná. */
+    private fun zpetNaHlavni() {
+        val ted = android.os.SystemClock.elapsedRealtime()
+        val predchozi = posledniZpet
+        if (predchozi == null || ted - predchozi > 3000L) {
+            posledniZpet = ted
+            android.widget.Toast.makeText(this,
+                GameLingoLanguages.ui(this, "Stiskni Zpět ještě jednou pro ukončení."),
+                android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        posledniZpet = null
+        android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert)
+            .setTitle(GameLingoLanguages.ui(this, "Ukončit GameLingo?"))
+            .setMessage(GameLingoLanguages.ui(this, "Probíhající překlad bude zastaven. Nastavení zůstane uložené."))
+            .setNegativeButton(GameLingoLanguages.ui(this, "Zrušit"), null)
+            .setPositiveButton(GameLingoLanguages.ui(this, "Ukončit")) { _, _ -> ukonciAplikaci() }
+            .show()
+            .getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+    }
+
+    private fun ukonciAplikaci() {
+        // Explicitní ukončení, nikoli běžná navigace Zpět.
+        AutoStart.nastavZapnuto(this, false)
+        RemotePlayService.pozastaveno = true
+        stopService(Intent(this, RemotePlayService::class.java))
+        stopService(Intent(this, PrijemService::class.java))
+        GameLingoScreenTranslationService.stop(this)
+        stopService(Intent(this, OverlayService::class.java))
+        obrazovka = ""
+        ui.removeCallbacks(obnova)
+        ui.removeCallbacks(kontrolaNavratuPovoleni)
+        finishAndRemoveTask()
     }
 
     // ------------------------------------------------------------------ úvod
@@ -300,6 +351,9 @@ class MainActivity : Activity() {
         zastavServer()
         // Active phone reception stays in the background; its tile opens it explicitly.
         obrazovka = "hlavni"
+        posledniZpet = null
+        vykreslenePovoleni = if (telefon) null else Settings.canDrawOverlays(this)
+        if (vykreslenePovoleni == true) potvrdPovoleni()
         stavUrovenPosledni = null
         stavAnimace?.cancel(); stavAnimace = null
         stavZhasina?.cancel(); stavZhasina = null
@@ -342,7 +396,7 @@ class MainActivity : Activity() {
 
         // ---------- povolení zobrazení přes jiné aplikace (televize) – hned pod logem
         var povolitBtn: View? = null
-        val povoleni: View? = if (telefon) null else if (!Settings.canDrawOverlays(this)) {
+        val povoleni: View? = if (telefon) null else if (vykreslenePovoleni == false) {
             vodorovne().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 background = zaobleni(Color.parseColor("#2A0A0D"), 18f, Color.parseColor("#9A1A22"))
@@ -666,9 +720,9 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     .apply { rightMargin = dp(11) })
             statusy.addView(GameLingoTVUi.statusPill(this, GameLingoLanguages.ui(this, "Překryv titulků"),
-                if (android.provider.Settings.canDrawOverlays(this)) GameLingoLanguages.ui(this, "Povolen")
+                if (vykreslenePovoleni == true) GameLingoLanguages.ui(this, "Povolen")
                 else GameLingoLanguages.ui(this, "Vyžaduje povolení"),
-                android.provider.Settings.canDrawOverlays(this)),
+                vykreslenePovoleni == true),
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             obsah.addView(statusy, odsazeni(bottom = 11))
             obsah.addView(GameLingoTVUi.action(this, GameLingoLanguages.ui(this, "Nastavení")) {
@@ -1480,7 +1534,12 @@ class MainActivity : Activity() {
 
     private val obnova: Runnable = object : Runnable {
         override fun run() {
-            if (obrazovka != "hlavni") return
+            if (obrazovka != "hlavni" || isFinishing || isDestroyed) return
+            // Zachytí i změnu z průhledného systémového okna, které nevyvolá onResume.
+            if (!telefon && vykreslenePovoleni != Settings.canDrawOverlays(this@MainActivity)) {
+                ukazHlavni()
+                return // ukazHlavni již naplánuje další kontrolu
+            }
             obnovStav()
             ui.postDelayed(this, 1000)
         }
@@ -2138,7 +2197,27 @@ class MainActivity : Activity() {
     /** Zkusil uživatel otevřít povolení? (po návratu bez povolení → ukázat návod) */
     private var zkouselPovoleni = false
 
+    private fun potvrdPovoleni() {
+        zkouselPovoleni = false
+        ui.removeCallbacks(kontrolaNavratuPovoleni)
+        navodPovoleni?.dismiss()
+        navodPovoleni = null
+    }
+
+    private val kontrolaNavratuPovoleni = Runnable {
+        if (isFinishing || isDestroyed || !zkouselPovoleni) return@Runnable
+        if (Settings.canDrawOverlays(this)) {
+            potvrdPovoleni()
+            if (obrazovka == "hlavni" && vykreslenePovoleni != true) ukazHlavni()
+        } else ukazNavodPovoleni()
+    }
+
     private fun pozadejOPovoleni() {
+        if (Settings.canDrawOverlays(this)) {
+            potvrdPovoleni()
+            if (obrazovka == "hlavni") ukazHlavni()
+            return
+        }
         zkouselPovoleni = true
         // co nejblíž k povolení: 1) stránka povolení pro GameLingo, 2) seznam aplikací s tímhle povolením,
         // 3) nastavení aplikace GameLingo (tam bývá „Zobrazovat přes jiné aplikace“), 4) až pak návod
@@ -2157,11 +2236,12 @@ class MainActivity : Activity() {
     /** Návod, když televize povolení "Zobrazovat přes jiné aplikace" schovává. */
     private fun ukazNavodPovoleni() {
         zkouselPovoleni = false
+        if (Settings.canDrawOverlays(this) || isFinishing || isDestroyed || navodPovoleni?.isShowing == true) return
         val ip = runCatching { PrihlaseniTelefonem.mojeIp(this) }.getOrNull() ?: "IP_TELEVIZE"
         runCatching {
-            android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert)
+            navodPovoleni = android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert)
                 .setTitle(t("povoleniNavodNadpis"))
-                .setMessage(if (GameLingoLanguages.app(this) == "cs") "Titulky přes hru potřebují povolení\n\n" + "Nastavení TV → Aplikace → Zvláštní přístup → " + "Zobrazovat přes jiné aplikace → GameLingo → Povolit.\n\n" + "Pokud TV tuto volbu skrývá, použij ADB z počítače:\n" + "adb connect $ip:5555\n" + "adb shell appops set $packageName SYSTEM_ALERT_WINDOW allow\n\n" + "Po změně aplikaci vynuceně ukonči a spusť znovu." else t("povoleniNavod").replace("%IP%", ip).replace("cz.titulky.tv", packageName).replace("GameLingo", "GameLingo"))
+                .setMessage(if (GameLingoLanguages.app(this) == "cs") "Titulky přes hru potřebují povolení\n\n" + "Nastavení TV → Aplikace → Zvláštní přístup → " + "Zobrazovat přes jiné aplikace → GameLingo → Povolit.\n\n" + "Pokud TV tuto volbu skrývá, použij ADB z počítače:\n" + "adb connect $ip:5555\n" + "adb shell appops set $packageName SYSTEM_ALERT_WINDOW allow\n\n" + "Po změně se vrať do GameLingo. Stav oprávnění se obnoví automaticky." else t("povoleniNavod").replace("%IP%", ip).replace("cz.titulky.tv", packageName).replace("GameLingo", "GameLingo"))
                 .setPositiveButton("OK", null)
                 .show()
         }
@@ -2301,6 +2381,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode != KeyEvent.KEYCODE_BACK) posledniZpet = null
         // tlačítko Menu na ovladači → vývojářská obrazovka
         if (event.action == KeyEvent.ACTION_UP && event.keyCode == KeyEvent.KEYCODE_MENU) {
             startActivity(Intent(this, VyvojActivity::class.java)); return true

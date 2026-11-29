@@ -567,6 +567,7 @@
 "Pro jiné jazyky změň jazyk hry a překladu, poté použij nový slovník. Změna páru nahradí předchozí slovník tohoto profilu." = "Pre iné jazyky zmeň jazyk hry a prekladu a potom použi nový slovník. Zmena dvojice nahradí predchádzajúci slovník tohto profilu.";
 "Pro každou hru vlastní oblasti, rychlost OCR a titulky" = "Samostatné oblasti, rýchlosť OCR a titulky pre každú hru";
 "Pro čtení her přímo v TV potřebuje aplikace povolení překryvu." = "Na čítanie hier priamo v TV potrebuje aplikácia povolenie prekrytia.";
+"Probíhající překlad bude zastaven. Nastavení zůstane uložené." = "Prebiehajúci preklad sa zastaví. Nastavenia zostanú uložené.";
 "Prodleva po zmizení" = "Oneskorenie po zmiznutí";
 "Profil hry změň před spuštěním překladu." = "Profil hry zmeň pred spustením prekladu.";
 "Profil načten" = "Profil načítaný";
@@ -843,6 +844,7 @@
 "Stav:" = "Stav:";
 "Stažení se nezdařilo:" = "Stiahnutie zlyhalo:";
 "Stejný jako modrá" = "Rovnaký ako modrá";
+"Stiskni Zpět ještě jednou pro ukončení." = "Stlač Späť ešte raz na ukončenie.";
 "Stáhnout" = "Stiahnuť";
 "Stáhnout GameLingo" = "Stiahnuť GameLingo";
 "Stáhnout IPA" = "Stiahnuť IPA";
@@ -928,6 +930,8 @@
 "Ukládání a vymazání" = "Ukladanie a vymazanie";
 "Ukládání a vymazání místních překladů" = "Ukladanie a vymazanie miestnych prekladov";
 "Ukončena" = "Ukončená";
+"Ukončit" = "Ukončiť";
+"Ukončit GameLingo?" = "Ukončiť GameLingo?";
 "Ukončit aktuální Remote Play a překlad" = "Zastaviť aktuálne Remote Play a preklad";
 "Ukázka bez změny nastavení" = "Ukážka bez zmeny nastavení";
 "Ukázka přeložených titulků" = "Ukážka preložených titulkov";
