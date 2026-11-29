@@ -41,11 +41,12 @@ internal sealed class Capture : IDisposable
         using var bitmap=gpu != null ? gpu.Read(rect) : ReadGdi(rect);
         if(bitmap == null)return null;
         // Bound work for 4K displays and scale small subtitle strips for OCR.
-        var scale=Math.Min(2.0,Math.Min(1920.0/rect.Width,1080.0/rect.Height));
+        var scale=Math.Min(2.0,Math.Min(3072.0/rect.Width,1080.0/rect.Height));
         using var scaled=new Bitmap(bitmap,Math.Max(1,(int)(rect.Width*scale)),Math.Max(1,(int)(rect.Height*scale)));
         var key=(rect,automatic);var fingerprint=Fingerprint(scaled);
         if(memo.TryGet(key,fingerprint,out var previous))return previous;
-        var mode=automatic?PageSegMode.SparseText:PageSegMode.SingleBlock;
+        // A selected subtitle region is a coherent block, even with stabilization enabled.
+        var mode=PageSegMode.SingleBlock;
         var first=Recognize(scaled,mode);
         string text=first.Usable?first.Text:"";
         if(OcrQuality.NeedsSecondPass(first)){

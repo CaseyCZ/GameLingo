@@ -71,6 +71,10 @@ public partial class MainWindow : Window
     private void Restore(){if(closing)return;Show();WindowState=WindowState.Normal;Activate();}
     private void ApplyLanguage()
     {
+        TranslationTab.Header=T("Překlad","Translation","Preklad");
+        AppearanceTab.Header=T("Vzhled","Appearance","Vzhľad");
+        SettingsTab.Header=T("Nastavení","Settings","Nastavenia");
+        ReplaceRegion.Content=T("Nahradit originál","Replace original","Nahradiť originál");
         UiLabel.Text=T("Jazyk aplikace","App language","Jazyk aplikácie");
         ProfileLabel.Text=T("Herní profily","Game profiles","Herné profily");
         NewProfile.Content=T("Nový","New","Nový");SaveProfile.Content=T("Uložit","Save","Uložiť");DeleteProfile.Content=T("Smazat","Delete","Odstrániť");
@@ -78,7 +82,7 @@ public partial class MainWindow : Window
         RefreshSources.Content=T("Obnovit seznam","Refresh sources","Obnoviť zoznam");
         GameLabel.Text=T("Jazyk hry","Game language","Jazyk hry");TargetLabel.Text=T("Jazyk překladu","Target language","Jazyk prekladu");
         GpuCapture.Content=T("GPU snímání (DXGI / D3D11)","GPU capture (DXGI / D3D11)","GPU snímanie (DXGI / D3D11)");
-        Automatic.Content=T("Automatický OCR (stabilizace textu)","Automatic OCR (text stabilization)","Automatické OCR (stabilizácia textu)");
+        Automatic.Content=T("Stabilizovat rozpoznaný text","Stabilize recognized text","Stabilizovať rozpoznaný text");
         Cache.Content=T("Překladová cache v paměti","In-memory translation cache","Prekladová cache v pamäti");
         RegionsLabel.Text=T("Oblasti překladu (1–10)","Translation regions (1–10)","Oblasti prekladu (1–10)");
         AddZone.Content=T("Přidat","Add","Pridať");RemoveZone.Content=T("Odebrat","Remove","Odobrať");
@@ -93,7 +97,7 @@ public partial class MainWindow : Window
         ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");Updates.Content=T("Zkontrolovat aktualizace","Check for updates","Skontrolovať aktualizácie");
         WhatsNew.Content=T("Co je nového","What’s new","Čo je nové");
         ReleasesButton.Content=T("Historie vydání","Release history","História vydaní");
-        Help.Text=T("Ctrl+Alt+F8 zastaví překlad. Používej okno nebo borderless fullscreen. Snímaná oblast nesmí překrývat titulky.","Ctrl+Alt+F8 stops translation. Use windowed or borderless fullscreen. Capture regions must not overlap subtitle regions.","Ctrl+Alt+F8 zastaví preklad. Použi okno alebo borderless fullscreen. Snímaná oblasť nesmie prekrývať titulky.");
+        Help.Text=T("Ctrl+Alt+F8 zastaví překlad. Používej okno nebo borderless fullscreen. Nahrazení originálu vyžaduje funkční vyloučení překryvu ze snímání.","Ctrl+Alt+F8 stops translation. Use windowed or borderless fullscreen. Replacement requires capture exclusion.","Ctrl+Alt+F8 zastaví preklad. Použi okno alebo borderless fullscreen. Nahradenie originálu vyžaduje vylúčenie prekrytia zo snímania.");
         RefreshZones(ZoneList.SelectedIndex);
     }
     private void UiChanged(object s,SelectionChangedEventArgs e){if(ready&&Ui.SelectedItem is string v){ui=v;ApplyLanguage();}}
@@ -142,12 +146,20 @@ public partial class MainWindow : Window
     }
     private void RefreshZones(int selected)
     {
-        ZoneList.ItemsSource=zones.Select((z,i)=>$"{i+1:00}  ·  OCR {z.Input.X:P0}, {z.Input.Y:P0}  /  {T("Titulky","Subtitles","Titulky")} {z.Output.X:P0}, {z.Output.Y:P0}").ToList();
+        ZoneList.ItemsSource=zones.Select((z,i)=>z.ReplacesOriginal?$"{i+1:00}  ·  {T("Náhrada originálu","Replace original","Nahradenie originálu")}":$"{i+1:00}  ·  OCR {z.Input.X:P0}, {z.Input.Y:P0}  /  {T("Titulky","Subtitles","Titulky")} {z.Output.X:P0}, {z.Output.Y:P0}").ToList();
         ZoneList.SelectedIndex=Math.Clamp(selected,0,Math.Max(0,zones.Count-1));
     }
     private void ZoneChanged(object s,SelectionChangedEventArgs e){}
     private void AddZoneClicked(object s,RoutedEventArgs e){if(zones.Count<10){zones.Add(new(new(.1,.55,.8,.12),new(.1,.85,.8,.12)));RefreshZones(zones.Count-1);}}
     private void RemoveZoneClicked(object s,RoutedEventArgs e){var i=ZoneList.SelectedIndex;if(zones.Count>1&&i>=0){zones.RemoveAt(i);RefreshZones(Math.Min(i,zones.Count-1));}}
+    private void ReplaceRegionClicked(object s,RoutedEventArgs e)
+    {
+        int index=ZoneList.SelectedIndex;
+        if(index<0)return;
+        var next=new List<Zone>(zones);next[index]=new(zones[index].Input,zones[index].Input);
+        if(ZoneLayout.HasConflicts(next)){Status.Text=T("Oblast koliduje s jinou oblastí.","Region conflicts with another zone.","Oblasť koliduje s inou oblasťou.");return;}
+        zones=next;RefreshZones(index);
+    }
     private async void PickInput(object s,RoutedEventArgs e)=>await Pick(true);
     private async void PickOutput(object s,RoutedEventArgs e)=>await Pick(false);
     private async Task Pick(bool input)
@@ -161,7 +173,7 @@ public partial class MainWindow : Window
             if(source.Bounds()!=bounds)return;
             using var picker=new RegionPicker(bounds);regionDialog=picker;
             if(picker.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested && !closing && source.Bounds()==bounds && picker.Selected is Region region){
-                zones[index]=input?zones[index] with{Input=region}:zones[index] with{Output=region};RefreshZones(index);
+                zones[index]=input?(zones[index].ReplacesOriginal?new Zone(region,region):zones[index] with{Input=region}):zones[index] with{Output=region};RefreshZones(index);
             }
         }catch(OperationCanceledException){}catch(Exception ex){if(!closing)Status.Text=ex.Message;}
         finally{regionDialog=null;session=null;if(!closing){Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}}
@@ -197,18 +209,13 @@ public partial class MainWindow : Window
             cts.Token.ThrowIfCancellationRequested();
             if(candidate==null){Status.Text=T("Titulky nenalezeny. Zkus jinou scénu nebo ruční oblast.","No subtitle region found. Try another scene or select manually.","Titulky nenájdené. Skús inú scénu alebo ručnú oblasť.");return;}
             if(source.Bounds()!=initial)return;
-            var output=zones[index].Output;
-            if(zones.Any(z=>Overlap(candidate,z.Output))){
-                // Keep the existing output unless it conflicts with the detected input.
-                var alternatives=new[]{new Region(.12,.30,.76,.12),new Region(.12,.10,.76,.12),new Region(.12,.86,.76,.12)};
-                if(zones.Where((z,i)=>i!=index).Any(z=>Overlap(candidate,z.Output)))throw new InvalidOperationException("Detected region overlaps another subtitle output.");
-                output=alternatives.FirstOrDefault(r=>!Overlap(candidate,r)&&zones.Where((z,i)=>i!=index).All(z=>!Overlap(z.Input,r))) 
-                    ?? throw new InvalidOperationException("No free subtitle output region.");
-            }
-            if(Overlap(candidate,output))throw new InvalidOperationException("Overlapping regions.");
+            // The detected subtitle area is also the replacement area; never relocate it.
+            var output=candidate;
+            var proposed=new List<Zone>(zones);proposed[index]=new(candidate,output);
+            if(ZoneLayout.HasConflicts(proposed))throw new InvalidOperationException(T("Nalezená oblast koliduje s jinou oblastí.","Detected region conflicts with another zone.","Nájdená oblasť koliduje s inou oblasťou."));
             // Display the actual proposed rectangle on the selected source. The user must explicitly accept.
             using var preview=new DetectionPreview(initial,Native.Pixels(initial,candidate),Native.Pixels(initial,output),
-                T("Použít nalezenou oblast? Enter = ano, Esc = zrušit","Use detected region? Enter = accept, Esc = cancel","Použiť nájdenú oblasť? Enter = áno, Esc = zrušiť"));
+                T("Nahradit titulky v nalezené oblasti? Enter = ano, Esc = zrušit","Replace subtitles in detected region? Enter = accept, Esc = cancel","Nahradiť titulky v nájdenej oblasti? Enter = áno, Esc = zrušiť"));
             regionDialog=preview;
             if(preview.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested && !closing && source.Bounds()==initial){
                 zones[index]=new Zone(candidate,output);RefreshZones(index);
@@ -228,13 +235,16 @@ public partial class MainWindow : Window
         try{
             p=Current();
             if(source.Bounds().IsEmpty)throw new InvalidOperationException("Capture source unavailable.");
-            if(p.Zones.Any(a=>p.Zones.Any(b=>Overlap(a.Input,b.Output))))throw new InvalidOperationException(T("OCR a výstupní oblasti se nesmí překrývat.","OCR and output regions must not overlap.","OCR a výstupné oblasti sa nesmú prekrývať."));
+            if(ZoneLayout.HasConflicts(p.Zones))throw new InvalidOperationException(T("Oblasti kolidují. Použij náhradu originálu nebo oddělený výstup.","Regions conflict. Use replacement or separate output.","Oblasti kolidujú. Použi nahradenie originálu alebo oddelený výstup."));
         }catch(Exception ex){Status.Text=ex.Message;return;}
         if(!p.Cache)memory.Clear();
         var cts=new CancellationTokenSource();session=cts;
         Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;
         try{
-            foreach(var zone in p.Zones){var overlay=new Overlay(p);overlay.Width=1;overlay.Height=1;overlay.Show();overlays.Add(overlay);}
+            foreach(var zone in p.Zones){
+                var overlay=new Overlay(p,zone.ReplacesOriginal);overlay.Width=1;overlay.Height=1;overlays.Add(overlay);overlay.Show();
+                if(zone.ReplacesOriginal&&!overlay.ExcludedFromCapture)throw new InvalidOperationException(T("Windows neumožnil vyloučit titulky ze snímání. Vyber oddělený výstup.","Windows could not exclude subtitles from capture. Select separate output.","Windows neumožnil vylúčiť titulky zo snímania. Vyber oddelený výstup."));
+            }
             Hide();
             await Task.Delay(200,cts.Token);
             await Task.Run(()=>Run(source,p,cts.Token),cts.Token);
@@ -258,11 +268,12 @@ public partial class MainWindow : Window
         // must still match the currently observed zone before any subtitle is shown.
         Task<string>? pending=null;int pendingZone=0;string pendingSource="";int epoch=0,pendingEpoch=0;
         long requestedAt=0,pendingRevision=0;
+        CancellationTokenSource? requestCancellation=null;
         bool SourceValid(Rectangle bounds)=>!bounds.IsEmpty&&source.Bounds()==bounds&&
             (source.Handle==0||Native.GetForegroundWindow()==source.Handle);
         void Reset()
         {
-            epoch++;Array.Clear(text);Array.Clear(last);
+            epoch++;requestCancellation?.Cancel();Array.Clear(text);Array.Clear(last);
             states=profile.Zones.Select(_=>new ZoneState()).ToArray();capture.ResetFrame();
         }
         void Render(Rectangle bounds)
@@ -280,6 +291,7 @@ public partial class MainWindow : Window
         }
         try{
             while(!token.IsCancellationRequested){
+                var cycleStarted=Stopwatch.GetTimestamp();
                 var bounds=source.Bounds();if(bounds.IsEmpty)break;
                 if(!SourceValid(bounds)){
                     if(previous!=Rectangle.Empty){Reset();previous=Rectangle.Empty;}
@@ -297,6 +309,7 @@ public partial class MainWindow : Window
                 }
                 var state=states[i];
                 bool changed=state.Observe(raw,profile.Automatic);
+                if(pending!=null&&pendingZone==i&&!state.Matches(pendingSource,pendingRevision))requestCancellation?.Cancel();
                 if(state.Candidate!=state.Displayed || state.Candidate.Length==0){
                     text[i]="";last[i]=0;
                     state.InvalidateDisplay();
@@ -320,7 +333,7 @@ public partial class MainWindow : Window
                         }
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
                     catch(Exception){if(pendingEpoch==epoch&&states[pendingZone].Matches(pendingSource,pendingRevision)){text[pendingZone]="";last[pendingZone]=0;states[pendingZone].InvalidateDisplay();}}
-                    finally{pending=null;}
+                    finally{pending=null;requestCancellation?.Dispose();requestCancellation=null;}
                 }
                 if(pending==null&&SourceValid(bounds)&&ReferenceEquals(state,states[i])&&state.CanTranslate(profile.Automatic)){
                     var candidate=state.Candidate;
@@ -329,15 +342,18 @@ public partial class MainWindow : Window
                         if(state.Accept(candidate)){text[i]=profile.ApplyGlossary(candidate,cached);last[i]=Stopwatch.GetTimestamp();}
                     }else{
                         pendingZone=i;pendingSource=candidate;pendingEpoch=epoch;pendingRevision=state.Revision;requestedAt=Stopwatch.GetTimestamp();
-                        pending=translator.TranslateAsync(candidate,profile.Source,profile.Target,token);
+                        requestCancellation=CancellationTokenSource.CreateLinkedTokenSource(token);
+                        pending=translator.TranslateAsync(candidate,profile.Source,profile.Target,requestCancellation.Token);
                     }
                 }
                 Render(bounds);
-                await Task.Delay(profile.Automatic?100:180,token);
+                await Task.Delay(Math.Max(20,(profile.Automatic?100:180)-(int)Stopwatch.GetElapsedTime(cycleStarted).TotalMilliseconds),token);
             }
         }finally{
             // Observe any in-flight request before disposing the HTTP client.
+            requestCancellation?.Cancel();
             if(pending!=null){try{await pending;}catch(Exception){}}
+            requestCancellation?.Dispose();
         }
     }
     private void Stop(){updateSession?.Cancel();session?.Cancel();if(regionDialog is {IsDisposed:false} dialog){dialog.DialogResult=Forms.DialogResult.Cancel;dialog.Close();}foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}

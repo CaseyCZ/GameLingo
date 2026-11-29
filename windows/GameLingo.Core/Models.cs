@@ -8,7 +8,25 @@ public record Region(double X, double Y, double W, double H)
     public bool Valid => double.IsFinite(X) && double.IsFinite(Y) && double.IsFinite(W) && double.IsFinite(H)
         && X >= 0 && Y >= 0 && W >= .005 && H >= .005 && X + W <= 1.000001 && Y + H <= 1.000001;
 }
-public record Zone(Region Input, Region Output);
+public record Zone(Region Input, Region Output)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ReplacesOriginal => Input == Output;
+}
+public static class ZoneLayout
+{
+    // Identical input/output is intentional replacement; cross-zone collisions remain forbidden.
+    public static bool HasConflicts(IReadOnlyList<Zone> zones)
+    {
+        for(int i=0;i<zones.Count;i++)
+        for(int j=0;j<zones.Count;j++){
+            if(i==j && zones[i].ReplacesOriginal)continue;
+            if(SubtitleDetector.Overlap(zones[i].Input,zones[j].Output))return true;
+            if(i!=j && SubtitleDetector.Overlap(zones[i].Output,zones[j].Output))return true;
+        }
+        return false;
+    }
+}
 public record GlossaryRule(string Original, string Incorrect, string Correct);
 public class Profile
 {
