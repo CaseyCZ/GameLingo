@@ -145,5 +145,58 @@
         "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
       ]
     }
+  },
+  "0.5.13": {
+    "cs": {
+      "common": [
+        "Automatický překlad již nemá pevný pětisekundový limit. Viditelný text zůstává přeložený až do změny nebo potvrzeného zmizení originálu.",
+        "Krátký výpadek OCR ani neúplné rozpoznání zóny již samy o sobě nemažou potvrzený překlad.",
+        "Běžná automatická zóna nyní podporuje až 32 textových bloků; přenos na TV zůstává omezen na 32 bloků."
+      ],
+      "ios": [
+        "Opraveno sledování dlouhodobě viditelných herních textů v automatických zónách."
+      ],
+      "android": [
+        "Stejná logika životnosti automatických překladů jako na iOS."
+      ],
+      "tv": [
+        "Přesnější zakrytí původního textu bez vyhlazených hran výplně.",
+        "Opraveno ruční párování a sestavení obrazovky povolení samostatného překladu TV."
+      ]
+    },
+    "en": {
+      "common": [
+        "Automatic translation no longer has a fixed five-second lifetime. Visible text remains translated until the source changes or its disappearance is confirmed.",
+        "Brief OCR dropouts and partial zone recognition no longer immediately remove confirmed translations.",
+        "A regular automatic zone now supports up to 32 text blocks; TV transmission remains limited to 32 blocks."
+      ],
+      "ios": [
+        "Fixed tracking of persistent in-game text in automatic zones."
+      ],
+      "android": [
+        "Automatic translation lifetime now follows the same logic as on iOS."
+      ],
+      "tv": [
+        "Improved source-text coverage without antialiased fill edges.",
+        "Fixed manual pairing and compilation of the standalone TV translation consent screen."
+      ]
+    },
+    "sk": {
+      "common": [
+        "Automatický preklad už nemá pevný päťsekundový limit. Viditeľný text zostáva preložený až do zmeny alebo potvrdeného zmiznutia originálu.",
+        "Krátky výpadok OCR ani neúplné rozpoznanie zóny už samy osebe neodstraňujú potvrdený preklad.",
+        "Bežná automatická zóna teraz podporuje až 32 textových blokov; prenos na TV zostáva obmedzený na 32 blokov."
+      ],
+      "ios": [
+        "Opravené sledovanie dlhodobo viditeľných herných textov v automatických zónach."
+      ],
+      "android": [
+        "Rovnaká logika životnosti automatických prekladov ako na iOS."
+      ],
+      "tv": [
+        "Presnejšie zakrytie pôvodného textu bez vyhladených hrán výplne.",
+        "Opravené ručné párovanie a zostavenie obrazovky povolenia samostatného prekladu TV."
+      ]
+    }
   }
 }
