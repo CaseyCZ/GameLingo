@@ -51,7 +51,7 @@ enum OCRAdaptiveBudget {
         case .critical: return 3
         case .serious: return 2
         case .fair: return 1
-        case .nominal: return info.isLowPowerMode ? 1 : 0
+        case .nominal: return info.isLowPowerModeEnabled ? 1 : 0
         @unknown default: return 1
         }
         #else

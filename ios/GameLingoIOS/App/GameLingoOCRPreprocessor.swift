@@ -138,7 +138,7 @@ enum GameLingoOCRPreprocessor {
                                       context: CIContext) -> String? {
         typealias P = GameLingoOCRPreprocessor
         let extent = crop.extent
-        guard !ProcessInfo.processInfo.isLowPowerMode,
+        guard !ProcessInfo.processInfo.isLowPowerModeEnabled,
               ProcessInfo.processInfo.systemUptime - started < 0.15,
               original.confidence > 0, original.confidence < 0.75,
               extent.width.isFinite, extent.height.isFinite,
