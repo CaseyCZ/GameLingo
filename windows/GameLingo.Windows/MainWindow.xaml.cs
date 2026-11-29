@@ -50,9 +50,9 @@ public partial class MainWindow : Window
             HwndSource.FromHwnd(hwnd).AddHook(WindowMessage);
             hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
             tray=new Forms.NotifyIcon{Icon=SystemIcons.Application,Text="GameLingo",Visible=true};
-            tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(Restore);
+            tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>{Stop();Restore();});
             var menu=new Forms.ContextMenuStrip();
-            menu.Items.Add("GameLingo",null,(_,_)=>Dispatcher.Invoke(Restore));
+            menu.Items.Add("GameLingo",null,(_,_)=>Dispatcher.Invoke(()=>{Stop();Restore();}));
             menu.Items.Add("Stop / Zastavit",null,(_,_)=>Dispatcher.Invoke(Stop));
             menu.Items.Add("Exit / Ukončit",null,(_,_)=>Dispatcher.Invoke(Close));
             tray.ContextMenuStrip=menu;

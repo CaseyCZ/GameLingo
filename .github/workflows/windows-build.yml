@@ -1,0 +1,53 @@
+name: GameLingo · Windows development
+on:
+  push:
+    branches: [feature/windows]
+    paths: ["windows/**", ".github/workflows/windows-build.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: gamelingo-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Test Windows core
+        run: dotnet run --project windows/GameLingo.Tests -c Release
+      - name: Download and verify pinned OCR models
+        shell: pwsh
+        run: ./windows/fetch-models.ps1
+      - name: Publish standalone Windows executable
+        shell: pwsh
+        run: |
+          $version = (Get-Content shared/version.json | ConvertFrom-Json).version
+          dotnet publish windows/GameLingo.Windows -c Release -r win-x64 --self-contained true -o windows/publish -p:Version=$version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path windows/publish/GameLingo.Windows.exe)) { throw "Executable missing" }
+          if (!(Test-Path windows/publish/tessdata/eng.traineddata)) { throw "OCR models missing" }
+      - name: Package portable and installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force windows/dist | Out-Null
+          Compress-Archive -Path windows/publish/* -DestinationPath windows/dist/GameLingo-Windows-x64-Portable.zip
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $compiler)) { throw "Inno Setup not available on runner" }
+          $version = (Get-Content shared/version.json | ConvertFrom-Json).version
+          & $compiler "/DBuildVersion=$version" windows/GameLingo.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path windows/dist/GameLingo-Windows-x64-Setup.exe)) { throw "Installer missing" }
+          Get-ChildItem windows/dist -File | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content windows/dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Windows-development-x64
+          path: windows/dist/*
+          if-no-files-found: error
