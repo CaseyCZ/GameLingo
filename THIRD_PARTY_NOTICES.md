@@ -35,6 +35,31 @@ Additional original texts, stored under `licenses/` and included by the existing
 - [ZXing 3.5.3 LICENSE](https://github.com/zxing/zxing/blob/zxing-3.5.3/LICENSE), including its additional original notices.
 - [Stream WebRTC Android 1.3.7 LICENSE](https://github.com/GetStream/webrtc-android/blob/1.3.7/LICENSE) and the release-tag README license section. The wrapper's Apache-2.0 license alone does not cover libjingle_peerconnection_so.so. Obtain the exact underlying WebRTC/third-party native source revision and notices before marking its license review complete. CameraX's libyuv BSD notice and bundled Google SDK terms also require final review.
 
+## Previous package audit evidence — run 492
+
+The previous audit recorded successful bundled-text SHA-256 verification (132 mobile, 113 TV, 35 iOS notices, including declarations). Mobile has 78/79 and TV 67/67 runtime coordinates with direct or explicit parent POM declarations. AutoValue annotations 1.6.3, the remaining mobile coordinate, has original upstream Apache-2.0 license and source header linked to the exact observed artifact SHA-256 in the inventory, rather than a fabricated POM declaration.
+
+Both Android APKs contain Stream WebRTC 1.3.7 ARM binaries matching release Git blobs arm64 `193297189de7fcbc0d1cfab6e56cabb59934f67e` and armv7 `2a5da428d4ec3a6c73f62075ab26cb477ee9c551`. The underlying native WebRTC source revision is still unverified. The [iOS publisher release 154.0.0](https://github.com/stasel/WebRTC/releases/tag/154.0.0) identifies core revision `3a8b0c76e6b7bf0e72141047f82eb2c3f4862c8d`, branch-heads/8037, and archive SHA-256 `a2bcdda93578c82452ceb6e49d54a2746e1bcb4caf7c2fa601ffac8028b58c16`. Complete native third-party notices are not yet verified.
+
+CameraX 1.5.2 declares Apache-2.0 and libyuv BSD in its actual POM; the embedded license is Apache only. The BSD license and patent grant from libyuv mirror commit `61bdaee13a701d2b52c6dc943ccc5c888077a591` are bundled as supplementary reference texts, not as proof of the exact CameraX libyuv revision. [Official libyuv license at that commit](https://chromium.googlesource.com/libyuv/libyuv/+/61bdaee13a701d2b52c6dc943ccc5c888077a591/LICENSE). Exact CameraX libyuv revision and full WebRTC native third-party notices remain open.
+
+## Native source and package provenance — batch follow-up
+
+The pinned PlayCaption `native/build_chiaki.py` builds Chiaki-TV at `f814cf69d636f149ad5a3cfffd19cb22da90beda`. The AGPL OpenSSL exception in that source is retained verbatim. Its CMake external project pins OpenSSL 1.1.1d and archive SHA-256 `1e3a91bc1f9dfce01af26026f856e064eab4c8ee0a8f457b5ae30b40b8b711f2`. This unsupported crypto release is a security/compatibility review item, not a recommendation to keep using it in future releases.
+
+Original notices for the exact referenced revisions are stored under `licenses/`. The following paths refer to the original files (GF-Complete and Jerasure use mirrors with matching exact Git commit IDs):
+
+- [505e06b2/Chiaki-TV f814cf69d636 COPYING](https://github.com/505e06b2/Chiaki-TV/blob/f814cf69d636f149ad5a3cfffd19cb22da90beda/COPYING) — `licenses/chiaki-tv-f814cf6/COPYING`; Git blob `c3ef0cb237eb1a941d0ee708baddf490fd17eb94`.
+- [google/oboe 0ab5b12a5bc3 LICENSE](https://github.com/google/oboe/blob/0ab5b12a5bc3630a3d6c83b20eed2a669ebf7a24/LICENSE) — `licenses/oboe-0ab5b12/LICENSE`; Git blob `d645695673349e3947e8e5ae42332d0ac3164cd7`.
+- [nanopb/nanopb ae9901f2a315 LICENSE.txt](https://github.com/nanopb/nanopb/blob/ae9901f2a31500e8fdc93fa9804d24851c58bb1e/LICENSE.txt) — `licenses/nanopb-ae9901f/LICENSE.txt`; Git blob `d11c9af1d7e469e9a5357a660fd184f58c3a4ff2`.
+- [streetpea/gf-complete fa54a4670a57 COPYING](https://github.com/streetpea/gf-complete/blob/fa54a4670a5705c84abf6c24b92b0cd479625478/COPYING) — `licenses/gf-complete-fa54a46/COPYING`; Git blob `df8d9ed33fac25129603eab1c9514af3057c242e`.
+- [streetpea/jerasure 505ccb4bc69e COPYING](https://github.com/streetpea/jerasure/blob/505ccb4bc69eee8d7ea40a6089a056b99671134f/COPYING) — `licenses/jerasure-505ccb4/COPYING`; Git blob `20ffbd2d7375ba972da2649f9680fc1e30bb960e`.
+- [openssl/openssl OpenSSL_1_1_ LICENSE](https://github.com/openssl/openssl/blob/OpenSSL_1_1_1d/LICENSE) — `licenses/openssl-1.1.1d/LICENSE`; Git blob `9601ab43575f9719ca6d2731580ec31ca5dfb0e7`.
+
+The PlayCaption `native/pcobraz.c` declares AGPLv3. Its ARM prebuilts in both run 491 APKs matched the Git blobs from the exact PlayCaption revision (ARM64 `e91ab4a5d5e94fa6b9d932226f54a347985da784`, ARMv7 `d2daadb9631673ee10857257181cff39f5572385`). The original build script explicitly states that the shim is not rebuilt. The new inventory records the shim source hash, tracked original binary hashes, both Chiaki patch hashes, and native files contained in every resolved Android archive. Final package evidence distinguishes byte matches, different bytes and unmapped libraries. It does not claim that the shim or Chiaki are reproducibly built, or that a byte match proves that all static third-party code is licensed.
+
+Exact native WebRTC transitive notices and source provenance, CameraX/libyuv notices, outstanding publisher notices, and authorization/terms questions remain unresolved. These observations are historical audit evidence, not fresh verification of the current packages.
+
 ## Translation services — distribution review (2026-11-28)
 
 | Engine | Current use | Distribution gate |
@@ -74,4 +99,4 @@ CI audits each APK's actual min/target levels, ELF PT_LOAD segments and 16 KB ZI
 
 ### 16 KB findings and candidate remediation
 
-CI run 474 confirmed only the two ARM64 Chiaki binaries fail on TV; mobile additionally fails on libimage_processing_util_jni.so. APK ZIP alignment passes for both. CameraX is pinned to 1.5.2 as the first remediation candidate; verify the actual APK again. A separate manually triggered Chiaki candidate workflow uses NDK r28c, the exact pinned Chiaki-TV source and original reviewed audio patches/tests. It checks the existing JNI exports and shared dependencies through the upstream builder, plus ELF PT_LOAD alignment and SHA-256. It never replaces production binaries automatically. The inherited OpenSSL 1.1.1d is obsolete; its build compatibility, security review, and migration to a supported crypto library remain open. No store clearance or device compatibility is implied by static tests. Test both ARM ABIs, real 16 KB Android, PS4/PS5 registration, reconnect, HDMI/audio and shutdown before adoption. The experimental workflow may require further fixes for old source dependencies.
+CI run 474 confirmed only the two ARM64 Chiaki binaries fail on TV; mobile additionally fails on libimage_processing_util_jni.so. APK ZIP alignment passes for both. CameraX is pinned to 1.5.2 as the first remediation candidate; verify the actual APK again. The separate experimental Chiaki candidate workflow has been removed; regular GitHub builds continue to audit the actual APK alignment without replacing native binaries. The inherited OpenSSL 1.1.1d is obsolete; its build compatibility, security review, and migration to a supported crypto library remain open. No store clearance or device compatibility is implied by static tests. Test both ARM ABIs, real 16 KB Android, PS4/PS5 registration, reconnect, HDMI/audio and shutdown before adoption. A future remediation must review old source dependencies before replacing any binary.

@@ -64,6 +64,41 @@ def archive_notices(archive, prefix, nested=True):
                 yield from archive_notices(jar, prefix + "/" + name, nested=False)
 
 
+def archive_native_files(archive):
+    """Identify the actual native payload in a resolved AAR by ABI and hash."""
+    found = {}
+    for entry in archive.infolist():
+        match = re.fullmatch(r"(?:jni|lib)/(arm64-v8a|armeabi-v7a|x86|x86_64)/([A-Za-z0-9_.+-]+\.so)", entry.filename)
+        if not match or entry.is_dir():
+            continue
+        key = "lib/" + "/".join(match.groups())
+        with archive.open(entry) as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if key in found and found[key] != digest:
+            raise RuntimeError("Ambiguous native archive entry: " + key)
+        found[key] = digest
+    return found
+
+
+def native_archive_comparison(native, dependencies, upstream):
+    """Match package files to actual source bytes, without guessing by library name."""
+    origins = {}
+    for item in dependencies:
+        for name, digest in item.get("native_files", {}).items():
+            origins.setdefault(name, []).append({"source": item["coordinate"],
+                                                "artifact_sha256": item["sha256"], "sha256": digest})
+    for name, digest in upstream.items():
+        origins.setdefault(name, []).append({"source": "PlayCaption pinned prebuilts", "sha256": digest})
+    result = {}
+    for name, digest in sorted(native.items()):
+        candidates = origins.get(name, [])
+        matches = [item for item in candidates if item["sha256"] == digest]
+        status = ("byte_match" if matches else "different_bytes_requires_review" if candidates
+                  else "unmapped_requires_review")
+        result[name] = {"status": status, "candidates": candidates, "matches": matches}
+    return result
+
+
 def pom_declarations(path):
     """Read direct license declarations; never infer a grant from absent metadata."""
     if not path:
@@ -100,6 +135,35 @@ def inherited_pom_declarations(child, parent_record):
     return {"coordinate": identity, **parent}
 
 
+# Exact reviewed artifact from CI 492; absent POM declarations are not inferred.
+AUTO_VALUE_COORDINATE = "com.google.auto.value:auto-value-annotations:1.6.3"
+AUTO_VALUE_SHA256 = "0e951fee8c31f60270bc46553a8586001b7b93dbb12aec06373aa99a150392c0"
+AUTO_VALUE_NOTICES = ["GameLingo/licenses/apache-2.0/LICENSE.txt",
+                      "GameLingo/licenses/auto-value-annotations-1.6.3/NOTICE.txt"]
+STREAM_COORDINATE = "io.getstream:stream-webrtc-android:1.3.7"
+STREAM_NATIVE_SHA256 = {
+    "lib/arm64-v8a/libjingle_peerconnection_so.so": "4e9d2df81f7db6d184a9d0024e6f9825c6325c3ee54a8d61ef657f02ef8d85e7",
+    "lib/armeabi-v7a/libjingle_peerconnection_so.so": "5c4e33201809f56eb41ead202000f7ba8afa0a87ce159af96d18d940622c5c78",
+}
+
+def reviewed_source_evidence(item, available_notices):
+    if item["coordinate"] == AUTO_VALUE_COORDINATE and item["sha256"] == AUTO_VALUE_SHA256:
+        if not set(AUTO_VALUE_NOTICES).issubset(available_notices):
+            raise RuntimeError("Missing reviewed AutoValue original notice")
+        return {"source": "https://github.com/google/auto/tree/auto-value-1.6.3",
+                "license": "Apache-2.0", "notices": AUTO_VALUE_NOTICES,
+                "basis": "exact_artifact_hash_and_upstream_source_header",
+                "complete_transitive_review": False}
+    if item["coordinate"] == STREAM_COORDINATE:
+        native = item.get("native_files", {})
+        return {"source": "https://github.com/GetStream/webrtc-android/tree/1.3.7",
+                "arm_binary_matches": {name: native.get(name) == digest
+                                       for name, digest in STREAM_NATIVE_SHA256.items()},
+                "underlying_source_revision_verified": False,
+                "complete_transitive_review": False}
+    return {}
+
+
 def android_dependency_notices(path, manifest, parts):
     records = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(records, list) or not records:
@@ -123,9 +187,10 @@ def android_dependency_notices(path, manifest, parts):
         seen.add(identity)
         label = "Android-runtime/" + coordinate + "/" + digest + "/" + name
         result = {"coordinate": coordinate, "artifact": name,
-                  "sha256": digest, "notices": []}
+                  "sha256": digest, "notices": [], "native_files": {}}
         if zipfile.is_zipfile(file):
             with zipfile.ZipFile(file) as archive:
+                result["native_files"] = archive_native_files(archive)
                 for title, data, text in archive_notices(archive, label):
                     add_notice(manifest, parts, title, data, text)
                     result["notices"].append(title)
@@ -144,6 +209,9 @@ def android_dependency_notices(path, manifest, parts):
             add_notice(manifest, parts, title, declaration.encode("utf-8"), declaration)
             result["pom_notice"] = title
         result["review"] = "notices_collected" if result["notices"] else "no_embedded_notice_found"
+        reviewed = reviewed_source_evidence(result, {entry["path"] for entry in manifest["files"]})
+        if reviewed:
+            result["reviewed_source"] = reviewed
         results.append(result)
     return sorted(results, key=lambda item: (item['coordinate'], item['artifact'], item['sha256']))
 
@@ -169,7 +237,12 @@ def ios_dependency_notices(args, manifest, parts):
         if not text.strip() or "\0" in text:
             raise RuntimeError("Empty or invalid WebRTC notice: " + name)
         add_notice(manifest, parts, name, data, text)
-    return {"pins": pins, "webrtc_notices": [name for name, _ in files]}
+    result = {"pins": pins, "webrtc_notices": [name for name, _ in files]}
+    if revision == "0c0ad84dac6c1941c16a414dfcfba94691866e4c" and webrtc[0]["state"].get("version") == "154.0.0":
+        result["publisher_core_revision"] = "3a8b0c76e6b7bf0e72141047f82eb2c3f4862c8d"
+        result["publisher_release"] = "https://github.com/stasel/WebRTC/releases/tag/154.0.0"
+        result["complete_transitive_review"] = False
+    return result
 
 
 def native_provenance(upstream):
@@ -188,9 +261,37 @@ def native_provenance(upstream):
         if not re.fullmatch(r"[0-9a-f]{64}", digest) or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
             raise RuntimeError("Chiaki source binary hash mismatch: " + str(source))
         entries["lib/" + abi + "/" + name] = digest
+    patches = {}
+    for filename, field in (("chiaki-audio-unlock.patch", "patchSha256"),
+                            ("chiaki-silent-audio.patch", "playbackPatchSha256")):
+        digest = hashlib.sha256((upstream / "native" / filename).read_bytes()).hexdigest()
+        if digest != data[field]:
+            raise RuntimeError("Chiaki source patch hash mismatch: " + filename)
+        patches[filename] = digest
     return {"revision": data["upstream"], "ndk": data["ndk"],
             "manifest_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            "source_binary_sha256": entries}
+            "patch_sha256": patches, "source_binary_sha256": entries}
+
+
+def pcobraz_provenance(upstream):
+    """Record the original shim and its tracked prebuilts, not a reproducible build."""
+    revision = git(upstream, "rev-parse", "HEAD")
+    result = {"revision": revision, "source": "native/pcobraz.c",
+              "source_binary_sha256": {}, "rebuild_verified": False}
+    paths = ["native/pcobraz.c"] + [
+        "app/src/main/jniLibs/" + abi + "/libpcobraz1.so"
+        for abi in ("arm64-v8a", "armeabi-v7a")]
+    for rel in paths:
+        source = (upstream / rel).read_bytes()
+        tracked = subprocess.check_output(["git", "-C", str(upstream), "show", revision + ":" + rel])
+        if source != tracked:
+            raise RuntimeError("PlayCaption shim differs from pinned source: " + rel)
+        digest = hashlib.sha256(source).hexdigest()
+        if rel == result["source"]:
+            result["source_sha256"] = digest
+        else:
+            result["source_binary_sha256"][rel.replace("app/src/main/jniLibs/", "lib/")] = digest
+    return result
 
 def add_notice(manifest, parts, name, data, text):
     # Verify the exact UTF-8 text as embedded, separately from original bytes
@@ -237,6 +338,7 @@ def generate(args):
                 add_notice(manifest, parts, label, data, text)
     if args.platform in ("mobile", "tv"):
         manifest["chiaki"] = native_provenance(upstream)
+        manifest["pcobraz"] = pcobraz_provenance(upstream)
         manifest["runtime_dependencies"] = android_dependency_notices(args.runtime_artifacts, manifest, parts)
     else:
         manifest["swift_dependencies"] = ios_dependency_notices(args, manifest, parts)
@@ -288,6 +390,7 @@ def verify(path, platform, evidence=None, expected_kit=None):
             dependencies = manifest.get("runtime_dependencies", [])
             if not dependencies or any(not set(item["notices"]).issubset(seen) or
                                        (item.get("pom_notice") and item["pom_notice"] not in seen) or
+                                       not set(item.get("reviewed_source", {}).get("notices", [])).issubset(seen) or
                                        "pom" not in item for item in dependencies):
                 raise RuntimeError("Missing resolved Android dependency evidence")
         # Report actual package contents. Android Gradle may strip symbols;
@@ -302,18 +405,29 @@ def verify(path, platform, evidence=None, expected_kit=None):
                 (name == prefix + "GameLingoIOS" or name.endswith(".dylib")
                  or (".framework/" in name and name.rsplit("/", 1)[-1] == name.split(".framework/", 1)[0].rsplit("/", 1)[-1]))):
                 with z.open(entry) as stream:
-                    native[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                    if name in native:
+                        raise RuntimeError("Duplicate native package entry: " + name)
+                    native[name] = digest
         comparison = {}
+        native_origins = {}
         if platform != "ios":
             for name, source_hash in manifest["chiaki"]["source_binary_sha256"].items():
                 if name not in native:
                     raise RuntimeError("Missing expected Chiaki package library: " + name)
                 comparison[name] = "byte_match" if native[name] == source_hash else "different_from_source_requires_review"
+            shim = manifest.get("pcobraz", {}).get("source_binary_sha256", {})
+            if len(shim) != 2 or any(name not in native for name in shim):
+                raise RuntimeError("Missing PlayCaption shim package evidence")
+            native_origins = native_archive_comparison(native, manifest["runtime_dependencies"],
+                {**manifest["chiaki"]["source_binary_sha256"], **shim})
         elif prefix + "GameLingoIOS" not in native:
             raise RuntimeError("Missing iOS main executable")
         report = {"platform": platform, "sources": manifest["sources"],
                   "notice_count": len(seen), "native_files": native,
                   "chiaki_package_comparison": comparison,
+                  "pcobraz": manifest.get("pcobraz", {}),
+                  "native_origins": native_origins,
                   "runtime_dependencies": manifest.get("runtime_dependencies", []),
                   "swift_dependencies": manifest.get("swift_dependencies", {}),
                   "scope": "technical evidence; not complete SBOM or distribution clearance"}
