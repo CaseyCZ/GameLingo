@@ -1,0 +1,2 @@
+# Release notes must remain byte-identical across operating systems.
+shared/release-notes.json text eol=lf

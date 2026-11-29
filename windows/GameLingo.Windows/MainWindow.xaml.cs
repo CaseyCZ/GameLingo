@@ -291,7 +291,10 @@ public partial class MainWindow : Window
                 }
                 var state=states[i];
                 bool changed=state.Observe(raw,profile.Automatic);
-                if(state.Candidate!=state.Displayed){text[i]="";}
+                if(state.Candidate!=state.Displayed || state.Candidate.Length==0){
+                    text[i]="";
+                    state.InvalidateDisplay();
+                }
                 if(state.IsCurrent(state.Candidate))last[i]=Stopwatch.GetTimestamp();
                 if(changed&&state.Candidate.Length==0){state.Accept("");text[i]="";}
                 if(pending is {IsCompleted:true}){
@@ -306,7 +309,7 @@ public partial class MainWindow : Window
                                 if(states[z].Accept(candidate)){
                                     if(profile.Cache)memory.Put(profile.Source+"|"+profile.Target+"|"+candidate,translated);
                                     text[z]=profile.ApplyGlossary(candidate,translated);last[z]=Stopwatch.GetTimestamp();
-                                }else{text[z]="";}
+                                }else{text[z]="";states[z].InvalidateDisplay();}
                             }else{Reset();previous=Rectangle.Empty;}
                         }
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}

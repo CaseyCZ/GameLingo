@@ -49,6 +49,10 @@ class ReleaseNotesTests(unittest.TestCase):
                     archive.writestr(asset, CATALOG.read_bytes())
                 verify(package)
                 with zipfile.ZipFile(package, "w") as archive:
+                    archive.writestr(asset, CATALOG.read_bytes().replace(b"\n", b"\r\n"))
+                with self.assertRaises(RuntimeError):
+                    verify(package)
+                with zipfile.ZipFile(package, "w") as archive:
                     archive.writestr(asset, b"{}")
                 with self.assertRaises(RuntimeError):
                     verify(package)

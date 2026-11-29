@@ -626,11 +626,19 @@ jobs:
           $binary = (Get-Item windows/publish/GameLingo.Windows.exe).VersionInfo
           if ($binary.ProductVersion.Split("+")[0] -ne $version) { throw "Windows version mismatch" }
           if (!(Test-Path windows/publish/tessdata/eng.traineddata)) { throw "OCR models missing" }
+      - name: Stage canonical Windows release notes
+        shell: pwsh
+        run: |
+          python -c "import subprocess; from pathlib import Path; data = subprocess.check_output(['git','show','HEAD:shared/release-notes.json']); assert Path('shared/release-notes.json').read_bytes() == data, 'Noncanonical checkout'; Path('windows/publish/GameLingoReleaseNotes.json').write_bytes(data)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package portable and installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force windows/dist | Out-Null
-          Compress-Archive -Path windows/publish/* -DestinationPath windows/dist/GameLingo-Windows-x64-Portable.zip
+          python -c "import zipfile; from pathlib import Path; root=Path('windows/publish'); z=zipfile.ZipFile('windows/dist/GameLingo-Windows-x64-Portable.zip','w',zipfile.ZIP_DEFLATED,compresslevel=5); [z.write(p,p.relative_to(root).as_posix()) for p in sorted(root.rglob('*')) if p.is_file()]; z.close()"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/release_notes.py --verify windows/dist/GameLingo-Windows-x64-Portable.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           if (!(Test-Path $compiler)) { throw "Inno Setup not available on runner" }
           $version = (Get-Content shared/version.json | ConvertFrom-Json).version

@@ -26,6 +26,11 @@ Check(state.IsCurrent("new text"),"Persistent caption lost");
 state.InvalidateDisplay();
 Check(state.Observe("new text",true)&&state.Accept("new text"),"Expired caption cannot recover");
 Check(state.Observe("",false)&&state.Accept(""),"Empty subtitle not cleared");
+var interrupted=new ZoneState();
+interrupted.Observe("Hello",false);interrupted.Accept("Hello");
+interrupted.Observe("",true);interrupted.InvalidateDisplay();
+Check(!interrupted.Observe("Hello",true),"Unstable caption accepted");
+Check(interrupted.Observe("Hello",true)&&interrupted.Accept("Hello"),"Caption cannot reappear after blank frame");
 var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"profiles.json");
 try{
     var store=new Profiles(path);
