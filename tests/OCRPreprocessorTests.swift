@@ -53,6 +53,20 @@ struct OCRPreprocessorTests {
                 precondition(candidate.map(UInt8(value)) >= candidate.map(UInt8(value - 1)))
             }
         }
-        print("OCRPreprocessor: bounded analysis and adaptive contrast passed")
+        precondition(P.resizePlan(width: 640, height: 120, lineHeight: 12) ==
+                     P.ResizePlan(width: 1280, height: 240))
+        precondition(P.resizePlan(width: 641, height: 121, lineHeight: 20) ==
+                     P.ResizePlan(width: 961, height: 181))
+        // A 2x output would exceed the pixel budget; try 1.5x instead.
+        precondition(P.resizePlan(width: 1000, height: 400, lineHeight: 10) ==
+                     P.ResizePlan(width: 1500, height: 600))
+        precondition(P.resizePlan(width: 512, height: 512, lineHeight: 12) ==
+                     P.ResizePlan(width: 1024, height: 1024))
+        for rejected in [(1920, 1080, 12), (2048, 100, 12), (640, 100, 24),
+                         (640, 100, 0), (640, 5, 6), (1, 100, 12),
+                         (Int.max, 100, 12), (640, -1, 12)] {
+            precondition(P.resizePlan(width: rejected.0, height: rejected.1, lineHeight: rejected.2) == nil)
+        }
+        print("OCRPreprocessor: bounded analysis, contrast and resize planning passed")
     }
 }

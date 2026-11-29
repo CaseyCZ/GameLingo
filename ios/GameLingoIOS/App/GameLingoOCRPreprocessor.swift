@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreImage)
+import CoreImage
+#endif
 
 /// Platform-neutral analysis of an existing OCR crop. No image copies or
 /// external libraries. The caller owns the image and its pixel access.
@@ -58,6 +61,59 @@ enum GameLingoOCRPreprocessor {
         let shift = min(maximumBrightnessShift, max(-maximumBrightnessShift, 128 - midpoint))
         return ContrastCurve(midpoint: midpoint, gainQ8: gain, brightnessShift: shift)
     }
+
+    // Initial, deliberately bounded retry size. Only a measured OCR line in
+    // the existing crop can request enlargement; no whole-screen fallback.
+    static let targetLineHeight = 24
+    static let maximumResizeSide = 2048
+    static let maximumResizePixels = 1_048_576
+
+    struct ResizePlan: Equatable {
+        let width: Int
+        let height: Int
+    }
+
+    /// A 1.5x or 2x candidate with a maximum 4 MiB RGBA output.
+    /// Round output dimensions down; callers must map pixel coordinates back
+    /// using the actual width/height ratios, not a nominal scaling factor.
+    static func resizePlan(width: Int, height: Int, lineHeight: Int) -> ResizePlan? {
+        guard (2...maximumResizeSide).contains(width),
+              (2...maximumResizeSide).contains(height),
+              (1..<targetLineHeight).contains(lineHeight),
+              lineHeight <= height else { return nil }
+        let factors = lineHeight < 16 ? [4, 3] : [3]
+        for numerator in factors {
+            let w = width * numerator / 2
+            let h = height * numerator / 2
+            if w <= maximumResizeSide && h <= maximumResizeSide &&
+                w * h <= maximumResizePixels {
+                return ResizePlan(width: w, height: h)
+            }
+        }
+        return nil
+    }
+
+    #if canImport(CoreImage)
+    /// Native, lazy resampling of an already cropped image. Output is local
+    /// to that crop with a zero origin; the original image stays untouched.
+    static func enlargedCrop(_ crop: CIImage, lineHeight: Int) -> CIImage? {
+        let bounds = crop.extent
+        guard !bounds.isInfinite, !bounds.isNull,
+              bounds.minX.isFinite, bounds.minY.isFinite,
+              bounds.width.isFinite, bounds.height.isFinite,
+              bounds.width >= 2, bounds.height >= 2,
+              bounds.width <= CGFloat(maximumResizeSide),
+              bounds.height <= CGFloat(maximumResizeSide),
+              bounds.width.rounded(.down) == bounds.width,
+              bounds.height.rounded(.down) == bounds.height,
+              let plan = resizePlan(width: Int(bounds.width), height: Int(bounds.height),
+                                    lineHeight: lineHeight) else { return nil }
+        let local = crop.transformed(by: CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
+        let output = local.transformed(by: CGAffineTransform(scaleX: CGFloat(plan.width) / bounds.width,
+                                                            y: CGFloat(plan.height) / bounds.height))
+        return output.cropped(to: CGRect(x: 0, y: 0, width: CGFloat(plan.width), height: CGFloat(plan.height)))
+    }
+    #endif
 
     /// ARGB/RGB integer luminance; alpha is deliberately ignored.
     static func luminance(_ argb: UInt32) -> Int {

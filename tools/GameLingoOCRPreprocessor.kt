@@ -1,5 +1,7 @@
 package cz.titulky.tv
 
+import android.graphics.Bitmap
+
 /** Platform-neutral analysis of an existing OCR crop. The caller owns the pixels. */
 internal object GameLingoOCRPreprocessor {
     const val SAMPLE_AXIS_LIMIT = 64
@@ -43,6 +45,37 @@ internal object GameLingoOCRPreprocessor {
         val gain = minOf(MAXIMUM_GAIN_Q8, TARGET_SPREAD * 256 / profile.spread)
         val shift = (128 - midpoint).coerceIn(-MAXIMUM_BRIGHTNESS_SHIFT, MAXIMUM_BRIGHTNESS_SHIFT)
         return ContrastCurve(midpoint, gain, shift)
+    }
+
+    const val TARGET_LINE_HEIGHT = 24
+    const val MAXIMUM_RESIZE_SIDE = 2048
+    const val MAXIMUM_RESIZE_PIXELS = 1_048_576
+
+    data class ResizePlan(val width: Int, val height: Int)
+
+    /** Only enlarge the existing OCR crop. Output is at most 4 MiB in RGBA.
+     * Use actual output-to-input ratios for pixel-coordinate remapping. */
+    fun resizePlan(width: Int, height: Int, lineHeight: Int): ResizePlan? {
+        if (width !in 2..MAXIMUM_RESIZE_SIDE || height !in 2..MAXIMUM_RESIZE_SIDE ||
+            lineHeight !in (1 until TARGET_LINE_HEIGHT) || lineHeight > height) return null
+        val factors = if (lineHeight < 16) intArrayOf(4, 3) else intArrayOf(3)
+        for (numerator in factors) {
+            val w = width * numerator / 2
+            val h = height * numerator / 2
+            if (w <= MAXIMUM_RESIZE_SIDE && h <= MAXIMUM_RESIZE_SIDE &&
+                w * h <= MAXIMUM_RESIZE_PIXELS) return ResizePlan(w, h)
+        }
+        return null
+    }
+
+    /** Native filtered resampling. The caller owns and must recycle the
+     * returned bitmap separately; this method never recycles the source. */
+    fun enlargedCrop(crop: Bitmap, lineHeight: Int): Bitmap? {
+        if (crop.isRecycled) return null
+        val plan = resizePlan(crop.width, crop.height, lineHeight) ?: return null
+        // Limit output to the normal 4-byte pixel formats used by our OCR.
+        if (crop.config != Bitmap.Config.ARGB_8888 && crop.config != Bitmap.Config.RGB_565) return null
+        return Bitmap.createScaledBitmap(crop, plan.width, plan.height, true)
     }
 
     /** ARGB/RGB integer luminance; alpha is deliberately ignored. */

@@ -68,6 +68,19 @@ class GameLingoOCRPreprocessorTest {
         }
     }
 
+    @Test fun adaptiveResizeUsesSameBoundedPlansAsSwift() {
+        val p = GameLingoOCRPreprocessor
+        assertEquals(GameLingoOCRPreprocessor.ResizePlan(1280, 240), p.resizePlan(640, 120, 12))
+        assertEquals(GameLingoOCRPreprocessor.ResizePlan(961, 181), p.resizePlan(641, 121, 20))
+        assertEquals(GameLingoOCRPreprocessor.ResizePlan(1500, 600), p.resizePlan(1000, 400, 10))
+        assertEquals(GameLingoOCRPreprocessor.ResizePlan(1024, 1024), p.resizePlan(512, 512, 12))
+        for ((width, height, line) in listOf(Triple(1920, 1080, 12), Triple(2048, 100, 12),
+            Triple(640, 100, 24), Triple(640, 100, 0), Triple(640, 5, 6),
+            Triple(1, 100, 12), Triple(Int.MAX_VALUE, 100, 12), Triple(640, -1, 12))) {
+            assertNull(p.resizePlan(width, height, line))
+        }
+    }
+
     @Test fun largeCropUsesBoundedSamplesWithoutOverflow() {
         var samples = 0
         val max = Int.MAX_VALUE
