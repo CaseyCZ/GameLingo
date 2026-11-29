@@ -167,13 +167,72 @@ struct GameLingoSettingsOverview: View {
             .buttonStyle(.plain)
             .disabled(model.isRunning)
         }
-        .alert("Obnovit výchozí nastavení?", isPresented: $showResetConfirmation) {
-            Button("Zrušit", role: .cancel) {}
-            Button("Obnovit nastavení", role: .destructive) {
-                model.restoreDefaultSettings()
+        .fullScreenCover(isPresented: $showResetConfirmation) {
+            // The system alert does not expose its background color.
+            // Preserve the existing text, vertical actions and destructive role.
+            ZStack {
+                Color.black.opacity(0.55)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        VStack(spacing: 6) {
+                            Text("Obnovit výchozí nastavení?")
+                                .font(.headline)
+                                .accessibilityAddTraits(.isHeader)
+                            Text("Obnoví nastavení překladu, OCR, oblastí a titulků. Spárovaná zařízení, účty a uložené herní profily zůstanou zachované.")
+                                .font(.subheadline)
+                        }
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(20)
+                        Divider().overlay(GLNeon.purple.opacity(0.25))
+                        Button(role: .destructive) {
+                            showResetConfirmation = false
+                            model.restoreDefaultSettings()
+                        } label: {
+                            Text("Obnovit nastavení")
+                                .font(.body)
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Divider().overlay(GLNeon.purple.opacity(0.25))
+                        Button(role: .cancel) {
+                            showResetConfirmation = false
+                        } label: {
+                            Text("Zrušit")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(GLNeon.cyan)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .background {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(LinearGradient(colors: [GLNeon.panel, GLNeon.ink, GLNeon.purple.opacity(0.18)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .background(GLNeon.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(GLNeon.edge.opacity(0.55), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                    .frame(maxWidth: 270)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isModal)
+                }
+                .defaultScrollAnchor(.center)
+                .scrollBounceBehavior(.basedOnSize)
             }
-        } message: {
-            Text("Obnoví nastavení překladu, OCR, oblastí a titulků. Spárovaná zařízení, účty a uložené herní profily zůstanou zachované.")
+            .presentationBackground(.clear)
+            .accessibilityAction(.escape) { showResetConfirmation = false }
+            .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $showRegions) {
             if model.automaticGameDialogue {
