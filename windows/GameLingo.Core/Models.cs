@@ -46,6 +46,7 @@ public sealed class Profiles(string path)
     {
         if(!File.Exists(path)) return [new()];
         try {
+            if(new FileInfo(path).Length>32*1024*1024)throw new InvalidDataException("Profile file too large.");
             var result = JsonSerializer.Deserialize<List<Profile>>(File.ReadAllText(path));
             if(result is {Count: >0 and <=100} && result.All(p=>p?.Valid==true)) return result;
         } catch(JsonException) { }
@@ -85,6 +86,8 @@ public sealed class ZoneState
         if(value!=Candidate){Candidate=value; repeats=1;}else repeats++;
         return repeats >= (automatic?2:1) && Candidate!=Displayed;
     }
+    public bool IsCurrent(string source)=>source==Candidate && source==Displayed && source.Length>0;
+    public void InvalidateDisplay()=>Displayed="";
     public bool Accept(string source)
     {
         if(source!=Candidate)return false;

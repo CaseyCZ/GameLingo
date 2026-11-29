@@ -10,7 +10,7 @@ using Forms=System.Windows.Forms;
 
 namespace GameLingo.Windows;
 
-internal record CaptureSource(string Title, nint Handle, string Display)
+internal record CaptureSource(string Title, nint Handle, string Display, uint ProcessId=0)
 {
     public Rectangle Bounds()
     {
@@ -19,6 +19,7 @@ internal record CaptureSource(string Title, nint Handle, string Display)
                 if(screen.DeviceName==Display)return screen.Bounds;
             return Rectangle.Empty;
         }
+        if(Native.GetWindowThreadProcessId(Handle,out var currentPid)==0||currentPid!=ProcessId)return Rectangle.Empty;
         if(!Native.IsWindowVisible(Handle)||Native.IsIconic(Handle)||!Native.GetClientRect(Handle,out var r))return Rectangle.Empty;
         var p=new Native.POINT();
         if(!Native.ClientToScreen(Handle,ref p))return Rectangle.Empty;
@@ -54,7 +55,7 @@ internal static class Native
             GetWindowThreadProcessId(h,out var pid);
             if(pid==Environment.ProcessId||!IsWindowVisible(h)||IsIconic(h))return true;
             var text=new StringBuilder(512);
-            if(GetWindowText(h,text,text.Capacity)>0)sources.Add(new(text.ToString(),h,""));
+            if(GetWindowText(h,text,text.Capacity)>0)sources.Add(new(text.ToString(),h,"",pid));
             return true;
         },0);
         return sources;

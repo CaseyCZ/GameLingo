@@ -22,6 +22,9 @@ Check(state.Observe("new text",true),"Automatic stable text missing");
 Check(!state.Accept("old text"),"Stale result accepted");
 Check(state.Accept("new text"),"Current text rejected");
 Check(!state.Observe("new text",true),"Duplicate text accepted");
+Check(state.IsCurrent("new text"),"Persistent caption lost");
+state.InvalidateDisplay();
+Check(state.Observe("new text",true)&&state.Accept("new text"),"Expired caption cannot recover");
 Check(state.Observe("",false)&&state.Accept(""),"Empty subtitle not cleared");
 var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"profiles.json");
 try{

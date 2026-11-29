@@ -245,62 +245,94 @@ public partial class MainWindow : Window
         using var translator=new GoogleTranslator();
         var states=profile.Zones.Select(_=>new ZoneState()).ToArray();
         var text=new string[states.Length];Array.Fill(text,"");
-        var last=new DateTimeOffset[states.Length];var zoneIndex=0;
-        while(!token.IsCancellationRequested){
-            var bounds=source.Bounds();if(bounds.IsEmpty)break;
-            // A window must remain foreground. Do not OCR unrelated windows above it.
-            if(source.Handle!=0 && Native.GetForegroundWindow()!=source.Handle){
-                Dispatcher.Invoke(()=>{foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);});
-                Array.Clear(text);states=profile.Zones.Select(_=>new ZoneState()).ToArray();capture.ResetFrame();
-                await Task.Delay(350,token);continue;
-            }
-            var i=zoneIndex++%states.Length;var zone=profile.Zones[i];
-            var rect=Native.Pixels(bounds,zone.Input);
-            if(!Forms.SystemInformation.VirtualScreen.Contains(rect))break;
-            string? raw=capture.Read(rect,profile.Automatic);
-            token.ThrowIfCancellationRequested();
-            if(raw==null || source.Bounds()!=bounds || (source.Handle!=0&&Native.GetForegroundWindow()!=source.Handle)){
-                Dispatcher.Invoke(()=>{foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);});
-                Array.Clear(text);states=profile.Zones.Select(_=>new ZoneState()).ToArray();
-                if(raw!=null)capture.ResetFrame();
-                await Task.Delay(180,token);continue;
-            }
-            var state=states[i];
-            if(state.Observe(raw,profile.Automatic)){
-                var candidate=state.Candidate;
-                if(candidate.Length==0){state.Accept(candidate);text[i]="";}
-                else{
-                    try{
-                        var key=profile.Source+"|"+profile.Target+"|"+candidate;
-                        string translated;
-                        if(profile.Cache&&memory.TryGet(key,out var cached))translated=cached;
-                        else{translated=await translator.TranslateAsync(candidate,profile.Source,profile.Target,token);if(profile.Cache)memory.Put(key,translated);}
-                        token.ThrowIfCancellationRequested();
-                        // Recheck source and candidate after the network request before displaying.
-                        if(source.Bounds()!=bounds || (source.Handle!=0&&Native.GetForegroundWindow()!=source.Handle)){text[i]="";continue;}
-                        var confirmed=capture.Read(rect,profile.Automatic);
-                        if(confirmed==null){text[i]="";continue;}
-                        state.Observe(confirmed,profile.Automatic);
-                        if(state.Accept(candidate)){text[i]=profile.ApplyGlossary(candidate,translated);last[i]=DateTimeOffset.UtcNow;}
-                    }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-                    catch(Exception){text[i]="";}
-                }
-            }
-            token.ThrowIfCancellationRequested();
+        var last=new long[states.Length];var zoneIndex=0;
+        var previous=Rectangle.Empty;
+        // A single network request can run while OCR continues. Results carry an epoch and
+        // must still match the currently observed zone before any subtitle is shown.
+        Task<string>? pending=null;int pendingZone=0;string pendingSource="";int epoch=0,pendingEpoch=0;
+        long requestedAt=0;
+        bool SourceValid(Rectangle bounds)=>!bounds.IsEmpty&&source.Bounds()==bounds&&
+            (source.Handle==0||Native.GetForegroundWindow()==source.Handle);
+        void Reset()
+        {
+            epoch++;Array.Clear(text);Array.Clear(last);
+            states=profile.Zones.Select(_=>new ZoneState()).ToArray();capture.ResetFrame();
+        }
+        void Render(Rectangle bounds)
+        {
             Dispatcher.Invoke(()=>{
-                if(token.IsCancellationRequested)return;
-                var current=source.Bounds();
+                if(token.IsCancellationRequested||closing)return;
+                bool valid=SourceValid(bounds);
                 for(int z=0;z<overlays.Count;z++){
-                    if(DateTimeOffset.UtcNow-last[z]>TimeSpan.FromSeconds(12))text[z]="";
-                    overlays[z].Render(text[z],Native.Pixels(current,profile.Zones[z].Output));
+                    if(last[z]!=0&&Stopwatch.GetElapsedTime(last[z])>TimeSpan.FromSeconds(5)){
+                        text[z]="";states[z].InvalidateDisplay();
+                    }
+                    overlays[z].Render(valid?text[z]:"",valid?Native.Pixels(bounds,profile.Zones[z].Output):Rectangle.Empty);
                 }
             });
-            await Task.Delay(profile.Automatic?180:300,token);
+        }
+        try{
+            while(!token.IsCancellationRequested){
+                var bounds=source.Bounds();if(bounds.IsEmpty)break;
+                if(!SourceValid(bounds)){
+                    if(previous!=Rectangle.Empty){Reset();previous=Rectangle.Empty;}
+                    Render(Rectangle.Empty);await Task.Delay(250,token);continue;
+                }
+                if(bounds!=previous){Reset();previous=bounds;}
+                int i=zoneIndex++%states.Length;var zone=profile.Zones[i];
+                var rect=Native.Pixels(bounds,zone.Input);
+                if(!Forms.SystemInformation.VirtualScreen.Contains(rect))break;
+                string? raw=capture.Read(rect,profile.Automatic);
+                token.ThrowIfCancellationRequested();
+                if(raw==null||!SourceValid(bounds)){
+                    Reset();previous=Rectangle.Empty;Render(Rectangle.Empty);
+                    await Task.Delay(180,token);continue;
+                }
+                var state=states[i];
+                bool changed=state.Observe(raw,profile.Automatic);
+                if(state.Candidate!=state.Displayed){text[i]="";}
+                if(state.IsCurrent(state.Candidate))last[i]=Stopwatch.GetTimestamp();
+                if(changed&&state.Candidate.Length==0){state.Accept("");text[i]="";}
+                if(pending is {IsCompleted:true}){
+                    try{
+                        var translated=await pending;
+                        var z=pendingZone;var candidate=pendingSource;
+                        if(pendingEpoch==epoch&&Stopwatch.GetElapsedTime(requestedAt)<=TimeSpan.FromSeconds(5)&&SourceValid(bounds)){
+                            // Recheck the exact OCR crop after the request, not just a stale observation.
+                            var confirmed=capture.Read(Native.Pixels(bounds,profile.Zones[z].Input),profile.Automatic);
+                            if(confirmed!=null&&SourceValid(bounds)){
+                                states[z].Observe(confirmed,profile.Automatic);
+                                if(states[z].Accept(candidate)){
+                                    if(profile.Cache)memory.Put(profile.Source+"|"+profile.Target+"|"+candidate,translated);
+                                    text[z]=profile.ApplyGlossary(candidate,translated);last[z]=Stopwatch.GetTimestamp();
+                                }else{text[z]="";}
+                            }else{Reset();previous=Rectangle.Empty;}
+                        }
+                    }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+                    catch(Exception){text[pendingZone]="";}
+                    finally{pending=null;}
+                }
+                if(changed&&state.Candidate.Length>0&&pending==null&&SourceValid(bounds)&&ReferenceEquals(state,states[i])&&state.Candidate!=state.Displayed){
+                    var candidate=state.Candidate;
+                    var key=profile.Source+"|"+profile.Target+"|"+candidate;
+                    if(profile.Cache&&memory.TryGet(key,out var cached)){
+                        if(state.Accept(candidate)){text[i]=profile.ApplyGlossary(candidate,cached);last[i]=Stopwatch.GetTimestamp();}
+                    }else{
+                        pendingZone=i;pendingSource=candidate;pendingEpoch=epoch;requestedAt=Stopwatch.GetTimestamp();
+                        pending=translator.TranslateAsync(candidate,profile.Source,profile.Target,token);
+                    }
+                }
+                Render(bounds);
+                await Task.Delay(profile.Automatic?100:180,token);
+            }
+        }finally{
+            // Observe any in-flight request before disposing the HTTP client.
+            if(pending!=null){try{await pending;}catch(Exception){}}
         }
     }
     private void Stop(){updateSession?.Cancel();session?.Cancel();foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
     private void StopClicked(object s,RoutedEventArgs e)=>Stop();
-    private void ClearClicked(object s,RoutedEventArgs e){memory.Clear();Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
+    private void ClearClicked(object s,RoutedEventArgs e){if(session!=null)return;memory.Clear();Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
     private async void UpdatesClicked(object s,RoutedEventArgs e)
     {
         if(session!=null||updateSession!=null)return;

@@ -12,6 +12,7 @@ internal sealed class Overlay : Window
 {
     private readonly TextBlock text;
     private readonly Border panel;
+    private Rectangle lastBounds;
     public Overlay(Profile profile)
     {
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize; AllowsTransparency=true;
@@ -33,7 +34,8 @@ internal sealed class Overlay : Window
     public void Render(string value,Rectangle r)
     {
         if(string.IsNullOrWhiteSpace(value)){panel.Visibility=Visibility.Hidden;return;}
-        text.Text=value; panel.Visibility=Visibility.Visible;
-        Native.Place(this,r);
+        if(text.Text!=value)text.Text=value;
+        if(panel.Visibility!=Visibility.Visible)panel.Visibility=Visibility.Visible;
+        if(lastBounds!=r){Native.Place(this,r);lastBounds=r;}
     }
 }

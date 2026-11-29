@@ -29,14 +29,17 @@ public sealed class GoogleTranslator : IDisposable
         });
         if(text.Contains("GLZ",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Ambiguous protected text.");
         var url="https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl="+source+"&tl="+target+"&q="+Uri.EscapeDataString(shielded);
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        var requestToken=deadline.Token;
         try {
-            using var response=await http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,token);
+            using var response=await http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,requestToken);
             response.EnsureSuccessStatusCode();
-            await using var stream=await response.Content.ReadAsStreamAsync(token);
+            await using var stream=await response.Content.ReadAsStreamAsync(requestToken);
             using var bytes=new MemoryStream();
             var buffer=new byte[4096];
             int n;
-            while((n=await stream.ReadAsync(buffer.AsMemory(),token))!=0){
+            while((n=await stream.ReadAsync(buffer.AsMemory(),requestToken))!=0){
                 if(bytes.Length+n>65536)throw new InvalidDataException("Oversized response.");
                 bytes.Write(buffer,0,n);
             }
