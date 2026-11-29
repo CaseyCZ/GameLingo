@@ -1,0 +1,169 @@
+// GameLingo multi-zone coordinator using the real upstream Translumo capture and Windows OCR.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using GameLingo.Core;
+using Translumo.Configuration;
+using Translumo.Infrastructure.Language;
+using Translumo.OCR.WindowsOCR;
+using Translumo.Processing;
+using Translumo.Processing.Interfaces;
+using Translumo.Services;
+using Translumo.Translation.Configuration;
+using Windows.Media.Ocr;
+
+namespace Translumo.GameLingo;
+
+public sealed class ZoneProcessingService : IProcessingService
+{
+    private readonly ZoneSettings settings;
+    private readonly ScreenCaptureConfiguration captureConfig;
+    private readonly ChatWindowConfiguration appearance;
+    private readonly TranslationConfiguration languages;
+    private readonly LanguageService languageService;
+    private readonly IChatTextMediator mediator;
+    private readonly ICapturerFactory factory;
+    private CancellationTokenSource session;
+    private bool consent;
+    private readonly List<ZoneOverlay> overlays=new();
+    public bool IsStarted=>session!=null;
+    public ZoneProcessingService(ZoneSettings settings,ScreenCaptureConfiguration captureConfig,ChatWindowConfiguration appearance,
+        TranslationConfiguration languages,LanguageService languageService,IChatTextMediator mediator,ICapturerFactory factory)
+    {this.settings=settings;this.captureConfig=captureConfig;this.appearance=appearance;this.languages=languages;this.languageService=languageService;this.mediator=mediator;this.factory=factory;}
+    private bool AllowOnline()
+    {
+        if(consent)return true;
+        consent=MessageBox.Show("Only selected OCR text and language codes are sent to Google over HTTPS. Do not capture sensitive content. Continue?","GameLingo",MessageBoxButton.OKCancel)==MessageBoxResult.OK;
+        return consent;
+    }
+    private (LanguageDescriptor Descriptor,string Source,string Target) LanguagesForSession()
+    {
+        var desc=languageService.GetLanguageDescriptor(languages.TranslateFromLang);
+        var target=languageService.GetLanguageDescriptor(languages.TranslateToLang).IsoCode;
+        if(!Profile.Sources.Contains(desc.IsoCode)||!Profile.Targets.Contains(target))
+            throw new InvalidOperationException("Select a supported source and target language.");
+        var installed=OcrEngine.AvailableRecognizerLanguages.FirstOrDefault(l=>l.LanguageTag.Split('-')[0].Equals(desc.IsoCode,StringComparison.OrdinalIgnoreCase));
+        if(installed==null)throw new InvalidOperationException("Install the Windows OCR language in Windows Settings: "+desc.Code);
+        // Original WindowsOCREngine uses descriptor.Code; use the installed regional variant.
+        var copy=new LanguageDescriptor{Language=desc.Language,Code=installed.LanguageTag,IsoCode=desc.IsoCode,UseSpaceRemover=desc.UseSpaceRemover};
+        return(copy,desc.IsoCode,target);
+    }
+    public void StartProcessing()
+    {
+        if(!Application.Current.Dispatcher.CheckAccess()){Application.Current.Dispatcher.Invoke(StartProcessing);return;}
+        if(session!=null)return;
+        var config=settings.Snapshot();
+        if(config.Zones.Count==0){if(!settings.Edit(captureConfig))return;config=settings.Snapshot();}
+        if(!config.Valid||config.Zones.Count==0)return;
+        if(!AllowOnline())return;
+        try{
+            var lang=LanguagesForSession();
+            appearance.ExcludeFromCaptue=true;
+            foreach(var zone in config.Zones){
+                var overlay=new ZoneOverlay(zone,appearance);overlays.Add(overlay);overlay.Show();
+                if(!overlay.Excluded)throw new InvalidOperationException("Windows cannot exclude the overlay from capture. Translation not started.");
+            }
+            var cts=new CancellationTokenSource();session=cts;
+            mediator.ClearTexts();
+            _=RunSession(config,lang,cts,false);
+        }catch(Exception ex){CloseOverlays();mediator.SendText(ex.Message,false);}
+    }
+    public void ProcessOnce(RectangleF area)
+    {
+        if(!Application.Current.Dispatcher.CheckAccess()){Application.Current.Dispatcher.Invoke(()=>ProcessOnce(area));return;}
+        if(session!=null||!AllowOnline())return;
+        var rect=new ScreenRect((int)area.X,(int)area.Y,(int)area.Width,(int)area.Height);
+        if(!rect.Valid)return;
+        try{
+            var lang=LanguagesForSession();var cts=new CancellationTokenSource();session=cts;
+            _=RunSession(new TranslumoZoneOptions(new List<ScreenZone>{new(rect,rect,true)}),lang,cts,true);
+        }catch(Exception ex){mediator.SendText(ex.Message,false);}
+    }
+    public void StopProcessing()
+    {
+        if(!Application.Current.Dispatcher.CheckAccess()){Application.Current.Dispatcher.Invoke(StopProcessing);return;}
+        session?.Cancel();CloseOverlays();
+    }
+    private void CloseOverlays(){foreach(var overlay in overlays)overlay.Close();overlays.Clear();}
+    private async Task RunSession(TranslumoZoneOptions config,(LanguageDescriptor Descriptor,string Source,string Target) lang,CancellationTokenSource cts,bool once)
+    {
+        try{
+            await Task.Run(()=>Run(config,lang,cts.Token,once));
+        }catch(OperationCanceledException) when(cts.IsCancellationRequested){}
+        catch(Exception ex){if(!cts.IsCancellationRequested)mediator.SendText(ex.Message,false);}
+        finally{if(ReferenceEquals(session,cts)){CloseOverlays();session=null;}cts.Dispose();}
+    }
+    private static string Normalize(string value)=>System.Text.RegularExpressions.Regex.Replace(value.Trim(),@"\s+"," ");
+    private async Task Run(TranslumoZoneOptions config,(LanguageDescriptor Descriptor,string Source,string Target) lang,CancellationToken token,bool once)
+    {
+        await Task.Delay(200,token);
+        using IScreenCapturer capture=config.Gpu?factory.CreateCapturer(false):new BitBltScreenCapture(captureConfig);
+        if(capture==null)throw new InvalidOperationException("Capture unavailable.");
+        if(!config.Gpu)capture.Initialize();
+        var engine=new WindowsOCREngine(lang.Descriptor);
+        using var translator=new GoogleTranslator();
+        var memo=new TranslationMemory(1000);
+        var states=config.Zones.Select(_=>new ZoneState()).ToArray();
+        var histories=config.Zones.Select(_=>new CaptionHistory()).ToArray();
+        var shown=new string[states.Length];Array.Fill(shown,"");
+        string Read(int i)=>Normalize(string.Join(" ",engine.GetTextLines(capture.CaptureScreen(ZoneSettings.ToRectangle(config.Zones[i].Input)))));
+        void Render(int i,string value)
+        {
+            shown[i]=value;
+            Application.Current.Dispatcher.Invoke(()=>{
+                if(!token.IsCancellationRequested&&i<overlays.Count)overlays[i].Render(value);
+            });
+        }
+        if(once){
+            var text=Read(0);
+            if(text.Length is >0 and <=500){
+                var result=await translator.TranslateAsync(text,lang.Source,lang.Target,token);
+                token.ThrowIfCancellationRequested();mediator.SendText(result,true);
+            }
+            return;
+        }
+        Task<string> pending=null;int pendingZone=0;string pendingSource="";long pendingRevision=0,requested=0;
+        int cursor=0;
+        try{
+            while(!token.IsCancellationRequested){
+                int i=cursor;cursor=(cursor+1)%states.Length;
+                var raw=Read(i);token.ThrowIfCancellationRequested();
+                var state=states[i];
+                // Fail closed if capture appears to include the application's own translated text.
+                if(config.Zones[i].ReplaceOriginal&&shown[i].Length>0&&raw!=state.Candidate&&
+                    (raw==Normalize(shown[i])||shown[i].Split('\n').Any(l=>Normalize(l)==raw)))
+                    throw new InvalidOperationException("Overlay was detected in OCR. Use a separate output region.");
+                state.Observe(raw,true);
+                if(!state.IsCurrent(state.Candidate)){Render(i,"");state.InvalidateDisplay();}
+                if(state.Candidate.Length>0&&state.CanTranslate(true)&&memo.TryGet(state.Candidate,out var cached)){
+                    if(state.Accept(state.Candidate))Render(i,histories[i].Add(cached,config.History));
+                }
+                if(pending is {IsCompleted:true}){
+                    try{
+                        var result=await pending;token.ThrowIfCancellationRequested();
+                        var z=pendingZone;var current=states[z];
+                        if(current.Matches(pendingSource,pendingRevision)&&Stopwatch.GetElapsedTime(requested)<=TimeSpan.FromSeconds(5)){
+                            var check=Read(z);token.ThrowIfCancellationRequested();
+                            current.Observe(check,true);
+                            if(current.Matches(pendingSource,pendingRevision)&&current.CanTranslate(true)&&current.Accept(pendingSource)){
+                                memo.Put(pendingSource,result);Render(z,histories[z].Add(result,config.History));
+                            }else{Render(z,"");current.InvalidateDisplay();}
+                        }
+                    }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+                    catch(Exception ex){mediator.SendText(ex.Message,false);}
+                    finally{pending=null;}
+                }
+                if(pending==null&&state.CanTranslate(true)){
+                    pendingZone=i;pendingSource=state.Candidate;pendingRevision=state.Revision;requested=Stopwatch.GetTimestamp();
+                    pending=translator.TranslateAsync(pendingSource,lang.Source,lang.Target,token);
+                }
+                await Task.Delay(states.Length==1?115:25,token);
+            }
+        }finally{if(pending!=null)try{await pending;}catch(Exception){}}
+    }
+}

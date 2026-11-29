@@ -120,6 +120,16 @@ history.Add("One",true);history.Add("Two",true);history.Add("Two",true);history.
 Check(history.Add("Four",true)==string.Join(Environment.NewLine,new[]{"Two","Three","Four"}),"History not bounded or deduplicated");
 Check(history.Add("",true)=="","Blank did not hide history");
 history.Clear();Check(history.Add("New",true)=="New","History not cleared on reset");
+var screen=new ScreenRect(100,100,800,100);
+var separate=new ScreenRect(100,250,800,100);
+var originalZone=new ScreenZone(screen,screen,true);
+Check(new TranslumoZoneOptions([originalZone]).Valid,"GDI original replacement layout rejected");
+Check(!new TranslumoZoneOptions([originalZone,originalZone]).Valid,"Overlapping pixel zones accepted");
+Check(new TranslumoZoneOptions([new ScreenZone(screen,separate,false)]).Valid,"Separate pixel zone rejected");
+Check(!new TranslumoZoneOptions([new ScreenZone(screen,screen,false)]).Valid,"Unintentional output overlap accepted");
+Check(!new ScreenRect(int.MaxValue,100,800,100).Valid,"Invalid pixel position accepted");
+Check(!new TranslumoZoneOptions([]).Gpu&&!new TranslumoZoneOptions([]).History,"Unsafe defaults");
+Check(!new TranslumoZoneOptions(Enumerable.Repeat(originalZone,11).ToList()).Valid,"Zone limit exceeded");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler
