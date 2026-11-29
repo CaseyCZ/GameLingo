@@ -43,7 +43,8 @@ on:
 
 # Preserve the original workflow identity and versionCode run-number sequence.
 # PRs run read-only regression checks; Master pushes build all platforms.
-# Feature branches use explicit manual app builds, except the isolated 16 KB validation branch.
+# Windows branch pushes build Windows only; other configured pushes retain full builds.
+# Manual runs honor the selected platform; only full builds set release-candidate status.
 concurrency:
   group: gamelingo-audit-${{ github.ref }}
   cancel-in-progress: true
@@ -54,7 +55,7 @@ permissions:
 jobs:
   run_link:
     name: Record current build link
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all')
+    if: ((github.event_name == 'push' && github.ref != 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'all'))
     runs-on: ubuntu-latest
     permissions:
       statuses: write
@@ -75,6 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Python integration contracts
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: python3 -m unittest discover -s tests -p 'test_v05_integrations.py' -v
       - name: Release localization contracts
         run: |
@@ -82,10 +84,12 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_release_notes.py' -v
           python3 tools/release_notes.py --check
       - name: Test dynamic UI status localization
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/GameLingoAppLanguage.swift tests/InterfaceStatusTests.swift -o "$RUNNER_TEMP/interface-status-tests"
           "$RUNNER_TEMP/interface-status-tests"
       - name: Test Android SDK and ELF compatibility audit
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           python3 -m unittest discover -s tests -p 'test_android_sdk_policy.py' -v
           python3 -m unittest discover -s tests -p 'test_package_license_notices.py' -v
@@ -93,50 +97,62 @@ jobs:
       - name: Python tooling syntax
         run: python3 -m compileall -q tools tests
       - name: Run latest-frame mailbox tests
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/LatestFrameMailbox.swift tests/LatestFrameMailboxTests.swift -o "$RUNNER_TEMP/latest-frame-tests"
           "$RUNNER_TEMP/latest-frame-tests"
       - name: Test explicit translation outcomes
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/TranslationOutcome.swift tests/TranslationOutcomeTests.swift -o "$RUNNER_TEMP/translation-outcome-tests"
           "$RUNNER_TEMP/translation-outcome-tests"
       - name: Test dialogue and game text stabilization
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/CaptionStability.swift tests/CaptionStabilityTests.swift -o "$RUNNER_TEMP/caption-stability-tests"
           "$RUNNER_TEMP/caption-stability-tests"
       - name: Test translation circuit breaker
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/TranslationOutcome.swift ios/GameLingoIOS/App/TranslationCircuitBreaker.swift tests/TranslationCircuitBreakerTests.swift -o "$RUNNER_TEMP/translation-breaker-tests"
           "$RUNNER_TEMP/translation-breaker-tests"
       - name: Test bounded diagnostic performance window
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/PerformanceWindow.swift tests/PerformanceWindowTests.swift -o "$RUNNER_TEMP/performance-window-tests"
           "$RUNNER_TEMP/performance-window-tests"
       - name: Test bounded OCR preprocessing analysis
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/GameLingoOCRPreprocessor.swift tests/OCRPreprocessorTests.swift -o "$RUNNER_TEMP/ocr-preprocessor-tests"
           "$RUNNER_TEMP/ocr-preprocessor-tests"
       - name: Test independent adaptive OCR cadence
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/OCRCadence.swift ios/GameLingoIOS/App/YellowOCRFilter.swift ios/GameLingoIOS/App/DialogueWindow.swift tests/OCRCadenceTests.swift -o "$RUNNER_TEMP/ocr-cadence-tests"
           "$RUNNER_TEMP/ocr-cadence-tests"
       - name: Test independent translation generations
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/TranslationRevision.swift tests/TranslationRevisionTests.swift -o "$RUNNER_TEMP/translation-revision-tests"
           "$RUNNER_TEMP/translation-revision-tests"
       - name: Test local pairing QR validation
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/PairingQRCode.swift tests/PairingQRCodeTests.swift -o "$RUNNER_TEMP/pairing-qr-tests"
           "$RUNNER_TEMP/pairing-qr-tests"
       - name: Test bounded opt-in translation history
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/TranslationHistory.swift tests/TranslationHistoryTests.swift -o "$RUNNER_TEMP/translation-history-tests"
           "$RUNNER_TEMP/translation-history-tests"
       - name: Test profile-local glossary rules
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         run: |
           swiftc ios/GameLingoIOS/App/GameGlossary.swift tests/GameGlossaryTests.swift -o "$RUNNER_TEMP/game-glossary-tests"
           "$RUNNER_TEMP/game-glossary-tests"
       - name: Parse every iOS Swift source
+        if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows')) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -147,7 +163,7 @@ jobs:
 
   ps_native_rebuild:
     name: PlayStation · pinned 16 KB native rebuild
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || (inputs.platform == 'all' || inputs.platform == 'android' || inputs.platform == 'tv'))
+    if: ((github.event_name == 'push' && github.ref != 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'android' || inputs.platform == 'tv')))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -191,7 +207,7 @@ jobs:
 
   ios:
     needs: quick
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'ios')
+    if: ((github.event_name == 'push' && github.ref != 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'ios')))
     name: iPhone · unsigned IPA
     runs-on: macos-15
     timeout-minutes: 120
@@ -311,7 +327,7 @@ jobs:
 
   android_mobile:
     needs: [quick, ps_native_rebuild]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'android')
+    if: ((github.event_name == 'push' && github.ref != 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'android')))
     name: Android phone · PS5 / PS4 foundation
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -444,7 +460,7 @@ jobs:
 
   google_tv:
     needs: [quick, ps_native_rebuild]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'tv')
+    if: ((github.event_name == 'push' && github.ref != 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'tv')))
     name: Google TV · Orange V5 receiver
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -598,7 +614,7 @@ jobs:
   windows:
     name: Windows · x64 installer and portable
     needs: [quick]
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows')
+    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'windows')))
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
@@ -699,6 +715,7 @@ jobs:
   package:
     name: Validate all packages and checksums
     needs: [ios, android_mobile, google_tv, windows]
+    if: ((github.event_name == 'push' && github.ref != 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'all'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -774,7 +791,7 @@ jobs:
   build_status:
     name: Report candidate build result
     needs: [run_link, quick, package]
-    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all') }}
+    if: ${{ always() && !cancelled() && ((github.event_name == 'push' && github.ref != 'refs/heads/feature/windows-release') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'all')) }}
     runs-on: ubuntu-latest
     permissions:
       statuses: write
