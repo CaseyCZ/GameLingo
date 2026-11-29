@@ -21,7 +21,21 @@ assert "ukazUvod()" in boot and "hratSTelefonem()" not in boot
 assert 'if (obrazovka == "hlavni") ukazHlavni()' in resume
 assert "hratSTelefonem()" not in resume
 assert '"prijem" -> zpetNaVyber()' in back
-assert "finish()" not in back and "PrijemService.zastav(this)" not in back
+assert '"hlavni" -> if (telefon) super.onBackPressed() else handleHomeBack()' in back
+back_handler = section(main, "private fun handleHomeBack()", "private fun exitGameLingo()")
+assert "now - previous > 3000L" in back_handler
+assert "resetHomeBack()" in back_handler and "BUTTON_NEGATIVE" in back_handler
+assert re.search(r'\.setPositiveButton\([^\n]+\) \{ _, _ -> exitGameLingo\(\) \}', back_handler)
+exit_handler = section(main, "private fun exitGameLingo()", "// ------------------------------------------------------------------")
+assert "finishAndRemoveTask()" in exit_handler and "PrijemService.zastav(this)" in exit_handler
+assert "GameLingoScreenTranslationService.stop(this)" in exit_handler
+assert "RemotePlayService::class.java" in exit_handler
+assert "finishAndRemoveTask()" not in back.split("private fun", 1)[0]
+assert "zkouselPovoleni = false" in resume
+poll = section(main, "private val obnova:", "private var tvNazev:")
+assert "hasWindowFocus()" in poll and "overlayPermissionShown != Settings.canDrawOverlays" in poll
+assert "ukazHlavni()" in poll and "return" in poll
+assert "overlayPermissionShown = if (telefon) null else Settings.canDrawOverlays(this)" in main
 assert "ukazHlavni()" in return_home and "PrijemService.zastav" not in return_home
 assert "PrijemService.zastav(this)" in stop and "zpetNaVyber()" in stop
 assert 'if (!telefon && PrijemService.bezi) { ukazPrijem(); return }' not in main
