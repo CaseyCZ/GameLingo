@@ -63,7 +63,7 @@ def main():
     # Secondary screens: matching navy surfaces and blue focus/action states.
     # Do not touch transport, security and recognizer service files.
     for name in (
-        "VyvojActivity.kt","TvVyber.kt","VyberTitulku.kt","LgDevDialog.kt",
+        "VyvojActivity.kt","VyberTitulku.kt","LgDevDialog.kt",
         "LgPruvodce.kt","SamsungPruvodce.kt","Zaznam.kt",
     ):
         p=directory/name

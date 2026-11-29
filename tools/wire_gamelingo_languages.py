@@ -826,7 +826,7 @@ def install_tv_theme(root):
     total=0
     for path in folder.rglob("*.kt"):
         if path.name in {"MainActivity.kt", "TelefonActivity.kt", "GameLingoSettings.kt", "GameLingoSettingsPlatform.kt",
-                         "GameLingoOCRSettings.kt", "GameLingoTVSettings.kt"}:
+                         "GameLingoOCRSettings.kt", "GameLingoTVSettings.kt", "TvVyber.kt"}:
             continue  # These GameLingo screens supply their own dialog themes.
         source=path.read_text(encoding="utf8")
         updated, count = re.subn(r'(?<![\w.])(?:android\.app\.)?AlertDialog\.Builder\(([^(),\n]+)\)',r'android.app.AlertDialog.Builder(\1, R.style.GameLingoTVAlert)',source)

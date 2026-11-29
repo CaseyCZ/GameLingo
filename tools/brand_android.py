@@ -37,7 +37,7 @@ def main():
     kotlin = root / "app/src/main/java/cz/titulky/tv"
     for name in ("MainActivity.kt", "TelefonActivity.kt", "GameLingoSettingsPlatform.kt"):
         shutil.copyfile(resources / mode / name, kotlin / name)
-    for name in ("Nastaveni.kt", "GameLingoSettings.kt", "GameLingoOCRSettings.kt", "GameLingoHelp.kt"):
+    for name in ("Nastaveni.kt", "TvVyber.kt", "GameLingoSettings.kt", "GameLingoOCRSettings.kt", "GameLingoHelp.kt"):
         shutil.copyfile(resources.parent / name, kotlin / name)
     if mode=="mobile":
         # Keep the live dashboard, settings dialogs and onboarding state on
