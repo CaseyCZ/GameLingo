@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/AdamRuzick4/PlayCaption-app",
+  "revision": "633a847400b6c4bac1e7f034463e7847a53a9590",
+  "tree": "1adb6b336bc5c22122844e9c26af3783d4344ecf",
+  "path": "vendor/playcaption",
+  "license": "AGPL-3.0",
+  "strategy": "exact tracked snapshot; retain notices and original source provenance"
+}

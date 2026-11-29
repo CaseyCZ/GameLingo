@@ -254,12 +254,8 @@ jobs:
         with:
           path: kit
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: AdamRuzick4/PlayCaption-app
-          ref: 633a847400b6c4bac1e7f034463e7847a53a9590
-          path: upstream
-          persist-credentials: false
+      - name: Prepare verified local Android source
+        run: bash kit/tools/prepare_android_base.sh kit upstream
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -390,12 +386,8 @@ jobs:
         with:
           path: kit
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: AdamRuzick4/PlayCaption-app
-          ref: 633a847400b6c4bac1e7f034463e7847a53a9590
-          path: upstream
-          persist-credentials: false
+      - name: Prepare verified local Android source
+        run: bash kit/tools/prepare_android_base.sh kit upstream
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

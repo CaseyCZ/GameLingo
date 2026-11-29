@@ -1,0 +1,37 @@
+name: GameLingo · Import pinned Android source
+on:
+  push:
+    branches: [feature/independence]
+    paths: ['.github/workflows/import-android-base.yml']
+permissions:
+  contents: read
+jobs:
+  import:
+    if: github.repository == 'CaseyCZ/GameLingo' && github.ref == 'refs/heads/feature/independence'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Import exact source tree without executing upstream scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e vendor/playcaption
+          git fetch --no-tags --depth=1 https://github.com/AdamRuzick4/PlayCaption-app.git 633a847400b6c4bac1e7f034463e7847a53a9590
+          test "$(git rev-parse FETCH_HEAD)" = "633a847400b6c4bac1e7f034463e7847a53a9590"
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = "1adb6b336bc5c22122844e9c26af3783d4344ecf"
+          git read-tree --prefix=vendor/playcaption/ FETCH_HEAD
+          test "$(git write-tree | xargs -I TREE git rev-parse TREE:vendor/playcaption)" = "1adb6b336bc5c22122844e9c26af3783d4344ecf"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import verified PlayCaption Android base with original notices"
+          test "$(git rev-parse HEAD:vendor/playcaption)" = "1adb6b336bc5c22122844e9c26af3783d4344ecf"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:refs/heads/feature/independence

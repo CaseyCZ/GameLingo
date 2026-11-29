@@ -314,6 +314,14 @@ def generate(args):
              "Inventory is limited to collected source notices. Binary and transitive license review remains required.\n"]
     for root, label in [(kit, "GameLingo"), (upstream, "TP-Play" if args.platform == "ios" else "PlayCaption")]:
         revision, files = collect(root, label)
+        if label == "PlayCaption":
+            lock = json.loads((kit / "shared/android-base.json").read_text(encoding="utf-8"))
+            actual_tree = git(upstream, "rev-parse", "HEAD^{tree}")
+            if actual_tree != lock["tree"] or git(kit, "rev-parse", "HEAD:" + lock["path"]) != actual_tree:
+                raise RuntimeError("Local Android source does not match the verified import")
+            manifest["android_base"] = {"original_revision": lock["revision"],
+                "tree": actual_tree, "local_checkout_revision": revision}
+            revision = lock["revision"]
         manifest["sources"][label] = revision
         parts.append(label + " revision: " + revision)
         if not files:
@@ -339,6 +347,7 @@ def generate(args):
     if args.platform in ("mobile", "tv"):
         manifest["chiaki"] = native_provenance(upstream)
         manifest["pcobraz"] = pcobraz_provenance(upstream)
+        manifest["pcobraz"]["revision"] = manifest["android_base"]["original_revision"]
         manifest["runtime_dependencies"] = android_dependency_notices(args.runtime_artifacts, manifest, parts)
     else:
         manifest["swift_dependencies"] = ios_dependency_notices(args, manifest, parts)

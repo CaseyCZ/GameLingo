@@ -209,6 +209,13 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         section = pipeline.split("func recognizeAutomaticZone", 1)[1].split("func recognize(", 1)[0]
         self.assertIn("request.minimumTextHeight", section)
 
+    def test_android_build_uses_verified_local_source(self):
+        workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
+        self.assertEqual(workflow.count("bash kit/tools/prepare_android_base.sh kit upstream"), 2)
+        self.assertNotIn("repository: AdamRuzick4/PlayCaption-app", workflow)
+        self.assertIn("HEAD:vendor/playcaption", code(TOOLS/"prepare_android_base.sh"))
+        self.assertIn("HEAD^{tree}", code(TOOLS/"package_license_notices.py"))
+
     def test_translation_language_guard_and_receive_only_xbox_audio(self):
         ios = code(IOS/"XboxRemotePlay.swift")
         android = code(TOOLS/"wire_android_devices.py")
