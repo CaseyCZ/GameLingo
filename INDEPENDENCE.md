@@ -14,3 +14,7 @@ Brány před merge: úspěšné CI všech tří aplikací, shoda zdrojového str
 ### Xbox OAuth – 29. 11. 2026
 
 Vlastní veřejný klient 920f5337-cc81-4e3f-a391-cd9ec926c2b9 prošel ručními testy device code, OAuth tokenů, refresh, Xbox Live, XSTS, xHome a načtení konzole. Legacy xCloud transfer scope nebyl předautorizován. Testovací iOS/Android xHome flow pokračuje na ReadyToConnect nebo Provisioned bez žádosti o tento scope. Nejde o potvrzenou kompatibilitu skutečného streamování. Nové přihlášení je nutné; staré credential záznamy se při upgradu nepoužijí. TV pairing, application ID, podpisy a ostatní profily se nemění. Před merge vyžadujeme fyzické testy alespoň 30 minut včetně reconnectu a obnovení aplikace.
+
+### CI – stav importu
+
+Jednorázový import zdrojů úspěšně skončil v běhu 46262128013. Odstraňujeme již nepotřebný import workflow s oprávněním contents:write; zachováváme původní kontrolu, která povoluje pouze build a publish workflow. První nezávislé CI 46265898030 zastavila tato kontrola (186 strukturálních testů, jediný neúspěšný test). Nový běh musí ověřit všechny tři balíčky. Master beze změny.
