@@ -1695,6 +1695,18 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('signalInterruption("Xbox ukončil vzdálené hraní", retry: false)', xbox)
         self.assertIn("interruptionSent = true", xbox)
 
+    def test_xbox_remote_candidates_are_range_checked_and_timeouts_monotonic(self):
+        xbox = code(IOS/"XboxRemotePlay.swift")
+        candidates = xbox.split("let remote = try await waitForExchangeArray", 1)[1].split("guard markEstablished", 1)[0]
+        self.assertIn("parsedIndex >= 0", candidates)
+        self.assertIn("Int32(exactly: parsedIndex)", candidates)
+        self.assertIn("else { continue }", candidates)
+        self.assertNotIn("Int32((item", candidates)
+        self.assertEqual(xbox.count("while !ended, ProcessInfo.processInfo.systemUptime < deadline"), 3)
+        self.assertNotIn("Date() < deadline", xbox)
+        self.assertIn("now - self.lastKeyframe > 4.5", xbox)
+        self.assertNotIn('Xbox zamítl Remote Play:', xbox)
+
     def test_xbox_recovery_respects_terminal_stop_and_current_generation(self):
         model = code(IOS/"PlayCaptionIOSApp.swift")
         recovery = code(TOOLS/"xbox_recovery.py")

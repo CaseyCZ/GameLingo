@@ -74,7 +74,7 @@ final class XboxRemotePlay: NSObject {
     private let videoSink: XboxVideoSink
     private let lock = NSLock()
     private var candidates: [RTCIceCandidate] = []
-    private var lastKeyframe = Date.distantPast
+    private var lastKeyframe = -Double.infinity
     private var lastFrame = Date.distantPast
     private var heartbeat: Task<Void, Never>?
     private var keepalive: Task<Void, Never>?
@@ -222,8 +222,10 @@ final class XboxRemotePlay: NSObject {
             guard let text = item["candidate"] as? String,
                   !text.isEmpty, text != "a=end-of-candidates" else { continue }
             let mid = item["sdpMid"] as? String ?? "0"
-            let index = Int32((item["sdpMLineIndex"] as? Int) ??
-                Int(item["sdpMLineIndex"] as? String ?? "0") ?? 0)
+            // A malformed remote candidate must not trap on a narrowing integer conversion.
+            let rawIndex = item["sdpMLineIndex"]
+            let parsedIndex = rawIndex == nil ? 0 : ((rawIndex as? Int) ?? Int(rawIndex as? String ?? ""))
+            guard let parsedIndex, parsedIndex >= 0, let index = Int32(exactly: parsedIndex) else { continue }
             try await peer.add(RTCIceCandidate(sdp: text, sdpMLineIndex: index, sdpMid: mid))
         }
         guard markEstablished() else { return }
@@ -248,7 +250,7 @@ final class XboxRemotePlay: NSObject {
                 }
                 self.requestNetworkStats()
                 // Xbox needs ongoing client activity even when reading only subtitles.
-                if Date().timeIntervalSince(self.lastKeyframe) > 4.5 {
+                if now - self.lastKeyframe > 4.5 {
                     self.requestKeyframe()
                 }
             }
@@ -256,9 +258,9 @@ final class XboxRemotePlay: NSObject {
     }
 
     private func waitUntilReady() async throws {
-        let deadline = Date().addingTimeInterval(90)
+        let deadline = ProcessInfo.processInfo.systemUptime + 90
         var transferDone = false
-        while !ended, Date() < deadline {
+        while !ended, ProcessInfo.processInfo.systemUptime < deadline {
             let json = try await sessionRequest("state")
             let state = json["state"] as? String ?? ""
             if state == "Provisioned" { return }
@@ -268,7 +270,7 @@ final class XboxRemotePlay: NSObject {
                 _ = try await sessionRequest("connect", method: "POST", json: ["userToken": token])
             }
             if state == "Failed" {
-                throw XboxError.message("Xbox zamítl Remote Play: \(json)")
+                throw XboxError.message("Xbox zamítl Remote Play")
             }
             try await Task.sleep(nanoseconds: 1_000_000_000)
         }
@@ -287,8 +289,8 @@ final class XboxRemotePlay: NSObject {
     }
 
     private func waitForExchange(_ name: String) async throws -> [String: Any] {
-        let deadline = Date().addingTimeInterval(30)
-        while !ended, Date() < deadline {
+        let deadline = ProcessInfo.processInfo.systemUptime + 30
+        while !ended, ProcessInfo.processInfo.systemUptime < deadline {
             let result = try await sessionRequest(name)
             if let string = result["exchangeResponse"] as? String, !string.isEmpty,
                let data = string.data(using: .utf8),
@@ -301,8 +303,8 @@ final class XboxRemotePlay: NSObject {
     }
 
     private func waitForExchangeArray(_ name: String) async throws -> [[String: Any]] {
-        let deadline = Date().addingTimeInterval(30)
-        while !ended, Date() < deadline {
+        let deadline = ProcessInfo.processInfo.systemUptime + 30
+        while !ended, ProcessInfo.processInfo.systemUptime < deadline {
             let result = try await sessionRequest(name)
             if let string = result["exchangeResponse"] as? String, !string.isEmpty,
                let data = string.data(using: .utf8),
@@ -404,7 +406,7 @@ final class XboxRemotePlay: NSObject {
     }
 
     private func requestKeyframe() {
-        lastKeyframe = Date()
+        lastKeyframe = ProcessInfo.processInfo.systemUptime
         send("control", ["message": "videoKeyframeRequested", "ifrRequested": true])
     }
 
