@@ -168,7 +168,9 @@
       "windows": [
         "Lokální OCR, GPU snímání a překlad přímo přes obraz hry bez telefonu.",
         "Až deset oblastí, automatické vyhledání titulků, profily a slovníky.",
-        "Kontrola aktualizací a ověření staženého instalátoru. Fyzické ověření ve hrách ještě zbývá."
+        "Kontrola aktualizací a ověření staženého instalátoru. Fyzické ověření ve hrách ještě zbývá.",
+        "Windows OCR převzaté a upravené z Translumo je výchozí; Tesseract zůstává zálohou při chybějícím jazyku.",
+        "Každá zóna může překrýt původní text nebo zobrazit překlad samostatně. Volitelná historie posledních tří překladů."
       ]
     },
     "en": {
@@ -183,7 +185,9 @@
       "windows": [
         "Local OCR, GPU capture and translation directly over the game without a phone.",
         "Up to ten regions, automatic subtitle discovery, profiles and glossaries.",
-        "Update checks and installer integrity verification. Physical game testing is still pending."
+        "Update checks and installer integrity verification. Physical game testing is still pending.",
+        "Adapted Translumo Windows OCR is preferred; Tesseract remains the fallback when the OCR language is missing.",
+        "Each zone can replace original text or show translation separately. Optional history of the last three translations."
       ]
     },
     "sk": {
@@ -198,7 +202,9 @@
       "windows": [
         "Lokálne OCR, GPU snímanie a preklad priamo cez obraz hry bez telefónu.",
         "Až desať oblastí, automatické vyhľadanie titulkov, profily a slovníky.",
-        "Kontrola aktualizácií a overenie stiahnutého inštalátora. Praktické testovanie hier ešte zostáva."
+        "Kontrola aktualizácií a overenie stiahnutého inštalátora. Praktické testovanie hier ešte zostáva.",
+        "Windows OCR prevzaté a upravené z Translumo je predvolené; Tesseract zostáva zálohou pri chýbajúcom jazyku.",
+        "Každá zóna môže prekryť pôvodný text alebo zobraziť preklad samostatne. Voliteľná história posledných troch prekladov."
       ]
     }
   }
