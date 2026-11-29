@@ -194,8 +194,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                        'GameLingoOCRConfig.setPreviousDialogueCount(activity, index + 1)',
                        'GameLingoLanguages.translationSettingsBusy()'):
             self.assertIn(marker, settings)
-        self.assertIn("GameLingoOCRConfig.expired(context, at-now)", code(TOOLS/"GameLingoAutomaticOCR.kt"))
-        self.assertIn("!self.skipOldTranslations || finished - now <= self.maxTranslationAge", code(IOS/"GameLingoIOSApp.swift"))
+        self.assertNotIn("GameLingoOCRConfig.expired(context, at-now)", code(TOOLS/"GameLingoAutomaticOCR.kt"))
+        self.assertIn("if current.confirmed, current.missingSince == nil,", code(IOS/"GameLingoIOSApp.swift"))
 
     def test_advanced_ocr_height_and_geometry_parity(self):
         ui = code(TOOLS/"GameLingoOCRSettings.kt")
@@ -430,7 +430,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertEqual(camera.count("model.recordCameraHistory("), 2)
         self.assertEqual(android.count('GameLingoTranslationHistory.append("Kamera"'), 2)
         self.assertIn('GameLingoTranslationHistory.append("Automatický",source,target,t.block.text,corrected)', automatic)
-        self.assertIn("!GameLingoOCRConfig.expired(context, at-now)", automatic)
+        self.assertNotIn("GameLingoOCRConfig.expired(context, at-now)", automatic)
 
     def test_camera_navigation_zoom_and_empty_text_parity(self):
         ios = code(IOS/"GameLingoCameraScreen.swift")
