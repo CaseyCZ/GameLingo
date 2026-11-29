@@ -184,6 +184,7 @@ final class GameLingoUpdateModel: ObservableObject {
     private var candidate: IPAUpdate?
     private var task: Task<Void, Never>?
     private var checked = false
+    private var downloadGeneration = UUID()
     static var currentVersion: String { IPAUpdates.version }
 
     func checkAtStartup() {
@@ -200,6 +201,12 @@ final class GameLingoUpdateModel: ObservableObject {
             do {
                 let result = try await IPAUpdates.find()
                 try Task.checkCancellation()
+                // Do not show a share link for a previous release alongside a new offer.
+                if result == nil || candidate?.metadata.sha256 != result?.metadata.sha256 ||
+                    candidate?.metadata.file != result?.metadata.file {
+                    downloaded = nil
+                    progress = 0
+                }
                 candidate = result
                 available = result?.metadata.versionName
                 notes = result?.notes ?? ""
@@ -222,11 +229,16 @@ final class GameLingoUpdateModel: ObservableObject {
         progress = 0
         messageDetail = nil
         message = "Stahuji IPA…"
+        let generation = UUID()
+        downloadGeneration = generation
         task = Task {
-            defer { busy = false; task = nil }
+            defer { busy = false; task = nil; downloadGeneration = UUID() }
             do {
                 let url = try await IPAUpdates.download(candidate) { [weak self] bytes in
-                    Task { @MainActor in self?.progress = min(1, Double(bytes) / Double(candidate.metadata.size)) }
+                    Task { @MainActor in
+                        guard let self, self.downloadGeneration == generation, self.busy else { return }
+                        self.progress = max(self.progress, min(1, Double(bytes) / Double(candidate.metadata.size)))
+                    }
                 }
                 try Task.checkCancellation()
                 downloaded = url

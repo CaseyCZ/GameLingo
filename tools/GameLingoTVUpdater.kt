@@ -87,16 +87,23 @@ object GameLingoTVUpdater {
         }
         error("Příliš mnoho přesměrování.")
     }
-    private fun json(url: String, limit: Int): String = read(url) { input ->
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            require(out.size() + n <= limit) { "Příliš velká metadata." }
-            out.write(buffer, 0, n)
+    private fun json(url: String, limit: Int): String {
+        val started = android.os.SystemClock.elapsedRealtime()
+        return read(url) { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                // A peer sending occasional bytes must not keep the update check
+                // occupied indefinitely despite the socket inactivity timeout.
+                require(android.os.SystemClock.elapsedRealtime() - started < 30000L) { "Časový limit stahování." }
+                val n = input.read(buffer)
+                require(android.os.SystemClock.elapsedRealtime() - started < 30000L) { "Časový limit stahování." }
+                if (n < 0) break
+                require(out.size() + n <= limit) { "Příliš velká metadata." }
+                out.write(buffer, 0, n)
+            }
+            out.toString("UTF-8")
         }
-        out.toString("UTF-8")
     }
     private fun asset(assets: JSONArray, tag: String, name: String): JSONObject? {
         val expected = RELEASES + tag + "/" + name

@@ -2225,6 +2225,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("needs: [run_link, quick, package]", workflow)
         self.assertIn("actions/workflows/audit-0.5-ci.yml/runs", publisher)
 
+    def test_updater_discards_obsolete_share_link_and_bounds_metadata_reads(self):
+        ios = code(IOS/"GameLingoUpdates.swift")
+        check = ios.split("func check(passive:", 1)[1].split("func download()", 1)[0]
+        self.assertIn("candidate?.metadata.sha256 != result?.metadata.sha256", check)
+        self.assertIn("candidate?.metadata.file != result?.metadata.file", check)
+        self.assertLess(check.index("downloaded = nil"), check.index("candidate = result"))
+        self.assertIn("self.downloadGeneration == generation", ios)
+        self.assertIn("max(self.progress, min(1,", ios)
+        android = code(TOOLS/"GameLingoTVUpdater.kt")
+        metadata = android.split("private fun json(", 1)[1].split("private fun asset(", 1)[0]
+        self.assertEqual(metadata.count("SystemClock.elapsedRealtime() - started < 30000L"), 2)
+        self.assertIn("out.size() + n <= limit", metadata)
+
     def test_mobile_and_ios_updates_share_release_contract(self):
         import runpy
         import tempfile
