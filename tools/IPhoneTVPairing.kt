@@ -37,8 +37,7 @@ object IPhoneTVPairing {
     private var lastSuccessAddress: String? = null
     private var lastSuccessAtMs = 0L
     private const val REPLY_RETRY_WINDOW_MS = 15_000L
-    private const val KEY_ALIAS = "cz.caseycz.gamelingo.tv.pairing.v1"
-    private const val ENCRYPTED_TOKEN = "token_v1" // old single-phone format
+    private const val KEY_ALIAS = "cz.caseycz.gamelingo.tv.pairing.v2"
     private const val PHONE_IDS = "phone_ids_v2"
     private const val MAX_PHONES = 32
     private const val SOURCE_LEASE_MS = 5000L
@@ -52,7 +51,7 @@ object IPhoneTVPairing {
         private set
 
     private fun prefs(ctx: Context) =
-        ctx.getSharedPreferences("playcaption_iphone_receiver", Context.MODE_PRIVATE)
+        ctx.getSharedPreferences("gamelingo_tv_pairing_v2", Context.MODE_PRIVATE)
 
     // The wrapping key never leaves Android Keystore. All callers of the
     // following helpers hold lock; never replace an existing key on decrypt.
@@ -119,39 +118,12 @@ object IPhoneTVPairing {
     private fun platformLabel(label: String): String =
         if (label in listOf("iPhone", "Android")) label else "Telefon"
 
-    /** Atomic migration of either prior single-phone format. An encrypted
-     * record wins over a plaintext copy, including when it is corrupt. */
-    private fun migrateLegacy(ctx: Context) {
-        val p = prefs(ctx)
-        if (!p.contains("token") && !p.contains(ENCRYPTED_TOKEN) && !p.contains("phone_id")) return
-        val id = p.getString("phone_id", "").orEmpty()
-        val editor = p.edit().remove("token").remove(ENCRYPTED_TOKEN).remove("phone_id")
-        val known = ids(ctx)
-        if (validPhoneId(id) && id !in known && known.size < MAX_PHONES) {
-            val encrypted = if (p.contains(ENCRYPTED_TOKEN)) p.getString(ENCRYPTED_TOKEN, null)
-                else p.getString("token", null)?.takeIf(::validToken)?.let { encryptToken(id, it) }
-            if (encrypted != null && decryptToken(id, encrypted) != null) {
-                editor.putStringSet(PHONE_IDS, known + id)
-                    .putString(tokenSlot(id), encrypted).putString(labelSlot(id), "Telefon")
-                replayLanes.forEach { lane ->
-                    val old = p.getLong("wire_sequence_" + lane, 0L)
-                    editor.putLong(sequenceSlot(id, lane), old)
-                }
-            }
-        }
-        replayLanes.forEach { editor.remove("wire_sequence_" + it) }
-        if (!editor.commit()) {
-            lastAuthenticatedMs = 0L
-            storageWriteFailed = true
-        }
-    }
-
     private var storageWriteFailed = false
 
-    fun initialize(ctx: Context) = synchronized(lock) { migrateLegacy(ctx) }
+    // A new pairing namespace starts empty; never import old receiver keys.
+    fun initialize(ctx: Context) { prefs(ctx) }
 
     private fun loadSecret(ctx: Context, phoneId: String): String? {
-        migrateLegacy(ctx)
         if (storageWriteFailed || phoneId !in ids(ctx)) return null
         val encrypted = prefs(ctx).getString(tokenSlot(phoneId), null) ?: return null
         return decryptToken(phoneId, encrypted)
@@ -160,7 +132,6 @@ object IPhoneTVPairing {
     data class PairedPhone(val id: String, val label: String, val connected: Boolean)
 
     fun phones(ctx: Context): List<PairedPhone> = synchronized(lock) {
-        migrateLegacy(ctx)
         val now = SystemClock.elapsedRealtime()
         ids(ctx).sorted().map { id ->
             val label = prefs(ctx).getString(labelSlot(id), "Telefon").orEmpty()
@@ -227,7 +198,6 @@ object IPhoneTVPairing {
     fun overlayRevision(): Long = synchronized(lock) { sourceRevision }
 
     fun unpair(ctx: Context, phoneId: String): Boolean = synchronized(lock) {
-        migrateLegacy(ctx)
         val known = ids(ctx)
         if (phoneId !in known) return@synchronized false
         val editor = prefs(ctx).edit().putStringSet(PHONE_IDS, known - phoneId)
@@ -293,7 +263,6 @@ object IPhoneTVPairing {
         if (!validPhoneId(phoneId) || label !in setOf("iPhone", "Android") ||
             !nonce.matches(Regex("[0-9a-fA-F-]{36}")) ||
             !proof.matches(Regex("[0-9a-f]{64}")) || address.isBlank()) return@synchronized null
-        migrateLegacy(ctx)
         if (storageWriteFailed) return@synchronized null
         val now = SystemClock.elapsedRealtime()
         val context = "$phoneId\t$label\t$nonce"
@@ -340,7 +309,6 @@ object IPhoneTVPairing {
     }
 
     fun paired(ctx: Context): Boolean = synchronized(lock) {
-        migrateLegacy(ctx)
         !storageWriteFailed && ids(ctx).any { loadSecret(ctx, it) != null }
     }
 
@@ -382,7 +350,6 @@ object IPhoneTVPairing {
         val time = timestamp.toLongOrNull() ?: return@synchronized null
         val now = System.currentTimeMillis()
         if (time < now - FRESHNESS_MS || time > now + FRESHNESS_MS || (sequence.toLongOrNull() ?: 0L) <= 0L) return@synchronized null
-        migrateLegacy(ctx)
         val content = "TEXT2\t$phoneId\t$encoded"
         if (!verify(ctx, phoneId, "$content\t$timestamp\t$sequence", signature)) return@synchronized null
         val secret = loadSecret(ctx, phoneId) ?: return@synchronized null
@@ -401,7 +368,6 @@ object IPhoneTVPairing {
         val now = System.currentTimeMillis()
         if (timestamp < now - FRESHNESS_MS || timestamp > now + FRESHNESS_MS || sequence <= 0)
             return@synchronized false
-        migrateLegacy(ctx)
         val p = prefs(ctx)
         val slot = sequenceSlot(phoneId, lane)
         if (sequence <= p.getLong(slot, 0L)) return@synchronized false

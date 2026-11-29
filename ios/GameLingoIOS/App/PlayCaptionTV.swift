@@ -11,7 +11,7 @@ private enum ReceiverSecretStore {
     static func load(_ ip: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "cz.caseycz.playcaption.tvpairing",
+            kSecAttrService as String: "cz.caseycz.gamelingo.tvpairing.v2",
             kSecAttrAccount as String: account(ip),
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
@@ -26,10 +26,13 @@ private enum ReceiverSecretStore {
     static func save(_ token: String, ip: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "cz.caseycz.playcaption.tvpairing",
+            kSecAttrService as String: "cz.caseycz.gamelingo.tvpairing.v2",
             kSecAttrAccount as String: account(ip)
         ]
-        SecItemDelete(query as CFDictionary)
+        let updated = SecItemUpdate(query as CFDictionary,
+            [kSecValueData as String: Data(token.utf8)] as CFDictionary)
+        if updated == errSecSuccess { return true }
+        guard updated == errSecItemNotFound else { return false }
         var item = query
         item[kSecValueData as String] = Data(token.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -39,7 +42,7 @@ private enum ReceiverSecretStore {
     static func remove(_ ip: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "cz.caseycz.playcaption.tvpairing",
+            kSecAttrService as String: "cz.caseycz.gamelingo.tvpairing.v2",
             kSecAttrAccount as String: account(ip)
         ]
         SecItemDelete(query as CFDictionary)
@@ -108,7 +111,7 @@ final class PlayCaptionTV: ObservableObject {
     }
     @Published var discovered: [PlayCaptionDevice] = []
     @Published var message = "Na Google TV otevři GameLingo TV a zvol „Překlad z telefonu“."
-    private let queue = DispatchQueue(label: "cz.caseycz.playcaption.udp")
+    private let queue = DispatchQueue(label: "cz.caseycz.gamelingo.udp")
 
     // GameLingo TV may pick UDP 41990–41993 when the original PlayCaption
     // receiver already owns 41989. Probe candidates rather than assuming the

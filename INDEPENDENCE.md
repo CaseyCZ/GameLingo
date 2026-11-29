@@ -41,3 +41,7 @@ Bod 5: nový OAuth klient má izolované klíče a vyžaduje nové přihlášen�
 Bod 6: původní zdrojová dokumentace a build_chiaki.py jsou nyní ve vendor/playcaption/native. Lock uvádí NDK r21e; před výměnou je třeba ověřit přesný zdroj, licenční pokrytí, podporované kryptografické závislosti, JNI exporty a 16KB ELF/ZIP alignment. Staré binárky zatím neměnit.
 
 Pořadí: zelený nezávislý build → neperzistentní iOS názvy → migrace pairing storage s testy → vlastní nativní build a ABI → případná migrace Android namespace. Neoslabovat testy ani neměnit podpisové klíče.
+
+### Rozhodnutí uživatele – pouze nové párování
+
+Uživatel zatím používá aplikaci sám a výslovně nepožaduje migraci původního TV párování. Nová úložiště iOS/Android/TV proto začínají prázdná, staré záznamy se nečtou ani nekopírují. Nové QR párování je povinné. Neměníme aplikační ID, podpisy, síťový protokol, uložené profily ani OCR nastavení. Staré izolované záznamy nejsou aktivně mazány (pro případ návratu ke starší testovací verzi); v nové verzi nemohou autorizovat spojení. Doplňujeme test odmítnutí starých záznamů a revokace. Fyzická akceptace stále nutná.

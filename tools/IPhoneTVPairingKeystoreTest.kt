@@ -16,14 +16,15 @@ import org.junit.runner.RunWith
 class IPhoneTVPairingKeystoreTest {
     private val ctx: Context
         get() = InstrumentationRegistry.getInstrumentation().targetContext
-    private val prefs get() = ctx.getSharedPreferences("playcaption_iphone_receiver", Context.MODE_PRIVATE)
+    private val prefs get() = ctx.getSharedPreferences("gamelingo_tv_pairing_v2", Context.MODE_PRIVATE)
+    private val oldPrefs get() = ctx.getSharedPreferences("playcaption_iphone_receiver", Context.MODE_PRIVATE)
     private val id = "audit-test-phone"
     private val legacy = "ab".repeat(32)
     private fun tokenSlot(id: String) = "token_v2_" + IPhoneTVPairing.phoneSlot(id)
     private fun sequenceSlot(id: String, lane: String) = "wire_sequence_v2_" + IPhoneTVPairing.phoneSlot(id) + "_" + lane
 
-    @Before fun reset() { IPhoneTVPairing.clear(ctx) }
-    @After fun cleanup() { IPhoneTVPairing.clear(ctx) }
+    @Before fun reset() { IPhoneTVPairing.clear(ctx); oldPrefs.edit().clear().commit() }
+    @After fun cleanup() { IPhoneTVPairing.clear(ctx); oldPrefs.edit().clear().commit() }
 
     private fun mac(token: String, body: String): String {
         val key = ByteArray(token.length / 2) { token.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
@@ -43,33 +44,30 @@ class IPhoneTVPairingKeystoreTest {
         return key
     }
 
-    @Test fun legacyMigrationPreservesIdentityAndReplay() {
-        assertTrue(prefs.edit().putString("phone_id", id).putString("token", legacy)
-            .putLong("wire_sequence_PING", 100L).commit())
+    @Test fun legacyRecordsNeverAuthorizeNewReceiver() {
+        assertTrue(oldPrefs.edit().putString("phone_id", id).putString("token", legacy)
+            .putStringSet("phone_ids_v2", setOf(id)).putString(tokenSlot(id), "old-ciphertext")
+            .putLong(sequenceSlot(id, "PING"), 100L).commit())
         IPhoneTVPairing.initialize(ctx)
-        assertFalse(prefs.contains("token"))
-        assertTrue(prefs.contains(tokenSlot(id)))
-        assertNotEquals(legacy, prefs.getString(tokenSlot(id), null))
+        assertFalse(IPhoneTVPairing.paired(ctx))
+        assertTrue(IPhoneTVPairing.phones(ctx).isEmpty())
+        assertNull(IPhoneTVPairing.pongSignature(ctx, id, "test-nonce"))
+        val key = requireNotNull(pair(IPhoneTVPairing.startCode(), id))
         assertTrue(IPhoneTVPairing.paired(ctx))
-        assertEquals(100L, prefs.getLong(sequenceSlot(id, "PING"), 0L))
-        val now = System.currentTimeMillis().toString()
-        val body = "PING\t$id\ttest-nonce"
-        assertFalse(IPhoneTVPairing.verifyFresh(ctx, id, body, now, "100",
-            mac(legacy, "$body\t$now\t100"), "PING"))
-        assertTrue(IPhoneTVPairing.verifyFresh(ctx, id, body, now, "101",
-            mac(legacy, "$body\t$now\t101"), "PING"))
-        assertEquals(mac(legacy, "PONG\t$id\ttest-nonce"),
+        assertNotEquals(legacy, key)
+        assertEquals(mac(key, "PONG\t$id\ttest-nonce"),
             IPhoneTVPairing.pongSignature(ctx, id, "test-nonce"))
+        assertTrue(IPhoneTVPairing.unpair(ctx, id))
+        IPhoneTVPairing.initialize(ctx)
+        assertFalse(IPhoneTVPairing.paired(ctx))
+        assertNull(IPhoneTVPairing.pongSignature(ctx, id, "test-nonce"))
     }
 
     @Test fun tamperedCiphertextCannotFallBack() {
-        assertTrue(prefs.edit().putString("phone_id", id).putString("token", legacy).commit())
-        IPhoneTVPairing.initialize(ctx)
-        assertTrue(IPhoneTVPairing.paired(ctx))
-        assertTrue(prefs.edit().putString(tokenSlot(id), "corrupted")
-            .putString("phone_id", id).putString("token", legacy).commit())
+        val key = requireNotNull(pair(IPhoneTVPairing.startCode(), id))
+        assertTrue(oldPrefs.edit().putString("phone_id", id).putString("token", key).commit())
+        assertTrue(prefs.edit().putString(tokenSlot(id), "corrupted").commit())
         assertFalse(IPhoneTVPairing.paired(ctx))
-        assertFalse(prefs.contains("token"))
         assertNull(IPhoneTVPairing.pongSignature(ctx, id, "test-nonce"))
     }
 

@@ -36,8 +36,8 @@ import android.security.keystore.KeyProperties
  * Android Keystore AES-GCM, never in logs or cleartext SharedPreferences.
  */
 object GameLingoTVPairing {
-    private const val PREFS = "gamelingo_tv_receiver"
-    private const val KEY_ALIAS = "cz.caseycz.gamelingo.receiver.v1"
+    private const val PREFS = "gamelingo_tv_sender_v2"
+    private const val KEY_ALIAS = "cz.caseycz.gamelingo.tv.sender.v2"
     private const val PORT = 41989
     @Volatile private var appContext: Context? = null
     private var lastWireSequence = 0L
