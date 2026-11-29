@@ -2,6 +2,20 @@ package cz.caseycz.gamelingo
 
 import android.util.Base64
 
+// Pixel-aligned opaque replacement bounds. A small bleed covers OCR box
+// rounding and the antialiased edges/shadows of the original glyphs.
+// Keep text layout in the original box; never draw a decorative outline.
+internal data class GameLingoCoverBounds(val left: Int,val top: Int,val right: Int,val bottom: Int)
+internal fun gameLingoCoverBounds(left: Float,top: Float,right: Float,bottom: Float,
+    frameLeft: Float,frameTop: Float,frameRight: Float,frameBottom: Float): GameLingoCoverBounds {
+    val bleed = ((frameBottom-frameTop)*.002f).coerceIn(2f,8f)
+    return GameLingoCoverBounds(
+        kotlin.math.floor(left-bleed).toInt().coerceAtLeast(kotlin.math.ceil(frameLeft).toInt()),
+        kotlin.math.floor(top-bleed).toInt().coerceAtLeast(kotlin.math.ceil(frameTop).toInt()),
+        kotlin.math.ceil(right+bleed).toInt().coerceAtMost(kotlin.math.floor(frameRight).toInt()),
+        kotlin.math.ceil(bottom+bleed).toInt().coerceAtMost(kotlin.math.floor(frameBottom).toInt()))
+}
+
 /** Authenticated bounded snapshots. PCZ2 adds source geometry and RGB palette. */
 internal data class GameLingoZoneBlock(val text: String, val x: Float, val bottom: Float, val width: Float,
     val height: Float? = null, val background: Int? = null, val ink: Int? = null) {

@@ -95,14 +95,16 @@ internal class GameLingoZoneOverlay(private val context: Context, private val wm
             if(w<=0||h<=0)return
             val fw=min(w,h*packet.aspect);val fh=fw/packet.aspect
             val ox=(w-fw)/2;val oy=(h-fh)/2
-            val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+            // Background is a solid, pixel-aligned fill: no stroke and no antialiased perimeter.
+            val paint=Paint().apply { style=Paint.Style.FILL; isAntiAlias=false }
             for(block in packet.blocks){
                 val bh=block.height ?: continue
-                val left=(ox+fw*(block.x-block.width/2)-1).coerceIn(ox,ox+fw)
-                val right=(ox+fw*(block.x+block.width/2)+1).coerceIn(left,ox+fw)
-                val top=(oy+fh*(block.bottom-bh)-1).coerceIn(oy,oy+fh)
-                val bottom=(oy+fh*block.bottom+1).coerceIn(top,oy+fh)
-                val bw=(right-left-2).toInt();val available=bottom-top-2
+                val left=(ox+fw*(block.x-block.width/2)).coerceIn(ox,ox+fw)
+                val right=(ox+fw*(block.x+block.width/2)).coerceIn(left,ox+fw)
+                val top=(oy+fh*(block.bottom-bh)).coerceIn(oy,oy+fh)
+                val bottom=(oy+fh*block.bottom).coerceIn(top,oy+fh)
+                val bw=(right-left).toInt();val available=bottom-top
+                val cover=gameLingoCoverBounds(left,top,right,bottom,ox,oy,ox+fw,oy+fh)
                 if(bw<2||available<2)continue
                 val bg=block.background?.or(0xff000000.toInt()) ?: Color.BLACK
                 val fallback=if(Color.luminance(bg)>.179f)Color.BLACK else Color.WHITE
@@ -121,9 +123,9 @@ internal class GameLingoZoneOverlay(private val context: Context, private val wm
                 val result=layout(low)
                 paint.color=bg
                 canvas.save()
-                canvas.clipRect(left,top,right,bottom)
-                canvas.drawRect(left,top,right,bottom,paint)
-                canvas.translate(left+1,top+(bottom-top-result.height)/2)
+                canvas.clipRect(cover.left,cover.top,cover.right,cover.bottom)
+                canvas.drawRect(cover.left.toFloat(),cover.top.toFloat(),cover.right.toFloat(),cover.bottom.toFloat(),paint)
+                canvas.translate(left,top+(bottom-top-result.height)/2)
                 result.draw(canvas)
                 canvas.restore()
             }

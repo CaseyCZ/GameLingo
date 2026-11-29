@@ -7,6 +7,14 @@ class GameLingoZonePacketTest {
     private fun parse(fields: List<String>) = GameLingoZonePacket.parse(fields) { Base64.getDecoder().decode(it) }
     private val header = listOf("PCZ1","1.7778","1","1")
     private val block = listOf("SGVsbG8=","0.5","0.9","0.3")
+    @Test fun replacementFillSnapsOutwardWithoutCoveringLetterbox() {
+        assertEquals(GameLingoCoverBounds(98,198,304,244),
+            gameLingoCoverBounds(100.2f,200.4f,301.1f,241.2f,0f,0f,1920f,1080f))
+        assertEquals(GameLingoCoverBounds(0,60,1920,1020),
+            gameLingoCoverBounds(.1f,60.2f,1919.8f,1019.7f,0f,60f,1920f,1020f))
+        assertEquals(GameLingoCoverBounds(95,195,306,246),
+            gameLingoCoverBounds(100f,200f,301f,241f,0f,0f,3840f,2160f))
+    }
     @Test fun fontScaleAcceptsNewEndpoints() {
         for (font in listOf("0.1","2.0")) {
             assertEquals(font.toFloat(),parse(listOf("PCZ1","1.7778",font,"1")+block)!!.font,.0001f)
