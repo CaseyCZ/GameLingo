@@ -118,11 +118,14 @@ object GameLingoTVSettings {
         cards.chunked(3).forEach { group ->
             val row = LinearLayout(a).apply { clipChildren = false }
             group.forEachIndexed { index, card ->
+                // Preserve the compact default tile height; let longer translated
+                // labels or enlarged system fonts increase the row when necessary.
+                card.minimumHeight = d(a, 110)
                 row.addView(card, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                     if (index < 2) rightMargin = d(a, 16)
                 })
             }
-            rows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, d(a, 110)).apply {
+            rows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = d(a, 12)
             })
         }

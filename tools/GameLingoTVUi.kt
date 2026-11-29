@@ -72,7 +72,7 @@ object GameLingoTVUi {
               muted: Boolean = false): TextView = TextView(a).apply {
         this.text = text
         gravity = Gravity.CENTER
-        textSize = size * tvScale(a)
+        textSize = size * menuScale(a)
         setTextColor(if (muted) dim else Color.WHITE)
         setTypeface(null, if (muted) Typeface.NORMAL else Typeface.BOLD)
     }
@@ -335,11 +335,11 @@ object GameLingoTVUi {
     fun action(a: Activity, label: String, primary: Boolean = false,
                onActivate: () -> Unit): TextView = TextView(a).apply {
         text = label
-        textSize = 18f * tvScale(a)
+        textSize = 18f * menuScale(a)
         setTextColor(Color.WHITE)
         setTypeface(null, Typeface.BOLD)
         gravity = Gravity.CENTER
-        minimumHeight = dp(a, 59)
+        minimumHeight = if (isTV(a)) dp(a, 59) else GameLingoVisualKit.dp(a, 48)
         setPadding(dp(a, 20), dp(a, 12), dp(a, 20), dp(a, 12))
         background = if (primary) GameLingoVisualKit.primary(a) else panel(a)
         isClickable = true

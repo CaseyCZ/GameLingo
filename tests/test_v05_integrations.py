@@ -2288,6 +2288,17 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             self.assertIn(marker,receiver)
         self.assertIn("GameLingoTVUi.showWelcome(this@MainActivity)",wiring)
 
+    def test_shared_controls_preserve_phone_scale_and_tv_cards_can_grow(self):
+        ui = code(TOOLS/"GameLingoTVUi.kt")
+        settings = code(TOOLS/"GameLingoTVSettings.kt")
+        self.assertIn("textSize = size * menuScale(a)", ui)
+        self.assertIn("textSize = 18f * menuScale(a)", ui)
+        self.assertIn("minimumHeight = if (isTV(a)) dp(a, 59) else GameLingoVisualKit.dp(a, 48)", ui)
+        self.assertIn("cards.chunked(3)", settings)
+        self.assertIn("card.minimumHeight = d(a, 110)", settings)
+        self.assertIn("rows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)", settings)
+        self.assertNotIn("rows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, d(a, 110))", settings)
+
     def test_tv_audit_followup_has_reachable_controls_and_binary_gate(self):
         receiver = code(TOOLS/"redesign_gamelingo.py")
         direct = code(TOOLS/"direct_tv_mode.py")
