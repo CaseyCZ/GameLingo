@@ -985,8 +985,12 @@ class GameLingoCameraActivity : ComponentActivity() {
             publishTV(force = true)
         }, {
             if (valid()) {
-                translating = false; retryAt = SystemClock.elapsedRealtime() + 2000L
-                output.text = tr("Překlad selhal.")
+                translating = false
+                // An obsolete failure must not throttle or overwrite a newer OCR candidate.
+                if (matchesCurrent(text)) {
+                    retryAt = SystemClock.elapsedRealtime() + 2000L
+                    output.text = tr("Překlad selhal.")
+                }
             }
         })
     }

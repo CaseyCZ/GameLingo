@@ -84,6 +84,24 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("Propojeni.Vysilac.cameraCaption", android)
         self.assertIn("if (RemotePlayService.aktivni || PrijemService.bezi) return@synchronized", wire)
 
+    def test_camera_stale_failure_does_not_throttle_new_candidate(self):
+        camera = code(TOOLS/"GameLingoCameraActivity.kt")
+        segment = camera.split("private fun translateRecognized(", 1)[1].split("private fun receiveFullImage(", 1)[0]
+        failure = segment.split("}, {", 1)[1]
+        self.assertIn("if (valid())", failure)
+        self.assertLess(failure.index("translating = false"), failure.index("if (matchesCurrent(text))"))
+        self.assertLess(failure.index("if (matchesCurrent(text))"), failure.index("retryAt ="))
+        self.assertLess(failure.index("if (matchesCurrent(text))"), failure.index("output.text ="))
+
+    def test_standard_ios_ocr_uses_monotonic_cadence(self):
+        pipeline = code(IOS/"CaptionPipeline.swift")
+        self.assertIn("private var lastRead: TimeInterval?", pipeline)
+        self.assertEqual(pipeline.count("lastRead = nil"), 2)
+        self.assertIn("let imageTime = ProcessInfo.processInfo.systemUptime", pipeline)
+        self.assertIn("imageTime - lastRead <= mode.minimumOCRInterval", pipeline)
+        self.assertIn("lastRead = imageTime", pipeline)
+        self.assertNotIn("now.timeIntervalSince(lastRead)", pipeline)
+
     def test_camera_adaptive_full_image_overlay(self):
         ios = code(IOS/"GameLingoCameraScreen.swift")
         android = code(TOOLS/"GameLingoCameraActivity.kt")

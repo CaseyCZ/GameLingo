@@ -94,7 +94,7 @@ actor CaptionPipeline {
     private var lastText = ""
     private var dialogueStability = CaptionStability()
     private var gameTextStability = GameTextStability()
-    private var lastRead = Date.distantPast
+    private var lastRead: TimeInterval?
     private var lastSeen = Date.distantPast
     private let translationCache = GLTranslationCache()
     func purgeTranslationCache() async -> Bool { await translationCache.purge() }
@@ -115,7 +115,7 @@ actor CaptionPipeline {
         lastAutomaticAttempt = -.infinity
         lastText = ""
         dialogueStability.reset()
-        lastRead = .distantPast
+        lastRead = nil
         lastSeen = .distantPast
         lastSettings = ""
         dialogueImageGate.reset()
@@ -244,7 +244,7 @@ actor CaptionPipeline {
             lastSettings = settings
             lastText = ""
             dialogueStability.reset()
-            lastRead = .distantPast
+            lastRead = nil
             lastSeen = .distantPast
             dialogueImageGate.reset()
             dialogueRetryAt = nil
@@ -252,15 +252,15 @@ actor CaptionPipeline {
             revision += 1
         }
 
+        let imageTime = ProcessInfo.processInfo.systemUptime
+        if let lastRead, imageTime - lastRead <= mode.minimumOCRInterval { return nil }
+        lastRead = imageTime
         let now = Date()
-        guard now.timeIntervalSince(lastRead) > mode.minimumOCRInterval else { return nil }
-        lastRead = now
 
         // Optional low-frequency fallback. It NEVER overrides manually selected OCR.
         let searchWide = !automaticPlacement && expandOnEmpty && manualArea == nil &&
             mode != .classic && emptyReads >= 3 && emptyReads % 3 == 0
         let roi = searchWide ? SubtitleRegion.wide.rect : baseROI
-        let imageTime = ProcessInfo.processInfo.systemUptime
         let fingerprint = OCRFrameFingerprint.read(buffer, visionROI: roi)
         guard dialogueStability.needsConfirmation || dialogueImageGate.shouldRead(fingerprint, now: imageTime) else { return nil }
         let request = VNRecognizeTextRequest()
