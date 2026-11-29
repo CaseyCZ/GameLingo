@@ -1463,6 +1463,9 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("google(vstup, target, source)", wiring)
         self.assertIn("currentPair(source, target)", wiring)
         self.assertIn("GameLingoTranslationCacheTest.kt", wiring)
+        self.assertIn("GLControllerSymbols.valid(original: original, translated: result)", swift)
+        self.assertIn("GameLingoControllerSymbols.valid(original,result)", android)
+        self.assertIn("db.delete(\"translations\"", android)
 
     def test_cache_privacy_generation_guards_pending_reads(self):
         swift = code(IOS/"TranslationCache.swift")

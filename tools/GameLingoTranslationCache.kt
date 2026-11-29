@@ -39,6 +39,13 @@ internal class GameLingoCacheStore(context: Context, name: String = "gamelingo_t
                     val args = arrayOf(engine, source, target, original)
                     result = db.rawQuery("SELECT result FROM translations WHERE engine=? AND source=? AND target=? AND original=?", args)
                         .use { if (it.moveToFirst()) it.getString(0) else null }
+                    if (result != null && (!valid(result,8192) ||
+                            !GameLingoControllerSymbols.valid(original,result))) {
+                        // Remove an invalid legacy row and continue to the next
+                        // provider rather than issuing an unnecessary request.
+                        db.delete("translations","engine=? AND source=? AND target=? AND original=?",args)
+                        result = null
+                    }
                     if (result != null) {
                         db.execSQL("""UPDATE translations SET last_used=(SELECT COALESCE(MAX(last_used),0)+1 FROM translations)
                             WHERE engine=? AND source=? AND target=? AND original=?""", args)
@@ -51,7 +58,8 @@ internal class GameLingoCacheStore(context: Context, name: String = "gamelingo_t
         }.getOrNull()
 
     @Synchronized fun remember(engine: String, source: String, target: String, original: String, result: String) {
-        if (!key(engine, source, target, original) || !valid(result, 8192)) return
+        if (!key(engine, source, target, original) || !valid(result, 8192) ||
+            !GameLingoControllerSymbols.valid(original,result)) return
         runCatching {
             val db = writableDatabase
             db.beginTransaction()

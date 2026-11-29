@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 @main
 struct TranslationCacheTests {
@@ -53,6 +54,22 @@ struct TranslationCacheTests {
         let freshRead = await second.lookup(engine: "google", source: "en", target: "cs", original: "fresh", revision: currentRevision)
         check(staleRead == nil && freshRead == "nový", "generation guards both reads and writes")
         await second.close()
+        // Reject invalid inserts without replacing a good existing translation.
+        let guarded = GLTranslationCache(url: url, capacity: 10)
+        await guarded.remember(engine: "edge", source: "en", target: "cs", original: "Take 5", result: "Vezmi 5")
+        await guarded.remember(engine: "edge", source: "en", target: "cs", original: "Take 5", result: "Vezmi 6")
+        let good = await guarded.lookup(engine: "edge", source: "en", target: "cs", original: "Take 5")
+        check(good == "Vezmi 5", "invalid write must not replace good cache")
+        await guarded.close()
+        // Inject an old database row bypassing the new writer.
+        var db: OpaquePointer?
+        check(sqlite3_open(url.path, &db) == SQLITE_OK, "open legacy cache")
+        check(sqlite3_exec(db, "INSERT INTO translations VALUES('google','en','cs','Take 5','Vezmi 6',999)", nil,nil,nil) == SQLITE_OK, "insert legacy row")
+        sqlite3_close(db)
+        let invalid = await guarded.lookup(engine: "google", source: "en", target: "cs", original: "Take 5")
+        let fallback = await guarded.lookup(engine: "edge", source: "en", target: "cs", original: "Take 5")
+        check(invalid == nil && fallback == "Vezmi 5", "invalid legacy result cannot hide good provider")
+        await guarded.close()
         print("TranslationCache: persistence, isolation, LRU, disable and purge passed")
     }
 }

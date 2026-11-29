@@ -133,6 +133,17 @@ actor GLTranslationCache {
             ? sqlite3_column_text(read, 0).map { String(cString: $0) } : nil
         sqlite3_finalize(read)
         guard let result else { return nil }
+        // Invalid legacy rows are never returned or refreshed in the LRU.
+        // Delete only this engine/language/text row; other providers remain usable.
+        guard valid(result, limit: 8192),
+              GLControllerSymbols.valid(original: original, translated: result) else {
+            if let remove = prepare(db, "DELETE FROM translations WHERE engine=? AND source=? AND target=? AND original=?", bindings) {
+                let removed = sqlite3_step(remove) == SQLITE_DONE
+                sqlite3_finalize(remove)
+                if removed, execute(db, "COMMIT") { committed = true }
+            }
+            return nil
+        }
         guard let touch = prepare(db, """
             UPDATE translations SET last_used=(SELECT COALESCE(MAX(last_used),0)+1 FROM translations)
             WHERE engine=? AND source=? AND target=? AND original=?
@@ -147,7 +158,8 @@ actor GLTranslationCache {
     func remember(engine: String, source: String, target: String, original: String, result: String, revision: UInt64? = nil) {
         guard enabled, revision == nil || revision == generation else { return }
         guard let bindings = key(engine, source, target, original),
-              valid(result, limit: 8192), let db = open(),
+              valid(result, limit: 8192),
+              GLControllerSymbols.valid(original: original, translated: result), let db = open(),
               execute(db, "BEGIN IMMEDIATE") else { return }
         var committed = false
         defer { if !committed { _ = execute(db, "ROLLBACK") } }

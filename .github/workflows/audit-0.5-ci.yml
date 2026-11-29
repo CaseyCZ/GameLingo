@@ -155,7 +155,7 @@ jobs:
           "$RUNNER_TEMP/automatic-ocr-tests"
       - name: Run persistent translation cache tests
         run: |
-          swiftc ios/GameLingoIOS/App/TranslationCache.swift tests/TranslationCacheTests.swift -lsqlite3 -o "$RUNNER_TEMP/translation-cache-tests"
+          swiftc ios/GameLingoIOS/App/TranslationOutcome.swift ios/GameLingoIOS/App/TranslationCache.swift tests/TranslationCacheTests.swift -lsqlite3 -o "$RUNNER_TEMP/translation-cache-tests"
           "$RUNNER_TEMP/translation-cache-tests"
       - name: Generate original GameLingo icon
         run: |

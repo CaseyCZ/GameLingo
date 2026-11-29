@@ -9,6 +9,21 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class GameLingoTranslationCacheTest {
+    @Test fun invalidLegacyRowDoesNotMaskValidProvider() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "cache-quality-${UUID.randomUUID()}.db"
+        val store = GameLingoCacheStore(context,name,10)
+        try {
+            store.remember("edge","en","cs","Take 5","Vezmi 5")
+            store.remember("edge","en","cs","Take 5","Vezmi 6")
+            assertEquals("Vezmi 5",store.lookup(listOf("edge"),"en","cs","Take 5"))
+            store.writableDatabase.execSQL(
+                "INSERT INTO translations VALUES(?,?,?,?,?,?)",
+                arrayOf("google","en","cs","Take 5","Vezmi 6",999))
+            assertEquals("Vezmi 5",store.lookup(listOf("google","edge"),"en","cs","Take 5"))
+            assertNull(store.lookup(listOf("google"),"en","cs","Take 5"))
+        } finally { store.close(); context.deleteDatabase(name) }
+    }
     @Test fun persistenceAndTrueLru() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "cache-test-${UUID.randomUUID()}.db"
