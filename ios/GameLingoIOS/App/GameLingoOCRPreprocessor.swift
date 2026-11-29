@@ -115,6 +115,46 @@ enum GameLingoOCRPreprocessor {
     }
     #endif
 
+    enum PixelFilter: Equatable {
+        case grayscale
+        case threshold(UInt8)
+        case inverted
+
+        /// Straight (non-premultiplied) ARGB. Alpha is never changed.
+        func apply(_ argb: UInt32) -> UInt32 {
+            let alpha = argb & 0xFF000000
+            switch self {
+            case .inverted:
+                return argb ^ 0x00FFFFFF
+            case .grayscale, .threshold:
+                let luma = UInt32(GameLingoOCRPreprocessor.luminance(argb))
+                let value: UInt32
+                if case .threshold(let level) = self {
+                    value = luma >= UInt32(level) ? 255 : 0
+                } else {
+                    value = luma
+                }
+                return alpha | (value << 16) | (value << 8) | value
+            }
+        }
+    }
+
+    /// Only mutate a caller-owned, tightly packed crop. Reject malformed or
+    /// oversized buffers before touching any pixel. No additional raster
+    /// allocation, no geometry changes, and no implicit filter chaining.
+    @discardableResult
+    static func applyFilter(_ filter: PixelFilter, to pixels: inout [UInt32],
+                            width: Int, height: Int) -> Bool {
+        guard (1...maximumResizeSide).contains(width),
+              (1...maximumResizeSide).contains(height),
+              width * height <= maximumResizePixels,
+              pixels.count == width * height else { return false }
+        for index in pixels.indices {
+            pixels[index] = filter.apply(pixels[index])
+        }
+        return true
+    }
+
     /// ARGB/RGB integer luminance; alpha is deliberately ignored.
     static func luminance(_ argb: UInt32) -> Int {
         let r = Int((argb >> 16) & 255)

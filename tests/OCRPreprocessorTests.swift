@@ -67,6 +67,28 @@ struct OCRPreprocessorTests {
                          (Int.max, 100, 12), (640, -1, 12)] {
             precondition(P.resizePlan(width: rejected.0, height: rejected.1, lineHeight: rejected.2) == nil)
         }
-        print("OCRPreprocessor: bounded analysis, contrast and resize planning passed")
+        // Shared exact pixel vectors; no geometry or alpha changes.
+        let original: [UInt32] = [0x80FF0000, 0xFF00FF00, 0x000000FF, 0xFF808080]
+        var gray = original
+        precondition(P.applyFilter(.grayscale, to: &gray, width: 2, height: 2))
+        precondition(gray == [0x804C4C4C, 0xFF959595, 0x001C1C1C, 0xFF808080])
+        var binary = original
+        precondition(P.applyFilter(.threshold(128), to: &binary, width: 2, height: 2))
+        precondition(binary == [0x80000000, 0xFFFFFFFF, 0x00000000, 0xFFFFFFFF])
+        precondition(P.PixelFilter.threshold(0).apply(0x80000000) == 0x80FFFFFF)
+        precondition(P.PixelFilter.threshold(255).apply(0xFFFEFEFE) == 0xFF000000)
+        precondition(P.PixelFilter.threshold(255).apply(0xFFFFFFFF) == 0xFFFFFFFF)
+        var inverted = original
+        precondition(P.applyFilter(.inverted, to: &inverted, width: 2, height: 2))
+        precondition(inverted == [0x8000FFFF, 0xFFFF00FF, 0x00FFFF00, 0xFF7F7F7F])
+        precondition(P.applyFilter(.inverted, to: &inverted, width: 2, height: 2))
+        precondition(inverted == original)
+        for dimensions in [(0, 2), (-1, 2), (1, 3), (2048, 2048), (Int.max, 2)] {
+            var unchanged = original
+            precondition(!P.applyFilter(.inverted, to: &unchanged, width: dimensions.0, height: dimensions.1))
+            precondition(unchanged == original)
+        }
+        precondition(original == [0x80FF0000, 0xFF00FF00, 0x000000FF, 0xFF808080])
+        print("OCRPreprocessor: bounded analysis, contrast, resize and pixel filters passed")
     }
 }

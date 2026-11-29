@@ -78,6 +78,35 @@ internal object GameLingoOCRPreprocessor {
         return Bitmap.createScaledBitmap(crop, plan.width, plan.height, true)
     }
 
+    sealed class PixelFilter {
+        object Grayscale : PixelFilter()
+        data class Threshold(val level: Int) : PixelFilter() {
+            init { require(level in 0..255) }
+        }
+        object Inverted : PixelFilter()
+
+        /** Straight (non-premultiplied) ARGB. Alpha is never changed. */
+        fun apply(argb: Int): Int {
+            if (this === Inverted) return argb xor 0x00FFFFFF
+            val luma = luminance(argb)
+            val value = when (this) {
+                is Threshold -> if (luma >= level) 255 else 0
+                else -> luma
+            }
+            return (argb and 0xFF000000.toInt()) or (value shl 16) or (value shl 8) or value
+        }
+    }
+
+    /** Mutate only the caller-owned, tightly packed crop. Reject malformed
+     * or oversized buffers before touching any pixel. No raster allocation
+     * or geometry changes; never chain filters implicitly. */
+    fun applyFilter(filter: PixelFilter, pixels: IntArray, width: Int, height: Int): Boolean {
+        if (width !in 1..MAXIMUM_RESIZE_SIDE || height !in 1..MAXIMUM_RESIZE_SIDE ||
+            width * height > MAXIMUM_RESIZE_PIXELS || pixels.size != width * height) return false
+        for (index in pixels.indices) pixels[index] = filter.apply(pixels[index])
+        return true
+    }
+
     /** ARGB/RGB integer luminance; alpha is deliberately ignored. */
     fun luminance(argb: Int): Int {
         val r = (argb ushr 16) and 255

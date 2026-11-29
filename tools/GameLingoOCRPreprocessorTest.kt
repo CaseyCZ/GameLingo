@@ -81,6 +81,34 @@ class GameLingoOCRPreprocessorTest {
         }
     }
 
+    @Test fun pixelFiltersPreserveGeometryAlphaAndSource() {
+        val p = GameLingoOCRPreprocessor
+        val original = intArrayOf(0x80FF0000.toInt(), 0xFF00FF00.toInt(), 0x000000FF, 0xFF808080.toInt())
+        val gray = original.copyOf()
+        assertTrue(p.applyFilter(GameLingoOCRPreprocessor.PixelFilter.Grayscale, gray, 2, 2))
+        assertArrayEquals(intArrayOf(0x804C4C4C.toInt(), 0xFF959595.toInt(), 0x001C1C1C, 0xFF808080.toInt()), gray)
+        val binary = original.copyOf()
+        assertTrue(p.applyFilter(GameLingoOCRPreprocessor.PixelFilter.Threshold(128), binary, 2, 2))
+        assertArrayEquals(intArrayOf(0x80000000.toInt(), 0xFFFFFFFF.toInt(), 0, 0xFFFFFFFF.toInt()), binary)
+        assertEquals(0x80FFFFFF.toInt(), GameLingoOCRPreprocessor.PixelFilter.Threshold(0).apply(0x80000000.toInt()))
+        assertEquals(0xFF000000.toInt(), GameLingoOCRPreprocessor.PixelFilter.Threshold(255).apply(0xFFFEFEFE.toInt()))
+        assertEquals(0xFFFFFFFF.toInt(), GameLingoOCRPreprocessor.PixelFilter.Threshold(255).apply(0xFFFFFFFF.toInt()))
+        for (invalid in listOf(-1, 256, Int.MAX_VALUE)) {
+            assertTrue(runCatching { GameLingoOCRPreprocessor.PixelFilter.Threshold(invalid) }.isFailure)
+        }
+        val inverted = original.copyOf()
+        assertTrue(p.applyFilter(GameLingoOCRPreprocessor.PixelFilter.Inverted, inverted, 2, 2))
+        assertArrayEquals(intArrayOf(0x8000FFFF.toInt(), 0xFFFF00FF.toInt(), 0x00FFFF00, 0xFF7F7F7F.toInt()), inverted)
+        assertTrue(p.applyFilter(GameLingoOCRPreprocessor.PixelFilter.Inverted, inverted, 2, 2))
+        assertArrayEquals(original, inverted)
+        for ((width, height) in listOf(0 to 2, -1 to 2, 1 to 3, 2048 to 2048, Int.MAX_VALUE to 2)) {
+            val unchanged = original.copyOf()
+            assertFalse(p.applyFilter(GameLingoOCRPreprocessor.PixelFilter.Inverted, unchanged, width, height))
+            assertArrayEquals(original, unchanged)
+        }
+        assertArrayEquals(intArrayOf(0x80FF0000.toInt(), 0xFF00FF00.toInt(), 0x000000FF, 0xFF808080.toInt()), original)
+    }
+
     @Test fun largeCropUsesBoundedSamplesWithoutOverflow() {
         var samples = 0
         val max = Int.MAX_VALUE
