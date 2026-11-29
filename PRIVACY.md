@@ -47,3 +47,9 @@ Stop capture at any time and avoid sensitive content. Do not use online translat
 - Vlastní aktualizace nadále používají systémový instalátor. Mikrofon a široký přístup k souborům nejsou požadovány. Oznámení a služby v popředí slouží ke stavu relace.
 
 Mobile: camera for OCR and QR pairing, network for consoles, translation, TV and updates; no usage-history or boot permission. TV: subtitle overlay, system-consented screen capture, optional usage access to identify the foreground input (local memory only), boot restoration only after a stored enabled state. Existing stored choices are preserved. The system package installer remains in use for updates. No microphone or broad file permissions are requested. Foreground services and notifications indicate session state.
+
+## Windows / Windows x64
+
+Windows zachytává uživatelem zvolený monitor nebo viditelné okno pomocí DXGI či GDI. Obraz a OCR se zpracovávají místně; aplikace neukládá snímky na disk. Rozpoznaný text a jazyky se po souhlasu posílají službě Google přes HTTPS. Překladová cache je omezena na 1 000 položek v paměti. Profily a slovníky se ukládají do LocalAppData. Aktualizační kontrola kontaktuje GitHub a stažený instalátor zůstává místně, dokud jej uživatel neodstraní. Vybraný monitor může zahrnovat jiné viditelné aplikace; nesnímejte citlivý obsah.
+
+Windows captures a user-selected monitor or visible window via DXGI or GDI. Images and OCR are processed locally; screenshots are not saved to disk. With consent, recognized text and language codes are sent to Google via HTTPS. Translation cache is limited to 1,000 in-memory entries. Profiles and glossaries are saved in LocalAppData. Update checks contact GitHub; downloaded installers remain local until removed by the user. A selected monitor can include other visible applications; avoid sensitive content.

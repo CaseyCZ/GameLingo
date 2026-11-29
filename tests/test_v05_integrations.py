@@ -2278,6 +2278,16 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                 "v0.5.7-test-abcdef12-r6", "v0.5.1", "custom-test", *older]
         self.assertEqual(plan([release, {"tag_name": protected_draft, "draft": True}], tags),
                          sorted(older))
+        version = "0.5.13"
+        release4 = {"tag_name": "v0.5.13-test-1234abcd-r123", "draft": False,
+                    "assets": [{"name": n.replace("0.5.6", version), "state": "uploaded", "size": 1}
+                               for n in names] +
+                              [{"name": n, "state": "uploaded", "size": 1} for n in
+                               ("GameLingo-Windows-x64-Setup.exe", "GameLingo-Windows-x64-Portable.zip")]}
+        self.assertEqual(plan([release4], [release4["tag_name"], *older]), sorted(older))
+        release4["assets"].pop()
+        with self.assertRaises(ValueError):
+            plan([release4], [release4["tag_name"], *older])
         self.assertEqual(plan([release], [current]), [])
         for invalid in ([], [release, dict(release, tag_name=older[0])],
                         [dict(release, assets=[])], [dict(release, tag_name="v0.5.6")]):

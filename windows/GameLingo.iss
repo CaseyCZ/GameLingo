@@ -1,5 +1,5 @@
 #ifndef BuildVersion
-  #define BuildVersion "0.5.12"
+  #error BuildVersion must be provided from shared/version.json
 #endif
 [Setup]
 AppId=GameLingo.Windows

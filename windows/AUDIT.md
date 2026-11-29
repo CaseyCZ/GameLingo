@@ -18,3 +18,7 @@ Scope: static source review and regression changes; Windows branch only.
 - Full native/transitive license and dependency vulnerability review; official online translation service terms and privacy review; no store/legal clearance.
 - Remaining UI polish, localized diagnostics, live automatic region tracking if requested. Auto detection is a local user-triggered scan.
 - GitHub Actions compilation/tests do not prove physical runtime or performance.
+
+## Integration candidate 0.5.13
+
+Windows build, core tests and package checks completed successfully on development run 46283752040. Integration is prepared on a branch based on the newer Master revision, not published. Shared Build & Test requires all four platform jobs; the release publishes nine exact assets only after verification. Physical acceptance, license clearance and Windows signing remain open.
