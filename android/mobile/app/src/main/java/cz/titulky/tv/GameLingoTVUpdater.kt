@@ -237,7 +237,7 @@ object GameLingoTVUpdater {
     // session/nonce lets a final result survive replacement of the old app process.
     private const val RESULT_ACTION = "cz.titulky.tv.GAMELINGO_INSTALL_RESULT"
     private fun installPrefs(c: Context) = c.getSharedPreferences("gamelingo_install_session", Context.MODE_PRIVATE)
-    private class InstallAttempt(val activity: Activity, val progress: AlertDialog) {
+    private class InstallAttempt(val activity: Activity, val progress: AlertDialog, val apk: File) {
         val cancelled = AtomicBoolean(false)
         @Volatile var sessionId = -1
         @Volatile var foreground = true
@@ -266,9 +266,59 @@ object GameLingoTVUpdater {
     private fun install(a: Activity, apk: File) {
         if (!alive(a)) return
         if (busy()) { message(a, tr(a, "Nejdříve zastav překlad.")); return }
-        // Do not reject a verified APK merely because canRequestPackageInstalls()
-        // is false. The native installer owns the permission and consent flow.
+        // Resolve source permission before committing a native installer session.
+        if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
+            requestInstallPermission(a, apk)
+            return
+        }
         confirmInstall(a, apk)
+    }
+
+    private fun requestInstallPermission(a: Activity, apk: File) {
+        if (!alive(a) || busy()) return
+        android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert).setTitle(tr(a, "Povolení instalace"))
+            .setMessage(tr(a, "Povol instalaci z GameLingo v nastavení zařízení. Po návratu bude možné pokračovat bez dalšího stahování."))
+            .setNegativeButton(tr(a, "Zrušit"), null)
+            .setPositiveButton(tr(a, "Otevřít nastavení")) { _, _ ->
+                if (!alive(a) || busy()) return@setPositiveButton
+                val observer = object : android.app.Application.ActivityLifecycleCallbacks {
+                    private var left = false
+                    private var returned = false
+                    private fun detach() = a.application.unregisterActivityLifecycleCallbacks(this)
+                    override fun onActivityCreated(activity: Activity, state: android.os.Bundle?) {}
+                    override fun onActivityStarted(activity: Activity) {}
+                    override fun onActivityPaused(activity: Activity) { if (activity === a) left = true }
+                    override fun onActivityStopped(activity: Activity) {}
+                    override fun onActivitySaveInstanceState(activity: Activity, state: android.os.Bundle) {}
+                    override fun onActivityDestroyed(activity: Activity) { if (activity === a) { returned = true; detach() } }
+                    override fun onActivityResumed(activity: Activity) {
+                        if (activity !== a || !left || returned) return
+                        returned = true
+                        detach()
+                        fun offer(remaining: Int) {
+                            if (!alive(a) || busy()) return
+                            if (!a.hasWindowFocus()) {
+                                if (remaining > 0) a.window.decorView.postDelayed({ offer(remaining - 1) }, 500L)
+                                return
+                            }
+                            if (Build.VERSION.SDK_INT >= 26 && a.packageManager.canRequestPackageInstalls()) {
+                                android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert)
+                                    .setTitle(tr(a, "Aktualizace GameLingo"))
+                                    .setMessage(tr(a, "Pokračovat"))
+                                    .setNegativeButton(tr(a, "Zrušit"), null)
+                                    .setPositiveButton(tr(a, "Pokračovat")) { _, _ -> install(a, apk) }.show()
+                            } else message(a, tr(a, "Instalace nebyla povolena. APK je stažená; otevři aktualizaci znovu."))
+                        }
+                        a.window.decorView.postDelayed({ offer(10) }, 500L)
+                    }
+                }
+                a.application.registerActivityLifecycleCallbacks(observer)
+                runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.packageName))) }
+                    .onFailure {
+                        a.application.unregisterActivityLifecycleCallbacks(observer)
+                        message(a, tr(a, "Systémové nastavení instalace nelze otevřít."))
+                    }
+            }.show()
     }
 
     private fun confirmInstall(a: Activity, apk: File) {
@@ -279,12 +329,30 @@ object GameLingoTVUpdater {
         val progress = AlertDialog.Builder(a).setTitle(tr(a, "Aktualizace GameLingo"))
             .setMessage(tr(a, "Čekám na systémový souhlas"))
             .setNegativeButton(tr(a, "Zrušit"), null).create()
-        val attempt = InstallAttempt(a, progress)
+        val attempt = InstallAttempt(a, progress, apk)
         activeInstall = attempt
         attempt.observer = object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, state: android.os.Bundle?) {}
             override fun onActivityStarted(activity: Activity) {}
-            override fun onActivityResumed(activity: Activity) { if (activity === a) attempt.foreground = true }
+            override fun onActivityResumed(activity: Activity) {
+                if (activity !== a) return
+                attempt.foreground = true
+                // Some TV installers return without a final callback after
+                // permission changes or cancellation. Release the UI lock
+                // only after returning to the initiating foreground screen.
+                if (attempt.confirmationStarted) a.window.decorView.postDelayed({
+                    if (activeInstall === attempt && alive(a) && attempt.foreground && a.hasWindowFocus()) {
+                        abandon(app, attempt.sessionId)
+                        clearSession(app, attempt.sessionId)
+                        finishAttempt(attempt)
+                        if (!busy()) {
+                            if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls())
+                                requestInstallPermission(a, attempt.apk)
+                            else message(a, tr(a, "Instalace nebyla povolena. APK je stažená; otevři aktualizaci znovu."))
+                        }
+                    }
+                }, 15000L)
+            }
             override fun onActivityPaused(activity: Activity) {
                 if (activity !== a) return
                 attempt.foreground = false
@@ -427,13 +495,7 @@ object GameLingoTVUpdater {
         if (status == PackageInstaller.STATUS_SUCCESS) {
             Toast.makeText(a, tr(a, "Nainstalováno:") + " " + runCatching { installed(a).versionName }.getOrDefault(""), Toast.LENGTH_LONG).show()
         } else if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls() && attempt.foreground) {
-            AlertDialog.Builder(a).setTitle(tr(a, "Povolení instalace"))
-                .setMessage(tr(a, "Instalace nebyla povolena. APK je stažená; otevři aktualizaci znovu."))
-                .setNegativeButton(tr(a, "Zrušit"), null)
-                .setPositiveButton(tr(a, "Otevřít nastavení")) { _, _ ->
-                    runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.packageName))) }
-                        .onFailure { message(a, tr(a, "Systémové nastavení instalace nelze otevřít.")) }
-                }.show()
+            requestInstallPermission(a, attempt.apk)
         } else if (attempt.foreground) {
             message(a, tr(a, "Aktualizace nebyla nainstalována:") + " (" + status + ")")
         }

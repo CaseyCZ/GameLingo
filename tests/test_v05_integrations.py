@@ -2219,6 +2219,22 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("GameLingoLanguages.translationSettingsBusy()", mobile)
         self.assertIn("Missing bundled project notice:", packaging)
 
+    def test_update_permission_preflight_and_resume_keep_verified_apk(self):
+        for path in (TOOLS/"GameLingoTVUpdater.kt",
+                     ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt",
+                     ROOT/"android/mobile/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt"):
+            source = code(path)
+            install = source.split("private fun install(a:", 1)[1].split("private fun requestInstallPermission", 1)[0]
+            self.assertLess(install.index("canRequestPackageInstalls()"), install.index("confirmInstall(a, apk)"))
+            permission = source.split("private fun requestInstallPermission", 1)[1].split("private fun confirmInstall", 1)[0]
+            self.assertIn("onActivityResumed", permission)
+            self.assertIn("ACTION_MANAGE_UNKNOWN_APP_SOURCES", permission)
+            self.assertIn('setPositiveButton(tr(a, "Pokračovat")) { _, _ -> install(a, apk) }', permission)
+            self.assertIn("a.hasWindowFocus()", permission)
+            self.assertIn("unregisterActivityLifecycleCallbacks", permission)
+            self.assertIn("hex(digest.digest()) == expectedHash", source)
+            self.assertIn("activeInstall === attempt", source)
+
     def test_tv_updater_requires_signed_newer_apk_and_system_consent(self):
         updater = code(TOOLS/"GameLingoTVUpdater.kt")
         wiring = code(TOOLS/"direct_tv_mode.py")
