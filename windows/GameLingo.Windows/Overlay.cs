@@ -15,12 +15,12 @@ internal sealed class Overlay : Window
     public Overlay(Profile profile)
     {
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize; AllowsTransparency=true;
-        Background=Brushes.Transparent; Topmost=true; ShowActivated=false; ShowInTaskbar=false;
+        Background=System.Windows.Media.Brushes.Transparent; Topmost=true; ShowActivated=false; ShowInTaskbar=false;
         text=new TextBlock{TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,
             VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center,
             FontWeight=FontWeights.SemiBold,FontSize=profile.FontSize,
-            Foreground=(Brush)new BrushConverter().ConvertFromString(profile.Foreground)!};
-        panel=new Border{Background=(Brush)new BrushConverter().ConvertFromString(profile.Background)!,
+            Foreground=(Brush)new System.Windows.Media.BrushConverter().ConvertFromString(profile.Foreground)!};
+        panel=new Border{Background=(Brush)new System.Windows.Media.BrushConverter().ConvertFromString(profile.Background)!,
             CornerRadius=new CornerRadius(8),Padding=new Thickness(8),Child=text,VerticalAlignment=VerticalAlignment.Center};
         Content=panel;panel.Visibility=Visibility.Hidden;
         SourceInitialized+=(_,_)=>
