@@ -1,6 +1,7 @@
 import Foundation
 #if canImport(CoreImage)
 import CoreImage
+import Vision
 #endif
 
 /// Platform-neutral analysis of an existing OCR crop. No image copies or
@@ -127,6 +128,91 @@ enum GameLingoOCRPreprocessor {
         return output.cropped(to: CGRect(x: 0, y: 0, width: CGFloat(plan.width), height: CGFloat(plan.height)))
     }
     #endif
+
+#if canImport(CoreImage) && canImport(Vision)
+    /// Retry only an unambiguous single line in the already selected zone.
+    /// Keep the original Vision observation for all overlay geometry.
+    static func refinedVisionText(_ observation: VNRecognizedTextObservation,
+                                      original: VNRecognizedText, crop: CIImage,
+                                      request: VNRecognizeTextRequest, started: TimeInterval,
+                                      context: CIContext) -> String? {
+        typealias P = GameLingoOCRPreprocessor
+        let extent = crop.extent
+        guard !ProcessInfo.processInfo.isLowPowerMode,
+              ProcessInfo.processInfo.systemUptime - started < 0.15,
+              original.confidence > 0, original.confidence < 0.75,
+              extent.width.isFinite, extent.height.isFinite,
+              extent.width >= 2, extent.height >= 2,
+              extent.width <= CGFloat(P.maximumResizeSide), extent.height <= CGFloat(P.maximumResizeSide)
+        else { return nil }
+        let width = Int(extent.width), height = Int(extent.height)
+        guard width * height <= P.maximumResizePixels,
+              observation.boundingBox.height.isFinite,
+              observation.boundingBox.height > 0, observation.boundingBox.height <= 1
+        else { return nil }
+        let lineHeight = max(1, Int((observation.boundingBox.height * CGFloat(height)).rounded()))
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        // One bounded CPU raster, allocated only for a weak, eligible line.
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        let local = crop.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+        let bounds = CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
+        rgba.withUnsafeMutableBytes { buffer in
+            guard let address = buffer.baseAddress else { return }
+            context.render(local, toBitmap: address, rowBytes: width * 4,
+                                         bounds: bounds, format: .RGBA8, colorSpace: colorSpace)
+        }
+        func argb(_ i: Int) -> UInt32 {
+            (UInt32(rgba[i+3]) << 24) | (UInt32(rgba[i]) << 16) |
+            (UInt32(rgba[i+1]) << 8) | UInt32(rgba[i+2])
+        }
+        guard let profile = P.profile(width: width, height: height, pixelAt: { x, y in
+            argb((y * width + x) * 4)
+        }), let choice = P.chooseRetry(width: width, height: height, lineHeight: lineHeight,
+                                       confidence: Double(original.confidence), profile: profile),
+              ProcessInfo.processInfo.systemUptime - started < 0.15 else { return nil }
+
+        let candidate: CIImage
+        switch choice {
+        case .resize(let plan):
+            candidate = local.cropped(to: bounds)
+                .transformed(by: CGAffineTransform(scaleX: CGFloat(plan.width)/CGFloat(width),
+                                                  y: CGFloat(plan.height)/CGFloat(height)))
+        case .contrast, .filter:
+            let transform: (UInt32) -> UInt32
+            switch choice {
+            case .contrast:
+                guard let curve = P.contrastCurve(for: profile) else { return nil }
+                transform = curve.apply
+            case .filter(let filter): transform = filter.apply
+            case .resize: return nil
+            }
+            for i in stride(from: 0, to: rgba.count, by: 4) {
+                let value = transform(argb(i))
+                rgba[i] = UInt8(truncatingIfNeeded: value >> 16)
+                rgba[i+1] = UInt8(truncatingIfNeeded: value >> 8)
+                rgba[i+2] = UInt8(truncatingIfNeeded: value)
+            }
+            candidate = CIImage(bitmapData: Data(rgba), bytesPerRow: width * 4,
+                                size: CGSize(width: CGFloat(width), height: CGFloat(height)),
+                                format: .RGBA8, colorSpace: colorSpace)
+        }
+        guard ProcessInfo.processInfo.systemUptime - started < 0.20 else { return nil }
+        let retry = VNRecognizeTextRequest()
+        retry.recognitionLevel = request.recognitionLevel
+        retry.recognitionLanguages = request.recognitionLanguages
+        retry.usesLanguageCorrection = request.usesLanguageCorrection
+        retry.automaticallyDetectsLanguage = request.automaticallyDetectsLanguage
+        retry.minimumTextHeight = request.minimumTextHeight
+        guard (try? VNImageRequestHandler(ciImage: candidate, options: [:]).perform([retry])) != nil,
+              let rows = retry.results, rows.count == 1,
+              let revised = rows.first?.topCandidates(1).first,
+              P.shouldAcceptRetry(original: .init(text: original.string, confidence: Double(original.confidence)),
+                                  candidate: .init(text: revised.string, confidence: Double(revised.confidence)))
+        else { return nil }
+        return revised.string
+    }
+
+#endif
 
     enum PixelFilter: Equatable {
         case grayscale

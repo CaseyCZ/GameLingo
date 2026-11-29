@@ -137,7 +137,9 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("YellowOCRFilter.keepsAutomaticDialogue(text, filterMenus: filterMenus, ignored: ignored)", pipeline)
         self.assertIn("GameLingoOCRConfig.ignoredBlueEntries", automatic)
         self.assertLess(automatic.index("val lines = b.lines.filter"), automatic.index('val text=lines.joinToString'))
-        self.assertIn("GameLingoYellowOCRFilter.keepsAutomaticDialogue(it.text, filterMenus, ignored)", automatic)
+        self.assertIn("GameLingoYellowOCRFilter.keepsAutomaticDialogue(refined ?: it.text, filterMenus, ignored)", automatic)
+        self.assertIn("val text=lines.joinToString(\" \") { refined ?: it.text }", automatic)
+        self.assertIn("GameLingoOCRPreprocessor.shouldAcceptRetry", automatic)
 
     def test_profile_save_is_read_only_during_local_gameplay(self):
         mobile = code(TOOLS/"GameLingoProfiles.kt")
@@ -265,7 +267,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                     "2 -> 700; 1 -> 600; else -> 400", "fun rectifiedCrop(bitmap:",
                     "warp.setPolyToPoly(src,0,dst,0,4)", "line.confidence",
                     "originalScore+.08f", "finishFrame(index, improved)",
-                    "validFrame() && region.full && task.isSuccessful",
+                    "validFrame() && task.isSuccessful",
+                    "GameLingoOCRPreprocessor.retryBitmap(cropped", "GameLingoOCRPreprocessor.shouldAcceptRetry",
                     "rectified.recycle()"):
             self.assertIn(key, android)
 

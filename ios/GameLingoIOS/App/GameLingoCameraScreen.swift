@@ -551,7 +551,10 @@ private final class GLCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBuf
         guard (try? VNImageRequestHandler(cgImage: crop, orientation: .up).perform([retry])) != nil,
               let results = retry.results, results.count == 1,
               let best = results.first?.topCandidates(1).first, !best.string.isEmpty,
-              best.confidence >= max(0.50, original.confidence + 0.08) else { return nil }
+              best.confidence >= original.confidence + 0.08,
+              GameLingoOCRPreprocessor.shouldAcceptRetry(
+                original: .init(text: original.string, confidence: Double(original.confidence)),
+                candidate: .init(text: best.string, confidence: Double(best.confidence))) else { return nil }
         return best
     }
 
@@ -597,14 +600,27 @@ private final class GLCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBuf
                 guard var recognized = observation.topCandidates(1).first,
                       !recognized.string.isEmpty, remaining > 0 else { continue }
                 if wholeImage && !attemptedRectification && recognized.confidence < 0.75 &&
+                    !ProcessInfo.processInfo.isLowPowerMode &&
                     ProcessInfo.processInfo.systemUptime - now < 0.20 {
                     if let refined = rectifiedText(observation, original: recognized, image: image, request: request,
                                                    attempted: &attemptedRectification) {
                         recognized = refined
                     }
                 }
-                guard !wholeImage || recognized.confidence >= 0.30 else { continue }
-                let line = recognized.string
+                var filteredText: String?
+                if observations.count == 1 && !attemptedRectification &&
+                    recognized.confidence > 0 && recognized.confidence < 0.75 {
+                    let e = image.extent
+                    let roi = request.regionOfInterest
+                    let crop = image.cropped(to: CGRect(x: e.minX + e.width * roi.minX,
+                        y: e.minY + e.height * roi.minY, width: e.width * roi.width,
+                        height: e.height * roi.height))
+                    attemptedRectification = true
+                    filteredText = GameLingoOCRPreprocessor.refinedVisionText(observation,
+                        original: recognized, crop: crop, request: request, started: now, context: context)
+                }
+                guard !wholeImage || recognized.confidence >= 0.30 || filteredText != nil else { continue }
+                let line = filteredText ?? recognized.string
                 let box = observation.boundingBox
                 let text = wholeImage ? String(line.prefix(remaining)).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") : String(line.prefix(remaining))
                 remaining -= text.count + 1

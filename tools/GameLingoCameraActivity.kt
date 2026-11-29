@@ -11,6 +11,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Size
 import android.view.Gravity
@@ -783,9 +784,9 @@ class GameLingoCameraActivity : ComponentActivity() {
             val cropped = if (left == 0 && top == 0 && right == bitmap.width && bottom == bitmap.height) bitmap
                 else Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
             recognizer.process(InputImage.fromBitmap(cropped, 0)).addOnCompleteListener { task ->
-                if (cropped !== bitmap) cropped.recycle()
                 fun validFrame() = running && token == generation && current == configRevision && !isFinishing
                 fun finishFrame(refinedIndex: Int = -1, refinedText: String? = null) {
+                if (cropped !== bitmap) cropped.recycle()
                 analysisCost = (analysisCost * 7 + (SystemClock.elapsedRealtime() - now) * 3) / 10
                 if (!validFrame()) {
                     bitmap.recycle(); ocrBusy.set(false); return
@@ -844,7 +845,7 @@ class GameLingoCameraActivity : ComponentActivity() {
                         }
                     } else {
                         for (line in task.result.textBlocks.flatMap { it.lines }.take(20)) {
-                            addBlock(line.text, line.boundingBox, line.cornerPoints, 1)
+                            addBlock(refinedText ?: line.text, line.boundingBox, line.cornerPoints, 1)
                         }
                     }
                 }
@@ -868,20 +869,31 @@ class GameLingoCameraActivity : ComponentActivity() {
                 }
                 // At most one additional asynchronous recognition, only when the
                 // first OCR was quick and a single weak line has usable geometry.
-                if (validFrame() && region.full && task.isSuccessful &&
+                if (validFrame() && task.isSuccessful &&
+                    (getSystemService(POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == false &&
                     SystemClock.elapsedRealtime() - now < 200L) {
                     for ((index, block) in task.result.textBlocks.take(20).withIndex()) {
                         val line = block.lines.singleOrNull() ?: continue
                         val originalScore = line.confidence
                         if (originalScore <= 0f || originalScore >= .75f) continue
-                        val rectified = runCatching { rectifiedCrop(bitmap,line.cornerPoints) }.getOrNull() ?: continue
+                        val rectified = runCatching {
+                            (if (region.full) rectifiedCrop(bitmap,line.cornerPoints) else null)
+                                ?: if (task.result.textBlocks.flatMap { it.lines }.size == 1)
+                                    GameLingoOCRPreprocessor.retryBitmap(cropped,line.boundingBox?.height() ?: 0,originalScore.toDouble())
+                                else null
+                        }.getOrNull() ?: continue
+                        if (SystemClock.elapsedRealtime() - now >= 200L) { rectified.recycle(); break }
                         try {
                             recognizer.process(InputImage.fromBitmap(rectified,0)).addOnCompleteListener { retry ->
                                 rectified.recycle()
-                                val candidate = if (retry.isSuccessful)
-                                    retry.result.textBlocks.flatMap { it.lines }.singleOrNull() else null
-                                val improved = candidate?.takeIf { it.text.isNotBlank() &&
-                                    it.confidence >= maxOf(.50f, originalScore+.08f) }?.text
+                                val improved = runCatching {
+                                    val candidate = if (retry.isSuccessful)
+                                        retry.result.textBlocks.flatMap { it.lines }.singleOrNull() else null
+                                    candidate?.takeIf { it.confidence >= originalScore+.08f &&
+                                        GameLingoOCRPreprocessor.shouldAcceptRetry(
+                                            GameLingoOCRPreprocessor.OCRQuality(line.text,originalScore.toDouble()),
+                                            GameLingoOCRPreprocessor.OCRQuality(it.text,it.confidence.toDouble())) }?.text
+                                }.getOrNull()
                                 finishFrame(index, improved)
                             }
                         } catch (_: Exception) {

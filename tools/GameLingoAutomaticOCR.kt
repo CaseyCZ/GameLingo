@@ -139,11 +139,13 @@ internal class GameLingoAutomaticOCR(
                     SystemClock.elapsedRealtime()-now < 150L &&
                     (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == false) {
                     val line = task.result.textBlocks.flatMap { it.lines }.singleOrNull()
+                        ?.takeIf { GameLingoYellowOCRFilter.keepsAutomaticDialogue(it.text,
+                            GameLingoOCRConfig.filterMenuText, GameLingoOCRConfig.ignoredBlueEntries) }
                     val box = line?.boundingBox
                     if (line != null && box != null) {
                         val original = GameLingoOCRPreprocessor.OCRQuality(line.text, line.confidence.toDouble())
                         val candidate = runCatching {
-                            retryBitmap(image, pixels, cw, ch, box.height(), original.confidence)
+                            GameLingoOCRPreprocessor.retryBitmap(image, pixels, cw, ch, box.height(), original.confidence)
                         }.getOrNull()
                         if (candidate != null) {
                             if (SystemClock.elapsedRealtime()-now < 200L && alive()) {
@@ -174,28 +176,6 @@ internal class GameLingoAutomaticOCR(
         }
     }
 
-    private fun retryBitmap(image: Bitmap, pixels: IntArray, width: Int, height: Int,
-                            lineHeight: Int, confidence: Double?): Bitmap? {
-        val p = GameLingoOCRPreprocessor
-        if (width !in 2..p.MAXIMUM_RESIZE_SIDE || height !in 2..p.MAXIMUM_RESIZE_SIDE ||
-            width*height > p.MAXIMUM_RESIZE_PIXELS || confidence == null ||
-            !confidence.isFinite() || confidence <= 0 || confidence >= .75) return null
-        val profile = p.profile(width,height) { x,y -> pixels[y*width+x] } ?: return null
-        val choice = p.chooseRetry(width,height,lineHeight,confidence,profile) ?: return null
-        return when (choice) {
-            is GameLingoOCRPreprocessor.RetryChoice.Resize -> p.enlargedCrop(image,lineHeight)
-            GameLingoOCRPreprocessor.RetryChoice.Contrast -> {
-                val curve = p.contrastCurve(profile) ?: return null
-                val copy = IntArray(pixels.size) { curve.apply(pixels[it]) }
-                Bitmap.createBitmap(copy,width,height,Bitmap.Config.ARGB_8888)
-            }
-            is GameLingoOCRPreprocessor.RetryChoice.Filter -> {
-                val copy = pixels.copyOf()
-                if (!p.applyFilter(choice.filter,copy,width,height)) return null
-                Bitmap.createBitmap(copy,width,height,Bitmap.Config.ARGB_8888)
-            }
-        }
-    }
     // Bounded edge histogram: dominant background, then high-contrast ink.
     private fun palette(pixels:IntArray,w:Int,h:Int,box:android.graphics.Rect):Pair<Int?,Int?> {
         val l=box.left.coerceIn(0,w-1);val r=(box.right-1).coerceIn(l,w-1)

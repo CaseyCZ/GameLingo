@@ -79,6 +79,39 @@ internal object GameLingoOCRPreprocessor {
         return Bitmap.createScaledBitmap(crop, plan.width, plan.height, true)
     }
 
+    fun retryBitmap(image: Bitmap, pixels: IntArray, width: Int, height: Int,
+                            lineHeight: Int, confidence: Double?): Bitmap? {
+        val p = this
+        if (width !in 2..p.MAXIMUM_RESIZE_SIDE || height !in 2..p.MAXIMUM_RESIZE_SIDE ||
+            width*height > p.MAXIMUM_RESIZE_PIXELS || confidence == null ||
+            !confidence.isFinite() || confidence <= 0 || confidence >= .75) return null
+        val profile = p.profile(width,height) { x,y -> pixels[y*width+x] } ?: return null
+        val choice = p.chooseRetry(width,height,lineHeight,confidence,profile) ?: return null
+        return when (choice) {
+            is GameLingoOCRPreprocessor.RetryChoice.Resize -> p.enlargedCrop(image,lineHeight)
+            GameLingoOCRPreprocessor.RetryChoice.Contrast -> {
+                val curve = p.contrastCurve(profile) ?: return null
+                val copy = IntArray(pixels.size) { curve.apply(pixels[it]) }
+                Bitmap.createBitmap(copy,width,height,Bitmap.Config.ARGB_8888)
+            }
+            is GameLingoOCRPreprocessor.RetryChoice.Filter -> {
+                val copy = pixels.copyOf()
+                if (!p.applyFilter(choice.filter,copy,width,height)) return null
+                Bitmap.createBitmap(copy,width,height,Bitmap.Config.ARGB_8888)
+            }
+        }
+    }
+    /** Read only an already selected, bounded crop. No whole-screen fallback. */
+    fun retryBitmap(image: Bitmap, lineHeight: Int, confidence: Double?): Bitmap? {
+        if (image.isRecycled || image.width !in 32..MAXIMUM_RESIZE_SIDE ||
+            image.height !in 32..MAXIMUM_RESIZE_SIDE ||
+            image.width * image.height > MAXIMUM_RESIZE_PIXELS ||
+            confidence == null || !confidence.isFinite() || confidence <= 0 || confidence >= .75) return null
+        val pixels = IntArray(image.width * image.height)
+        image.getPixels(pixels,0,image.width,0,0,image.width,image.height)
+        return retryBitmap(image,pixels,image.width,image.height,lineHeight,confidence)
+    }
+
     sealed class PixelFilter {
         object Grayscale : PixelFilter()
         data class Threshold(val level: Int) : PixelFilter() {
