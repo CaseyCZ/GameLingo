@@ -19,39 +19,31 @@ def main():
         raise SystemExit("Usage: brand_android.py mobile|tv <upstream-checkout>")
     mode,root=sys.argv[1],pathlib.Path(sys.argv[2])
     gradle=root/"app/build.gradle.kts"
-    resources = pathlib.Path(__file__).with_name("android-resources") / mode
-    shutil.copyfile(resources / "values/strings.xml", root / "app/src/main/res/values/strings.xml")
+    resources = pathlib.Path(__file__).with_name("android-resources")
+    # Reserve a separate range per release, including local builds and reruns.
+    run = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
+    attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
+    revision = os.environ.get("GITHUB_SHA", "local")[:8]
+    release = load_release()
+    if not (0 <= run < 10000 and 1 <= attempt < 100 and 1 <= release["build"] <= 2000):
+        raise ValueError("Build counter outside reserved range")
+    version_code = release["build"] * 1000000 + run * 100 + attempt
+    module = (resources / "app.build.gradle.kts.in").read_text(encoding="utf8")
+    module = module.replace("@PLATFORM@", mode)
+    module = module.replace("@VERSION_CODE@", str(version_code))
+    module = module.replace("@VERSION_NAME@", f'{release["version"]}-dev.{version_code}-{revision}')
+    module = module.replace("@DEBUG_VERSION_SUFFIX@", "-tv" if mode == "tv" else "")
+    gradle.write_text(module, encoding="utf8")
+    shutil.copyfile(resources / mode / "values/strings.xml", root / "app/src/main/res/values/strings.xml")
     main=root/"app/src/main/java/cz/titulky/tv/MainActivity.kt"
     if mode=="mobile":
-        exactly_one(gradle,'applicationId = "cz.titulky.tv"',
-                    'applicationId = "cz.caseycz.gamelingo.mobile"')
         # Keep the live dashboard, settings dialogs and onboarding state on
         # rotation. The dedicated phone subtitle activity remains rotatable.
         manifest = root / "app/src/main/AndroidManifest.xml"
         exactly_one(manifest, 'android:name=".MainActivity"',
                     'android:name=".MainActivity"\n            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"')
     else:
-        # BuildType has an applicationIdSuffix, not an applicationId property.
-        # Set the independent TV ID in defaultConfig and remove the old suffix.
-        exactly_one(gradle,'applicationId = "cz.titulky.tv"',
-                    'applicationId = "cz.caseycz.gamelingo.tv"')
-        exactly_one(gradle,'applicationIdSuffix = ".iphonebridge"',
-                    '// Independent GameLingo TV application ID')
-        exactly_one(gradle,'versionNameSuffix = "-iphone-tv-test"',
-                    'versionNameSuffix = "-tv"')
         gradle.write_text(strip_dependency(gradle.read_text(encoding="utf8")), encoding="utf8")
-    # One immutable version per CI run, including reruns; visible in the APK.
-    run = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
-    attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
-    revision = os.environ.get("GITHUB_SHA", "local")[:8]
-    release = load_release()
-    # Reserve a separate range per release, including local builds and reruns.
-    if not (0 <= run < 10000 and 1 <= attempt < 100 and 1 <= release["build"] <= 2000):
-        raise ValueError("Build counter outside reserved range")
-    version_code = release["build"] * 1000000 + run * 100 + attempt
-    exactly_one(gradle,'versionName = "0.22"',
-                f'versionName = "{release["version"]}-dev.{version_code}-{revision}"')
-    exactly_one(gradle, "versionCode = 35", f"versionCode = {version_code}")
     original=main.read_text(encoding="utf8")
     branded=original.replace('"PlayCaption"', '"GameLingo"')
     branded=branded.replace("PlayCaption – hlavní obrazovka", "GameLingo – hlavní obrazovka")

@@ -61,3 +61,7 @@ Interní iOS názvy sjednoceny: GameLingoIOSApp.swift, GameLingoTVReceiver.swift
 Push do feature/independence s úpravami nativního kandidáta spouští pouze GameLingo · PlayStation native candidate, vlastní rychlé testy a sestavení ARM knihoven. Automatický kompletní build zůstává na Master. Ve feature větvi lze ručně spustit Build & Test s platformou ios, android, tv nebo all; pouze all sestavuje kompletní balíček a zapisuje integrační status. Před integrací je nutné spustit all na přesné finální revizi. CI #529 odhalil další dva Oboe soubory bez cassert; doplněny stejné hlavičky a jejich test. Protoc archiv kontrolován proti digestu pozorovanému v předchozím CI (nikoli nezávisle publikovanému hashi). Žádná výměna produkčních nativních knihoven.
 
 Master vždy provádí kompletní build i při ručním výběru platformy, aby publikátor nikdy nevybral částečný run jako release. Na testovací větvi je výběr jednotlivé platformy povolen.
+
+### Identita Android aplikací – aktuální rozhodnutí
+
+Aplikace zatím nemají uživatele se stávající instalací. Kompatibilita aktualizace takové instalace proto není podmínkou přepisu. Mobil a Google TV dostávají ID `cz.caseycz.gamelingo.mobile` a `cz.caseycz.gamelingo.tv` z vlastní konfigurace modulu GameLingo v `tools/android-resources/app.build.gradle.kts.in`. Interní namespace `cz.titulky.tv` má samostatnou vazbu na Kotlin a nativní JNI exporty.

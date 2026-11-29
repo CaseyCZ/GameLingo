@@ -23,19 +23,6 @@ def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit("Usage: python patch_tv_iphone.py <pinned-upstream-root>")
     root = pathlib.Path(sys.argv[1]).resolve()
-    gradle = root / "app/build.gradle.kts"
-    assert 'versionName = "0.22"' in gradle.read_text(encoding="utf-8"), "Unexpected upstream version"
-
-    # Fully independent TV test installation; signed locally with debug key by CI.
-    once(gradle,
-         '    buildTypes {\n        release { isMinifyEnabled = false }\n    }',
-         '    buildTypes {\n'
-         '        getByName("debug") {\n'
-         '            applicationIdSuffix = ".iphonebridge"\n'
-         '            versionNameSuffix = "-iphone-tv-test"\n'
-         '        }\n'
-         '        release { isMinifyEnabled = false }\n'
-         '    }')
 
     # Dedicated pairing manager, separate from original PCS1 Xbox-account transfer.
     pairing_source = pathlib.Path(__file__).with_name("IPhoneTVPairing.kt")
