@@ -42,6 +42,7 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(nint h,out uint id);
     [DllImport("user32.dll")] internal static extern bool SetWindowDisplayAffinity(nint h,uint affinity);
+    [DllImport("user32.dll")] internal static extern bool GetWindowDisplayAffinity(nint h,out uint affinity);
     [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] internal static extern nint GetWindowLongPtr(nint h,int index);
     [DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")] internal static extern nint SetWindowLongPtr(nint h,int index,nint value);
     [DllImport("user32.dll")] internal static extern bool SetWindowPos(nint h,nint after,int x,int y,int cx,int cy,uint flags);

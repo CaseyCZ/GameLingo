@@ -105,6 +105,21 @@ Check(!revisionState.Matches("A",revision),"Old request accepted after A-B-A cha
 Check(!revisionState.CanTranslate(true),"Changed caption bypassed stabilization");
 revisionState.Observe("A",true);
 Check(revisionState.CanTranslate(true)&&revisionState.Matches("A",revisionState.Revision),"New revision not accepted");
+var replacement=new Zone(new(.1,.7,.8,.1),new(.1,.85,.8,.1),true);
+Check(replacement.EffectiveOutput==replacement.Input,"Replacement not mapped to original");
+Check(RegionLayout.Compatible([replacement],true),"GPU replacement rejected");
+Check(!RegionLayout.Compatible([replacement],false),"GDI replacement permitted");
+Check(!RegionLayout.Compatible([replacement,replacement],true),"Overlapping replacement zones accepted");
+Check(!RegionLayout.Compatible([new Zone(replacement.Input,replacement.Input)],true),"Unintentional feedback overlap accepted");
+Check(RegionLayout.Compatible([replacement,new Zone(new(.1,.1,.8,.1),new(.1,.3,.8,.1))],true),"Separate compatible zones rejected");
+Check(!System.Text.Json.JsonSerializer.Deserialize<Profile>("{}")!.History,"History enabled by default");
+Check(!System.Text.Json.JsonSerializer.Deserialize<Profile>("{}")!.Zones[0].ReplaceOriginal,"Old profile changed to replacement");
+var history=new CaptionHistory();
+Check(history.Add("One",false)=="One"&&history.Add("Two",false)=="Two","Single caption accumulated history");
+history.Add("One",true);history.Add("Two",true);history.Add("Two",true);history.Add("Three",true);
+Check(history.Add("Four",true)==string.Join(Environment.NewLine,new[]{"Two","Three","Four"}),"History not bounded or deduplicated");
+Check(history.Add("",true)=="","Blank did not hide history");
+history.Clear();Check(history.Add("New",true)=="New","History not cleared on reset");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

@@ -13,7 +13,8 @@ internal sealed class Overlay : Window
     private readonly TextBlock text;
     private readonly Border panel;
     private Rectangle lastBounds;
-    public Overlay(Profile profile)
+    public bool ExcludedFromCapture {get;private set;}
+    public Overlay(Profile profile,bool replaceOriginal)
     {
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize; AllowsTransparency=true;
         Background=System.Windows.Media.Brushes.Transparent; Topmost=true; ShowActivated=false; ShowInTaskbar=false;
@@ -23,12 +24,14 @@ internal sealed class Overlay : Window
             Foreground=(Brush)new System.Windows.Media.BrushConverter().ConvertFromString(profile.Foreground)!};
         panel=new Border{Background=(Brush)new System.Windows.Media.BrushConverter().ConvertFromString(profile.Background)!,
             CornerRadius=new CornerRadius(8),Padding=new Thickness(8),Child=text,VerticalAlignment=VerticalAlignment.Center};
+        if(replaceOriginal){panel.Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0,0,0));panel.VerticalAlignment=VerticalAlignment.Stretch;panel.CornerRadius=new CornerRadius(0);}
+        panel.ClipToBounds=true;ClipToBounds=true;
         Content=panel;panel.Visibility=Visibility.Hidden;
         SourceInitialized+=(_,_)=>
         {
             var hwnd=new WindowInteropHelper(this).Handle;
             Native.SetWindowLongPtr(hwnd,-20,Native.GetWindowLongPtr(hwnd,-20)|0x20|0x80|0x08000000);
-            Native.SetWindowDisplayAffinity(hwnd,0x11);
+            ExcludedFromCapture=Native.SetWindowDisplayAffinity(hwnd,0x11)&&Native.GetWindowDisplayAffinity(hwnd,out uint affinity)&&affinity==0x11;
         };
     }
     public void Render(string value,Rectangle r)

@@ -8,7 +8,43 @@ public record Region(double X, double Y, double W, double H)
     public bool Valid => double.IsFinite(X) && double.IsFinite(Y) && double.IsFinite(W) && double.IsFinite(H)
         && X >= 0 && Y >= 0 && W >= .005 && H >= .005 && X + W <= 1.000001 && Y + H <= 1.000001;
 }
-public record Zone(Region Input, Region Output);
+public record Zone(Region Input, Region Output, bool ReplaceOriginal=false)
+{
+    public Region EffectiveOutput => ReplaceOriginal?Input:Output;
+}
+public static class RegionLayout
+{
+    public static bool Overlap(Region a,Region b)=>a.X<b.X+b.W-1e-9&&b.X<a.X+a.W-1e-9&&a.Y<b.Y+b.H-1e-9&&b.Y<a.Y+a.H-1e-9;
+    public static bool Compatible(IReadOnlyList<Zone> zones,bool gpu)
+    {
+        for(int i=0;i<zones.Count;i++){
+            var a=zones[i];
+            if(a.ReplaceOriginal&&!gpu)return false;
+            if(!a.ReplaceOriginal&&Overlap(a.Input,a.EffectiveOutput))return false;
+            for(int j=0;j<zones.Count;j++){
+                if(i==j)continue;
+                var b=zones[j];
+                if(Overlap(a.EffectiveOutput,b.Input)||Overlap(a.EffectiveOutput,b.EffectiveOutput))return false;
+            }
+        }
+        return true;
+    }
+}
+public sealed class CaptionHistory
+{
+    private readonly Queue<string> lines=new();
+    public string Add(string value,bool enabled)
+    {
+        if(string.IsNullOrWhiteSpace(value))return "";
+        if(!enabled){lines.Clear();return value;}
+        if(lines.Count==0||lines.Last()!=value){
+            if(lines.Count>=3)lines.Dequeue();
+            lines.Enqueue(value);
+        }
+        return string.Join(Environment.NewLine,lines);
+    }
+    public void Clear()=>lines.Clear();
+}
 public record GlossaryRule(string Original, string Incorrect, string Correct);
 public class Profile
 {
@@ -19,6 +55,7 @@ public class Profile
     public bool GpuCapture { get; set; } = true;
     public bool Automatic { get; set; } = true;
     public bool Cache { get; set; } = true;
+    public bool History { get; set; } = false;
     public double FontSize { get; set; } = 36;
     public string Foreground { get; set; } = "#FFFFFF";
     public string Background { get; set; } = "#D9000000";
