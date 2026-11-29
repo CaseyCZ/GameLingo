@@ -136,9 +136,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("filterMenus: filterMenuText, ignoredLines: ignoredBlueLines", model)
         self.assertIn("YellowOCRFilter.keepsAutomaticDialogue(text, filterMenus: filterMenus, ignored: ignored)", pipeline)
         self.assertIn("GameLingoOCRConfig.ignoredBlueEntries", automatic)
-        self.assertLess(automatic.index("val lines = b.lines.filter"), automatic.index('val text=lines.joinToString'))
+        self.assertLess(automatic.index("GameLingoYellowOCRFilter.keepsAutomaticDialogue(refined ?: it.text"), automatic.index("GameLingoAutomaticLayout.blocks(candidates"))
         self.assertIn("GameLingoYellowOCRFilter.keepsAutomaticDialogue(refined ?: it.text, filterMenus, ignored)", automatic)
-        self.assertIn("val text=lines.joinToString(\" \") { refined ?: it.text }", automatic)
+        self.assertIn("val text = refined ?: line.text", automatic)
+        self.assertIn("GameLingoAutomaticLayout.blocks(candidates,zone.centered)", automatic)
         self.assertIn("GameLingoOCRPreprocessor.shouldAcceptRetry", automatic)
 
     def test_profile_save_is_read_only_during_local_gameplay(self):

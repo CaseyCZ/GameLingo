@@ -93,6 +93,24 @@ class GameLingoAutomaticTrackerTest {
         t.observe("A",listOf(block("Take 2?")),600)
         assertNotEquals(punctuation,t.tracks.single().id)
     }
+    @Test fun multilineLayoutUsesGeometryAndExplicitSpeakerBoundaries() {
+        val g = GameLingoAutomaticLayout
+        val a = GameLingoAutomaticLayout.Line("Arthur: We need to",AutoRect(.25f,.73f,.75f,.76f))
+        val b = GameLingoAutomaticLayout.Line("leave now!",AutoRect(.32f,.765f,.68f,.795f))
+        val c = GameLingoAutomaticLayout.Line("John: Wait.",AutoRect(.32f,.80f,.68f,.83f))
+        val blocks = g.blocks(listOf(c,b,a),false)
+        assertEquals(2,blocks.size)
+        assertTrue(blocks.any { it.text=="Arthur: We need to leave now!" })
+        assertTrue(blocks.any { it.text=="John: Wait." })
+        assertEquals("John: Wait.",g.blocks(listOf(c,b,a),true).single().text)
+        assertTrue(g.startsTurn("Žofie: Ano."))
+        assertTrue(g.startsTurn("太郎：はい"))
+        assertTrue(g.startsTurn("— Stop!"))
+        assertFalse(g.startsTurn("12:30"))
+        assertFalse(g.startsTurn("at the time: now"))
+        val separate = GameLingoAutomaticLayout.Line("HUD",AutoRect(.01f,.765f,.15f,.795f))
+        assertEquals(2,g.blocks(listOf(a,b,separate),false).size)
+    }
     @Test fun changedTextCannotReuseTranslation(){
         val t=GameLingoAutomaticTracker()
         val r=AutoRect(.2f,.2f,.4f,.3f)

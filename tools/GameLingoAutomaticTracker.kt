@@ -77,3 +77,48 @@ internal class GameLingoAutomaticTracker {
         fun same(a: AutoBlock,b: AutoBlock) = normalize(a.text)==normalize(b.text) && a.rect.overlaps(b.rect)
     }
 }
+
+
+/** Match the iOS layout rules instead of relying on ML Kit block segmentation.
+ * All input/output geometry is in the original normalized frame. */
+internal object GameLingoAutomaticLayout {
+    data class Line(val text: String, val rect: AutoRect)
+    fun startsTurn(text: String): Boolean {
+        val value = text.trim()
+        if (value.startsWith("— ") || value.startsWith("– ") || value.startsWith("- ")) return true
+        val colon = value.indexOfFirst { it == ':' || it == '：' }
+        if (colon < 0) return false
+        val name = value.substring(0,colon).trim()
+        return name.length in 1..24 && name.split(Regex("[\\s\\p{Z}]+")).size <= 3 &&
+            name.any { it.isLetter() } &&
+            name.all { it.isLetter() || it.isWhitespace() || it in "'’.-" } &&
+            name.firstOrNull()?.isLowerCase() == false && value.substring(colon+1).isNotBlank()
+    }
+
+    fun blocks(lines: List<Line>, centered: Boolean): List<AutoBlock> {
+        val candidates = lines.take(128).filter {
+            val r = it.rect
+            listOf(r.left,r.top,r.right,r.bottom).all { p -> p.isFinite() && p in 0f..1f } &&
+                r.width > 0f && r.height > 0f && it.text.isNotBlank() &&
+                (!centered || kotlin.math.abs(r.center-.5f) <= .20f)
+        }.sortedWith(compareBy<Line> { it.rect.top }.thenBy { it.rect.left })
+        val groups = mutableListOf<MutableList<Line>>()
+        for (line in candidates) {
+            val index = if (startsTurn(line.text)) -1 else groups.indexOfLast { group ->
+                val a = group.last().rect; val b = line.rect
+                val overlap = min(a.right,b.right)-max(a.left,b.left)
+                group.size < 8 && overlap >= .5f*min(a.width,b.width) &&
+                    kotlin.math.abs(a.height-b.height) <= .6f*max(a.height,b.height) &&
+                    b.top >= (a.top+a.bottom)/2 && b.top-a.bottom <= max(a.height,b.height)
+            }
+            if (index >= 0) groups[index].add(line) else groups.add(mutableListOf(line))
+        }
+        return groups.map { group ->
+            val r = AutoRect(group.minOf { it.rect.left }, group.minOf { it.rect.top },
+                group.maxOf { it.rect.right }, group.maxOf { it.rect.bottom })
+            AutoBlock(group.joinToString(" ") { it.text },r)
+        }.sortedWith(compareByDescending<AutoBlock> {
+            (it.rect.top+it.rect.bottom)/2-kotlin.math.abs(it.rect.center-.5f)
+        }.thenBy { it.rect.top }.thenBy { it.rect.left }).take(if(centered) 1 else 8)
+    }
+}

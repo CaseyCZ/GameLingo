@@ -100,32 +100,31 @@ internal class GameLingoAutomaticOCR(
                     val ignored = GameLingoOCRConfig.ignoredBlueEntries
                     val filterMenus = GameLingoOCRConfig.filterMenuText
                     val minimumHeight = GameLingoOCRConfig.minBlueHeight
-                    val blocks=task.result.textBlocks.mapNotNull { b ->
-                        // Filter individual OCR lines before joining them, not the
-                        // combined block: an ignored HUD label can share a block
-                        // with genuine dialogue.
-                        val lines = b.lines.filter {
+                    // Filter individual lines before geometry grouping, even
+                    // when ML Kit places neighbouring text in separate blocks.
+                    val candidates = task.result.textBlocks.asSequence().flatMap { it.lines.asSequence() }
+                        .filter {
                             GameLingoYellowOCRFilter.keepsAutomaticDialogue(refined ?: it.text, filterMenus, ignored) &&
                                 GameLingoYellowOCRFilter.meetsMinimumHeight(it.boundingBox?.height() ?: 0, ch, minimumHeight)
-                        }
-                        if (lines.isEmpty()) return@mapNotNull null
-                        val box = if (lines.size == b.lines.size) b.boundingBox else {
-                            val boxes = lines.mapNotNull { it.boundingBox }
-                            boxes.firstOrNull()?.let { first ->
-                                android.graphics.Rect(first).apply { boxes.drop(1).forEach { union(it) } }
-                            }
-                        } ?: return@mapNotNull null
-                        val text=lines.joinToString(" ") { refined ?: it.text }.trim().replace(Regex("\\s+")," ")
-                        if(text.count{it.isLetter()}<2)return@mapNotNull null
-                        val rect=AutoRect(((x+box.left).toFloat()/w).coerceIn(0f,1f),
-                            ((y+box.top).toFloat()/h).coerceIn(0f,1f),
-                            ((x+box.right).toFloat()/w).coerceIn(0f,1f),
-                            ((y+box.bottom).toFloat()/h).coerceIn(0f,1f))
-                        if(rect.width<.001f||rect.height<.001f|| (zone.centered&&kotlin.math.abs(rect.center-.5f)>.2f))null else {
-                            val palette=palette(pixels,cw,ch,box)
-                            AutoBlock(text,rect,palette.first,palette.second)
-                        }
-                    }.sortedByDescending { it.rect.bottom-kotlin.math.abs(it.rect.center-.5f) }.take(if(zone.centered)1 else 8)
+                        }.take(128).mapNotNull { line ->
+                            val box = line.boundingBox ?: return@mapNotNull null
+                            val text = refined ?: line.text
+                            val rect = AutoRect(((x+box.left).toFloat()/w).coerceIn(0f,1f),
+                                ((y+box.top).toFloat()/h).coerceIn(0f,1f),
+                                ((x+box.right).toFloat()/w).coerceIn(0f,1f),
+                                ((y+box.bottom).toFloat()/h).coerceIn(0f,1f))
+                            GameLingoAutomaticLayout.Line(text,rect)
+                        }.toList()
+                    val blocks = GameLingoAutomaticLayout.blocks(candidates,zone.centered).map { block ->
+                        val rect = block.rect
+                        val box = android.graphics.Rect(
+                            kotlin.math.floor(rect.left*w-x).toInt(),
+                            kotlin.math.floor(rect.top*h-y).toInt(),
+                            kotlin.math.ceil(rect.right*w-x).toInt(),
+                            kotlin.math.ceil(rect.bottom*h-y).toInt())
+                        val colors = palette(pixels,cw,ch,box)
+                        block.copy(background=colors.first,ink=colors.second)
+                    }
                     tracker.observe(zone.id,blocks,SystemClock.elapsedRealtime())
                     lane.confirming=tracker.tracks.any { it.zone==zone.id&&it.confirmations<2 }
                     lane.gate.record(hash,now)

@@ -45,10 +45,27 @@ struct AutomaticDialogueLayout: Equatable, Sendable {
         blocks(lines, centered: centered).first.map { ($0.text, $0.layout) }
     }
 
+    // Only explicit speaker labels are evidence of a new turn. Never infer
+    // names from dialogue, strip punctuation or invent a missing speaker.
+    static func startsTurn(_ text: String) -> Bool {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("— ") || value.hasPrefix("– ") || value.hasPrefix("- ") { return true }
+        guard let colon = value.firstIndex(where: { $0 == ":" || $0 == "：" }) else { return false }
+        let name = value[..<colon].trimmingCharacters(in: .whitespaces)
+        guard (1...24).contains(name.count),
+              name.split(whereSeparator: { $0.isWhitespace }).count <= 3,
+              name.contains(where: { $0.isLetter }),
+              name.allSatisfy({ $0.isLetter || $0.isWhitespace || "'’.-".contains($0) }),
+              let first = name.first, !first.isLowercase,
+              !value[value.index(after: colon)...].trimmingCharacters(in: .whitespaces).isEmpty
+        else { return false }
+        return true
+    }
+
     static func blocks(_ lines: [Line], centered: Bool) -> [Block] {
         // Only central dialogue candidates. Do not translate peripheral HUD.
         // Group vertically adjacent, horizontally overlapping text lines.
-        let candidates = lines.filter {
+        let candidates = lines.prefix(128).filter {
             valid($0.rect) && !$0.text.isEmpty &&
             (!centered || abs($0.rect.midX - 0.5) <= 0.20)
         }.sorted { a, b in
@@ -57,7 +74,8 @@ struct AutomaticDialogueLayout: Equatable, Sendable {
         var groups: [[Line]] = []
         for line in candidates {
             if let i = groups.indices.reversed().first(where: { idx in
-                guard let last = groups[idx].last else { return false }
+                guard !startsTurn(line.text), groups[idx].count < 8,
+                      let last = groups[idx].last else { return false }
                 let a = last.rect, b = line.rect
                 let overlap = min(a.maxX, b.maxX) - max(a.minX, b.minX)
                 return overlap >= 0.5 * min(a.width, b.width) &&
@@ -79,7 +97,11 @@ struct AutomaticDialogueLayout: Equatable, Sendable {
             let score = rect.midY - distance
             ranked.append((group, rect, score))
         }
-        ranked.sort { $0.score > $1.score }
+        ranked.sort {
+            if $0.score != $1.score { return $0.score > $1.score }
+            if $0.rect.minY != $1.rect.minY { return $0.rect.minY < $1.rect.minY }
+            return $0.rect.minX < $1.rect.minX
+        }
         return ranked.prefix(centered ? 1 : 8).map { selected in
             let r = selected.rect
             let width = min(1.0, max(centered ? 0.15 : 0.08, Double(r.width) + (centered ? 0.06 : 0.008)))
