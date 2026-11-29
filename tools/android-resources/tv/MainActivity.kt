@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private var obrazovka = ""
     private var vykreslenePovoleni: Boolean? = null
+    private var vykreslenyPreklad: Pair<Boolean, Boolean>? = null
     private var posledniZpet: Long? = null
     private var navodPovoleni: android.app.AlertDialog? = null
     /** Na telefonu: vše pod sebou a překlad na bílé obrazovce (TelefonActivity). */
@@ -356,6 +357,7 @@ class MainActivity : Activity() {
         posledniZpet = null
         vykreslenePovoleni = if (telefon) null else Settings.canDrawOverlays(this)
         if (vykreslenePovoleni == true) potvrdPovoleni()
+        vykreslenyPreklad = if (telefon) null else stavPrekladuProMenu()
         stavUrovenPosledni = null
         stavAnimace?.cancel(); stavAnimace = null
         stavZhasina?.cancel(); stavZhasina = null
@@ -699,6 +701,11 @@ class MainActivity : Activity() {
                 vykreslenePovoleni == true),
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             obsah.addView(statusy, odsazeni(bottom = 11))
+            if (vykreslenyPreklad?.first == true) {
+                obsah.addView(GameLingoTVUi.action(this, GameLingoLanguages.ui(this, "Zastavit překlad")) {
+                    nabidniZastaveniPrekladu()
+                }, odsazeni(bottom = 8))
+            }
             obsah.addView(GameLingoTVUi.action(this, GameLingoLanguages.ui(this, "Nastavení")) {
                 GameLingoTVSettings.show(this,
                     onDevices = {
@@ -724,7 +731,7 @@ class MainActivity : Activity() {
         nastavObsah(obsah, sirka = ViewGroup.LayoutParams.MATCH_PARENT)
 
         // automaticky spustit, když je vše připravené a uživatel překlad nevypnul
-        if (!telefon && !PrijemService.bezi && nejakaKonzole && Settings.canDrawOverlays(this) && AutoStart.jeZapnuto(this) && !RemotePlayService.aktivni) {
+        if (!telefon && !PrijemService.bezi && !GameLingoScreenTranslationService.running && nejakaKonzole && Settings.canDrawOverlays(this) && AutoStart.jeZapnuto(this) && !RemotePlayService.aktivni) {
             val up = getSharedPreferences("uspora", MODE_PRIVATE)
             if (up.getBoolean("padlo", false) && prefsBeta.getString("rezimHry", "tv") == "tv") {
                 // minule v režimu „Jen televize“ spadla → nepřipojovat se samo dokola, zeptat se
@@ -1110,24 +1117,48 @@ class MainActivity : Activity() {
     private fun vyberZdrojTelevize() {
         GameLingoTVUi.select(this,GameLingoLanguages.ui(this, "Vyber zdroj překladu"),arrayOf("PlayStation 4 / 5", "Xbox Series / One", GameLingoLanguages.ui(this, "Samostatná TV"))) { index ->
                 if (index == 2) {
-                    if (!GameLingoScreenTranslationService.running && (RemotePlayService.aktivni || PrijemService.bezi)) {
-                        android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert).setMessage(GameLingoLanguages.ui(this, "Nejdříve zastav překlad z konzole nebo telefonu."))
-                            .setPositiveButton("OK", null).show()
+                    if (RemotePlayService.aktivni || PrijemService.bezi) {
+                        nabidniZastaveniPrekladu("Nejdříve zastav překlad z konzole nebo telefonu.")
                     } else {
                         AutoStart.nastavZapnuto(this, false)
                         GameLingoScreenTranslationService.open(this)
                     }
-                } else if (RemotePlayService.aktivni) {
-                    android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert).setMessage(GameLingoLanguages.ui(this, "Nejdřív zastav probíhající překlad."))
-                        .setPositiveButton("OK", null).show()
+                } else if (RemotePlayService.aktivni || PrijemService.bezi || GameLingoScreenTranslationService.running) {
+                    nabidniZastaveniPrekladu("Nejdříve zastav stávající překlad.")
                 } else if (index == 0) vyberPrimouPS() else vyberPrimyXbox()
             }
     }
 
+    // Include armed automatic console translation, even when it is still connecting.
+    private fun stavPrekladuProMenu(): Pair<Boolean, Boolean> =
+        Pair(RemotePlayService.aktivni || PrijemService.bezi ||
+            GameLingoScreenTranslationService.running || AutoStart.jeZapnuto(this),
+            RemotePlayService.aktivni)
+
+    private fun nabidniZastaveniPrekladu(duvod: String? = null) {
+        val zprava = listOfNotNull(duvod, "Probíhající překlad bude zastaven. Nastavení zůstane uložené.")
+            .joinToString("\n\n") { GameLingoLanguages.ui(this, it) }
+        android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert)
+            .setTitle(GameLingoLanguages.ui(this, "Zastavit překlad"))
+            .setMessage(zprava)
+            .setNegativeButton(GameLingoLanguages.ui(this, "Zrušit"), null)
+            .setPositiveButton(GameLingoLanguages.ui(this, "Zastavit")) { _, _ ->
+                // Disable automatic reconnect before stopping any source.
+                AutoStart.nastavZapnuto(this, false)
+                RemotePlayService.pozastaveno = true
+                stopService(Intent(this, RemotePlayService::class.java))
+                stopService(Intent(this, PrijemService::class.java))
+                GameLingoScreenTranslationService.stop(this)
+                // Each source clears its own overlay on teardown; keep pairing and profiles.
+                // The home refresh observes the actual service state, not an optimistic flag.
+            }
+            .show()
+            .getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+    }
+
     private fun spustPrimyZdroj(xbox: Boolean) {
         if (GameLingoScreenTranslationService.running || PrijemService.bezi) {
-            android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert).setMessage(GameLingoLanguages.ui(this, "Nejdříve zastav stávající překlad."))
-                .setPositiveButton("OK",null).show()
+            nabidniZastaveniPrekladu("Nejdříve zastav stávající překlad.")
             return
         }
         GameLingoTVProfiles.chooseForStart(this) {
@@ -1198,9 +1229,7 @@ class MainActivity : Activity() {
     private fun hratSTelefonem() {
         // Opening phone reception must not silently stop an active direct source.
         if (GameLingoScreenTranslationService.running || RemotePlayService.aktivni) {
-            android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert)
-                .setMessage(GameLingoLanguages.ui(this, "Nejdříve zastav stávající překlad."))
-                .setPositiveButton("OK", null).show()
+            nabidniZastaveniPrekladu("Nejdříve zastav stávající překlad.")
             return
         }
         if (!Settings.canDrawOverlays(this)) return
@@ -1514,6 +1543,10 @@ class MainActivity : Activity() {
             if (!telefon && vykreslenePovoleni != Settings.canDrawOverlays(this@MainActivity)) {
                 ukazHlavni()
                 return // ukazHlavni již naplánuje další kontrolu
+            }
+            if (!telefon && hasWindowFocus() && vykreslenyPreklad != stavPrekladuProMenu()) {
+                ukazHlavni()
+                return
             }
             obnovStav()
             ui.postDelayed(this, 1000)

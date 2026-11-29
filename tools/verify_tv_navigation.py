@@ -53,6 +53,19 @@ assert "dlazdiceTel.nextFocusUpId = permissionAction.id" in main
 assert "dlazdiceTv.nextFocusUpId = permissionAction.id" in main
 assert "if (povolitBtn != null) povolitBtn?.requestFocus()" in main
 assert "povoleni?.let { obsah.addView(it" in main
+# Stop is a real home action, not just an informational dialog.
+assert 'GameLingoTVUi.action(this, GameLingoLanguages.ui(this, "Zastavit překlad"))' in main
+assert "vykreslenyPreklad != stavPrekladuProMenu()" in main
+stop_translation = section(main, "private fun nabidniZastaveniPrekladu(", "private fun spustPrimyZdroj(")
+assert stop_translation.index("AutoStart.nastavZapnuto(this, false)") < stop_translation.index("stopService(")
+for service in ("RemotePlayService", "PrijemService"):
+    assert f"stopService(Intent(this, {service}::class.java))" in stop_translation
+assert "GameLingoScreenTranslationService.stop(this)" in stop_translation
+assert "finishAndRemoveTask" not in stop_translation
+source_menu = section(main, "private fun vyberZdrojTelevize()", "private fun stavPrekladuProMenu()")
+assert '"Samostatná TV"' in source_menu and "nabidniZastaveniPrekladu(" in source_menu
+assert '.setPositiveButton("OK", null)' not in source_menu
+
 
 assert "ukazHlavni()" in return_home and "PrijemService.zastav" not in return_home
 assert "PrijemService.zastav(this)" in stop and "zpetNaVyber()" in stop
