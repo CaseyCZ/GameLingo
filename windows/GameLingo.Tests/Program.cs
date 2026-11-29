@@ -4,6 +4,9 @@ using GameLingo.Core;
 
 static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 Check(new Profile().Valid,"Default profile invalid");
+Check(new Profile().GpuCapture,"Default GPU capture not enabled");
+Check(System.Text.Json.JsonSerializer.Deserialize<Profile>("{}")!.GpuCapture,"Old profiles lack default capture backend");
+Check(!System.Text.Json.JsonSerializer.Deserialize<Profile>("{\"GpuCapture\":false}")!.GpuCapture,"Explicit GDI mode not restored");
 Check(!new Region(0,0,2,1).Valid,"Oversized region accepted");
 Check(!new Region(double.NaN,0,.1,.1).Valid,"NaN accepted");
 var profile=new Profile{Glossary=[new("quest","úkol","mise")]};

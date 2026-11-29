@@ -6,3 +6,5 @@
 - .NET and WPF runtime: Microsoft .NET, MIT; runtime third-party notices supplied with self-contained distribution where available. https://github.com/dotnet/wpf
 
 Native package provenance, all transitive license notices and distribution obligations must be audited before stable/public release. Existing GameLingo AGPL-3.0 license and attribution remain applicable. The Google endpoint is unofficial, not guaranteed or a paid API.
+
+- Vortice.Direct3D11 / DXGI 3.8.3, MIT, https://github.com/amerkoleci/Vortice.Windows . Included Vortice MIT notice; audit transitive package notices before release.

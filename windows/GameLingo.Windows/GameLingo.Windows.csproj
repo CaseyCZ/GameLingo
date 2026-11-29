@@ -5,6 +5,7 @@
     <Content Include="../../LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest"/>
     <Content Include="../../ATTRIBUTION.md" Link="ATTRIBUTION.md" CopyToPublishDirectory="PreserveNewest"/>
     <Content Include="../README.md" Link="WINDOWS-README.md" CopyToPublishDirectory="PreserveNewest"/>
+    <Content Include="../licenses/Vortice-MIT.txt" Link="licenses/Vortice-MIT.txt" CopyToPublishDirectory="PreserveNewest"/>
     <Content Include="../THIRD_PARTY.md" Link="WINDOWS-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>
