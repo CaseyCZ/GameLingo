@@ -17,7 +17,7 @@ class GameLingoOCRPreprocessorTest {
         val p = GameLingoOCRPreprocessor
         assertNull(p.profile(0, 10) { _, _ -> error("invalid crop read") })
         assertNull(p.profile(1, -1) { _, _ -> error("invalid crop read") })
-        assertEquals(GameLingoOCRPreprocessor.LuminanceProfile(1, 128, 128),
+        assertEquals(GameLingoOCRPreprocessor.LuminanceProfile(1, 128, 128, 128, 0, 1),
             p.profile(1, 1) { _, _ -> 0xFF808080.toInt() })
     }
 
@@ -26,7 +26,7 @@ class GameLingoOCRPreprocessorTest {
         val split = p.profile(64, 64) { x, _ ->
             if (x < 32) 0xFF404040.toInt() else 0xFFC0C0C0.toInt()
         }
-        assertEquals(GameLingoOCRPreprocessor.LuminanceProfile(4096, 64, 192), split)
+        assertEquals(GameLingoOCRPreprocessor.LuminanceProfile(4096, 64, 192, 64, 0, 0), split)
         assertEquals(128, split!!.spread)
         val outliers = p.profile(64, 64) { x, y ->
             when {
@@ -107,6 +107,37 @@ class GameLingoOCRPreprocessorTest {
             assertArrayEquals(original, unchanged)
         }
         assertArrayEquals(intArrayOf(0x80FF0000.toInt(), 0xFF00FF00.toInt(), 0x000000FF, 0xFF808080.toInt()), original)
+    }
+
+    @Test fun automaticRetrySelectionMatchesSwiftAndSkipsUncertainFrames() {
+        val p = GameLingoOCRPreprocessor
+        val weak = GameLingoOCRPreprocessor.LuminanceProfile(100, 64, 128)
+        val colorful = p.profile(10, 10) { x, _ -> if (x < 5) 0xFFFF0000.toInt() else 0xFFFFFF00.toInt() }!!
+        assertEquals(100, colorful.colorfulSamples)
+        assertEquals(150, colorful.spread)
+        val brightInk = p.profile(10, 10) { x, _ -> if (x < 2) 0xFF202020.toInt() else 0xFFE0E0E0.toInt() }!!
+        assertEquals(224, brightInk.median!!)
+        assertEquals(0, brightInk.middleSamples!!)
+        val twoClusters = p.profile(10, 10) { x, _ -> if (x < 8) 0xFF202020.toInt() else 0xFFE0E0E0.toInt() }!!
+        val mixed = GameLingoOCRPreprocessor.LuminanceProfile(100, 16, 240, 128, middleSamples = 30)
+        fun choose(profile: GameLingoOCRPreprocessor.LuminanceProfile, line: Int = 30,
+                   confidence: Double? = 0.60, retried: Boolean = false, lowPower: Boolean = false) =
+            p.chooseRetry(640, 120, line, confidence, profile, retried, lowPower)
+        assertEquals(GameLingoOCRPreprocessor.RetryChoice.Resize(GameLingoOCRPreprocessor.ResizePlan(1280, 240)), choose(weak, 12))
+        assertEquals(GameLingoOCRPreprocessor.RetryChoice.Contrast, choose(weak))
+        assertEquals(GameLingoOCRPreprocessor.RetryChoice.Filter(GameLingoOCRPreprocessor.PixelFilter.Grayscale), choose(colorful))
+        assertEquals(GameLingoOCRPreprocessor.RetryChoice.Filter(GameLingoOCRPreprocessor.PixelFilter.Inverted), choose(brightInk))
+        assertEquals(GameLingoOCRPreprocessor.RetryChoice.Filter(GameLingoOCRPreprocessor.PixelFilter.Threshold(128)), choose(twoClusters))
+        assertNull(choose(mixed))
+        for (confidence in listOf(null, 0.0, -1.0, 0.75, 1.0, Double.NaN, Double.POSITIVE_INFINITY)) {
+            assertNull(choose(weak, 12, confidence))
+        }
+        assertNull(choose(weak, retried = true))
+        assertNull(choose(weak, lowPower = true))
+        assertNull(choose(GameLingoOCRPreprocessor.LuminanceProfile(100, 40, 40), 12))
+        assertNull(choose(GameLingoOCRPreprocessor.LuminanceProfile(100, Int.MIN_VALUE, Int.MAX_VALUE)))
+        assertNull(choose(GameLingoOCRPreprocessor.LuminanceProfile(100, 32, 224, 255)))
+        assertNull(p.chooseRetry(1920, 1080, 12, 0.6, weak))
     }
 
     @Test fun largeCropUsesBoundedSamplesWithoutOverflow() {

@@ -12,9 +12,9 @@ struct OCRPreprocessorTests {
         precondition(P.profile(width: 0, height: 10) { _, _ in fatalError("invalid crop read") } == nil)
         precondition(P.profile(width: 1, height: -1) { _, _ in fatalError("invalid crop read") } == nil)
         precondition(P.profile(width: 1, height: 1) { _, _ in 0xFF808080 } ==
-                     P.LuminanceProfile(sampleCount: 1, low: 128, high: 128))
+                     P.LuminanceProfile(sampleCount: 1, low: 128, high: 128, median: 128, middleSamples: 1))
         let split = P.profile(width: 64, height: 64) { x, _ in x < 32 ? 0xFF404040 : 0xFFC0C0C0 }
-        precondition(split == P.LuminanceProfile(sampleCount: 4096, low: 64, high: 192))
+        precondition(split == P.LuminanceProfile(sampleCount: 4096, low: 64, high: 192, median: 64, middleSamples: 0))
         precondition(split?.spread == 128)
         // Two isolated outliers must not determine the percentile contrast.
         let outliers = P.profile(width: 64, height: 64) { x, y in
@@ -89,6 +89,33 @@ struct OCRPreprocessorTests {
             precondition(unchanged == original)
         }
         precondition(original == [0x80FF0000, 0xFF00FF00, 0x000000FF, 0xFF808080])
-        print("OCRPreprocessor: bounded analysis, contrast, resize and pixel filters passed")
+        let weak = P.LuminanceProfile(sampleCount: 100, low: 64, high: 128)
+        let colorful = P.profile(width: 10, height: 10) { x, _ in x < 5 ? 0xFFFF0000 : 0xFFFFFF00 }!
+        precondition(colorful.colorfulSamples == 100 && colorful.spread == 150)
+        let brightInk = P.profile(width: 10, height: 10) { x, _ in x < 2 ? 0xFF202020 : 0xFFE0E0E0 }!
+        precondition(brightInk.median == 224 && brightInk.middleSamples == 0)
+        let twoClusters = P.profile(width: 10, height: 10) { x, _ in x < 8 ? 0xFF202020 : 0xFFE0E0E0 }!
+        let mixed = P.LuminanceProfile(sampleCount: 100, low: 16, high: 240, median: 128, middleSamples: 30)
+        func choose(_ p: P.LuminanceProfile, _ line: Int = 30, _ confidence: Double? = 0.60,
+                    retried: Bool = false, lowPower: Bool = false) -> P.RetryChoice? {
+            P.chooseRetry(width: 640, height: 120, lineHeight: line, confidence: confidence,
+                          profile: p, alreadyRetried: retried, lowPower: lowPower)
+        }
+        precondition(choose(weak, 12) == .resize(.init(width: 1280, height: 240)))
+        precondition(choose(weak) == .contrast)
+        precondition(choose(colorful) == .filter(.grayscale))
+        precondition(choose(brightInk) == .filter(.inverted))
+        precondition(choose(twoClusters) == .filter(.threshold(128)))
+        precondition(choose(mixed) == nil)
+        let invalidConfidences: [Double?] = [nil, 0, -1, 0.75, 1, .nan, .infinity]
+        for confidence in invalidConfidences {
+            precondition(choose(weak, 12, confidence) == nil)
+        }
+        precondition(choose(weak, retried: true) == nil && choose(weak, lowPower: true) == nil)
+        precondition(choose(.init(sampleCount: 100, low: 40, high: 40), 12) == nil)
+        precondition(choose(.init(sampleCount: 100, low: Int.min, high: Int.max)) == nil)
+        precondition(choose(.init(sampleCount: 100, low: 32, high: 224, median: 255)) == nil)
+        precondition(P.chooseRetry(width: 1920, height: 1080, lineHeight: 12, confidence: 0.6, profile: weak) == nil)
+        print("OCRPreprocessor: bounded analysis, filters and single retry selection passed")
     }
 }

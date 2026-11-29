@@ -6,7 +6,8 @@ import android.graphics.Bitmap
 internal object GameLingoOCRPreprocessor {
     const val SAMPLE_AXIS_LIMIT = 64
 
-    data class LuminanceProfile(val sampleCount: Int, val low: Int, val high: Int) {
+    data class LuminanceProfile(val sampleCount: Int, val low: Int, val high: Int,
+        val median: Int? = null, val colorfulSamples: Int = 0, val middleSamples: Int? = null) {
         val spread: Int get() = high - low
     }
 
@@ -97,6 +98,40 @@ internal object GameLingoOCRPreprocessor {
         }
     }
 
+    sealed class RetryChoice {
+        data class Resize(val plan: ResizePlan) : RetryChoice()
+        object Contrast : RetryChoice()
+        data class Filter(val filter: PixelFilter) : RetryChoice()
+    }
+
+    /** Select ONE candidate for an actual weak OCR line. No reliable confidence
+     * means no retry, and an empty frame is not evidence of text.
+     * The second OCR must validate the candidate; initial cutoffs need device QA. */
+    fun chooseRetry(width: Int, height: Int, lineHeight: Int, confidence: Double?,
+                    profile: LuminanceProfile, alreadyRetried: Boolean = false,
+                    lowPower: Boolean = false): RetryChoice? {
+        if (alreadyRetried || lowPower || confidence == null || !confidence.isFinite() ||
+            confidence <= 0.0 || confidence >= 0.75 ||
+            width !in 2..MAXIMUM_RESIZE_SIDE || height !in 2..MAXIMUM_RESIZE_SIDE ||
+            width * height > MAXIMUM_RESIZE_PIXELS || lineHeight !in 1..height ||
+            profile.sampleCount !in MINIMUM_SAMPLES..(SAMPLE_AXIS_LIMIT * SAMPLE_AXIS_LIMIT) ||
+            profile.low !in 0..255 || profile.high !in 0..255 || profile.spread < MINIMUM_SPREAD ||
+            profile.colorfulSamples !in 0..profile.sampleCount) return null
+        val median = profile.median
+        val middle = profile.middleSamples
+        if (median != null && median !in profile.low..profile.high) return null
+        if (middle != null && middle !in 0..profile.sampleCount) return null
+        resizePlan(width, height, lineHeight)?.let { return RetryChoice.Resize(it) }
+        if (profile.spread < TARGET_SPREAD) return RetryChoice.Contrast
+        if (profile.colorfulSamples * 4 >= profile.sampleCount) return RetryChoice.Filter(PixelFilter.Grayscale)
+        if (median != null && median >= 200 && profile.low <= 80) return RetryChoice.Filter(PixelFilter.Inverted)
+        if (middle != null && middle * 10 <= profile.sampleCount &&
+            profile.low <= 80 && profile.high >= 176) {
+            return RetryChoice.Filter(PixelFilter.Threshold((profile.low + profile.high) / 2))
+        }
+        return null
+    }
+
     /** Mutate only the caller-owned, tightly packed crop. Reject malformed
      * or oversized buffers before touching any pixel. No raster allocation
      * or geometry changes; never chain filters implicitly. */
@@ -122,11 +157,17 @@ internal object GameLingoOCRPreprocessor {
         val columns = minOf(width, SAMPLE_AXIS_LIMIT)
         val rows = minOf(height, SAMPLE_AXIS_LIMIT)
         val histogram = IntArray(256)
+        var colorful = 0
         for (row in 0 until rows) {
             val y = ((2L * row + 1) * height / (2L * rows)).toInt()
             for (column in 0 until columns) {
                 val x = ((2L * column + 1) * width / (2L * columns)).toInt()
-                histogram[luminance(pixelAt(x, y))]++
+                val pixel = pixelAt(x, y)
+                histogram[luminance(pixel)]++
+                val r = (pixel ushr 16) and 255
+                val g = (pixel ushr 8) and 255
+                val b = pixel and 255
+                if (maxOf(r, g, b) - minOf(r, g, b) >= 48) colorful++
             }
         }
         val count = columns * rows
@@ -139,6 +180,11 @@ internal object GameLingoOCRPreprocessor {
             }
             return 255
         }
-        return LuminanceProfile(count, percentile(5), percentile(95))
+        val low = percentile(5)
+        val high = percentile(95)
+        val midpoint = (low + high) / 2
+        var middle = 0
+        for (value in maxOf(0, midpoint - 24)..minOf(255, midpoint + 24)) middle += histogram[value]
+        return LuminanceProfile(count, low, high, percentile(50), colorful, middle)
     }
 }

@@ -12,7 +12,20 @@ enum GameLingoOCRPreprocessor {
         let sampleCount: Int
         let low: Int
         let high: Int
+        let median: Int?
+        let colorfulSamples: Int
+        let middleSamples: Int?
         var spread: Int { high - low }
+
+        init(sampleCount: Int, low: Int, high: Int, median: Int? = nil,
+             colorfulSamples: Int = 0, middleSamples: Int? = nil) {
+            self.sampleCount = sampleCount
+            self.low = low
+            self.high = high
+            self.median = median
+            self.colorfulSamples = colorfulSamples
+            self.middleSamples = middleSamples
+        }
     }
 
     // Conservative candidate parameters, shared with Kotlin. These are
@@ -139,6 +152,43 @@ enum GameLingoOCRPreprocessor {
         }
     }
 
+    enum RetryChoice: Equatable {
+        case resize(ResizePlan)
+        case contrast
+        case filter(PixelFilter)
+    }
+
+    /// Select ONE alternative only for an actual weak OCR line. No reliable
+    /// confidence means no retry; an empty frame is not evidence of text.
+    /// Heuristic candidates must be validated by the second OCR (not assumed
+    /// better). These initial cutoffs require real-device evaluation.
+    static func chooseRetry(width: Int, height: Int, lineHeight: Int,
+                            confidence: Double?, profile: LuminanceProfile,
+                            alreadyRetried: Bool = false, lowPower: Bool = false) -> RetryChoice? {
+        guard !alreadyRetried, !lowPower, let confidence, confidence.isFinite,
+              confidence > 0, confidence < 0.75,
+              (2...maximumResizeSide).contains(width), (2...maximumResizeSide).contains(height),
+              width * height <= maximumResizePixels, (1...height).contains(lineHeight),
+              (minimumSamples...(sampleAxisLimit * sampleAxisLimit)).contains(profile.sampleCount),
+              (0...255).contains(profile.low), (0...255).contains(profile.high),
+              profile.spread >= minimumSpread,
+              (0...profile.sampleCount).contains(profile.colorfulSamples) else { return nil }
+        if let median = profile.median, !(profile.low...profile.high).contains(median) { return nil }
+        if let middle = profile.middleSamples, !(0...profile.sampleCount).contains(middle) { return nil }
+        if let plan = resizePlan(width: width, height: height, lineHeight: lineHeight) { return .resize(plan) }
+        if profile.spread < targetSpread { return .contrast }
+        if profile.colorfulSamples * 4 >= profile.sampleCount { return .filter(.grayscale) }
+        if let median = profile.median, median >= 200, profile.low <= 80 {
+            return .filter(.inverted)
+        }
+        // Only try a binary candidate for a strong two-cluster signal.
+        if let middle = profile.middleSamples, middle * 10 <= profile.sampleCount,
+           profile.low <= 80, profile.high >= 176 {
+            return .filter(.threshold(UInt8((profile.low + profile.high) / 2)))
+        }
+        return nil
+    }
+
     /// Only mutate a caller-owned, tightly packed crop. Reject malformed or
     /// oversized buffers before touching any pixel. No additional raster
     /// allocation, no geometry changes, and no implicit filter chaining.
@@ -172,11 +222,15 @@ enum GameLingoOCRPreprocessor {
         let columns = min(width, sampleAxisLimit)
         let rows = min(height, sampleAxisLimit)
         var histogram = [Int](repeating: 0, count: 256)
+        var colorful = 0
         for row in 0..<rows {
             let y = Int(Int64(2 * row + 1) * Int64(height) / Int64(2 * rows))
             for column in 0..<columns {
                 let x = Int(Int64(2 * column + 1) * Int64(width) / Int64(2 * columns))
-                histogram[luminance(pixelAt(x, y))] += 1
+                let pixel = pixelAt(x, y)
+                histogram[luminance(pixel)] += 1
+                let r = Int((pixel >> 16) & 255), g = Int((pixel >> 8) & 255), b = Int(pixel & 255)
+                if max(r, max(g, b)) - min(r, min(g, b)) >= 48 { colorful += 1 }
             }
         }
         let count = rows * columns
@@ -189,6 +243,10 @@ enum GameLingoOCRPreprocessor {
             }
             return 255
         }
-        return LuminanceProfile(sampleCount: count, low: percentile(5), high: percentile(95))
+        let low = percentile(5), high = percentile(95)
+        let midpoint = (low + high) / 2
+        let middle = histogram[max(0, midpoint - 24)...min(255, midpoint + 24)].reduce(0, +)
+        return LuminanceProfile(sampleCount: count, low: low, high: high,
+                                median: percentile(50), colorfulSamples: colorful, middleSamples: middle)
     }
 }
