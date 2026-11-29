@@ -1,128 +1,127 @@
 <p align="center">
-  <img src="./readme-header.svg" alt="GameLingo by CaseyCZ — Play. Understand. Enjoy the story." width="100%">
+  <img src="./readme-icon.svg" alt="GameLingo – herní ovladač v bublině titulků" width="156" height="156">
 </p>
 
 <h1 align="center">GameLingo</h1>
 
 <p align="center"><strong>Hraj. Rozuměj. Užij si celý příběh.</strong></p>
-<p align="center">Překládej herní titulky a texty v reálném čase přímo na telefonu nebo kompatibilní televizi. Bez zásahu do hry.</p>
 
 <p align="center">
-  <a href="#english">🇬🇧 English</a> · <a href="https://caseycz.github.io/">CaseyCZ Website</a> · <a href="https://github.com/CaseyCZ/GameLingo/issues">Zpětná vazba / Feedback</a>
+  Hraj své oblíbené hry bez jazykové bariéry.<br>
+  GameLingo rozpoznává text z obrazu, překládá ho a zobrazuje titulky na telefonu nebo kompatibilní TV.
 </p>
 
 <p align="center">
-  <a href="https://github.com/CaseyCZ/GameLingo/releases"><img src="https://img.shields.io/github/v/release/CaseyCZ/GameLingo?include_prereleases&amp;style=for-the-badge&amp;label=RELEASE&amp;color=38BDF8&amp;labelColor=172033" alt="Aktuální zveřejněná verze / Published release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/OPEN_SOURCE-AGPL--3.0-38BDF8?style=for-the-badge&amp;labelColor=172033" alt="Open source AGPL-3.0"></a>
+  <a href="https://github.com/CaseyCZ/GameLingo/releases"><strong>📥 STÁHNOUT</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#jak-zacit">📖 JAK ZAČÍT</a>
+  &nbsp;·&nbsp;
+  <a href="#english">🇬🇧 ENGLISH</a>
 </p>
 
-<p align="center">
-  <a href="#stazeni"><img src="https://img.shields.io/badge/iOS-St%C3%A1hnout-38BDF8?style=for-the-badge&amp;labelColor=172033&amp;logo=apple&amp;logoColor=white" alt="Stáhnout pro iPhone"></a>
-  <a href="#stazeni"><img src="https://img.shields.io/badge/Android-St%C3%A1hnout-38BDF8?style=for-the-badge&amp;labelColor=172033&amp;logo=android&amp;logoColor=white" alt="Stáhnout pro Android"></a>
-  <a href="#stazeni"><img src="https://img.shields.io/badge/Google_TV-St%C3%A1hnout-38BDF8?style=for-the-badge&amp;labelColor=172033&amp;logo=googletv&amp;logoColor=white" alt="Stáhnout pro Google TV"></a>
-</p>
+<p align="center">🎮 Xbox &nbsp;·&nbsp; 📱 iPhone a Android &nbsp;·&nbsp; 📺 Google TV &nbsp;·&nbsp; ❤️ Open source</p>
 
 ---
 
-## 🎮 Hraj bez jazykové bariéry
+## 🎮 Rozuměj každému příběhu
 
-GameLingo rozpoznává text přímo z obrazu (OCR), překládá ho a zobrazuje překlad během hraní. Vyber si jazyk, nastav oblast titulků a soustřeď se na příběh.
+Hra nemá české titulky? GameLingo pomocí OCR rozpoznává dialogy a další herní text přímo z obrazu. Nastavíš si oblast, kterou má aplikace číst, a překlad se zobrazí během hraní — bez úprav samotné hry.
 
-- **Živý překlad:** dialogy, titulky a herní texty do češtiny, slovenštiny a dalších jazyků.
-- **Standardní a automatický režim:** nastavitelné oblasti rozpoznávání textu.
-- **Vlastní vzhled:** velikost, barva, pozadí a pozice titulků.
-- **Herní profily a slovníky:** nastavení a vlastní překladové výrazy pro jednotlivé hry.
-- **Telefon nebo TV:** výstup titulků na mobilu nebo spárované kompatibilní televizi.
-- **Tři jazyky rozhraní:** čeština, slovenština a angličtina.
+Překládej do češtiny, slovenštiny a dalších podporovaných jazyků. Text můžeš číst na telefonu nebo přímo na spárované kompatibilní televizi.
 
-## 🕹️ Podporované platformy
+## 🕹️ Vyber si, jak chceš hrát
 
-| Platforma | Jak funguje |
+| Platforma | Co tě čeká |
 | :--- | :--- |
-| **Xbox Series X/S a Xbox One** | Remote Play přes telefon |
-| **PlayStation 4 / 5** | Experimentální Remote Play; ověření na konzoli zatím čeká |
-| **iPhone a Android** | Mobilní aplikace pro rozpoznávání a překlad herního textu |
-| **Google TV / Android TV** | Příjem titulků z telefonu nebo přímé OCR podporovaného obrazu |
+| 🎮 **Xbox One / Series X a S** | Vzdálené hraní (Remote Play) přes telefon a překlad herního textu. |
+| 🎮 **PlayStation 4 / 5** | Experimentální Remote Play; ověření na konzoli zatím čeká. |
+| 📷 **Kamera** | Rozpoznávání textu z obrazu snímaného telefonem. |
+| 📺 **Google TV / Android TV** | Příjem přeložených titulků z telefonu nebo přímé OCR podporovaného obrazu. |
 
-## 📲 Stažení
+<a id="jak-zacit"></a>
+
+## 📖 Jak začít?
+
+1. **Nainstaluj GameLingo** na telefon nebo kompatibilní TV.
+2. **Vyber zdroj obrazu** a nastav jazyk hry i jazyk překladu.
+3. **Nastav oblast OCR** a vyber, kde se mají titulky zobrazovat. Pro výstup na TV spáruj zařízení ve stejné důvěryhodné síti.
+4. **Spusť překlad a hraj.**
+
+## ✨ Co všechno GameLingo nabízí?
+
+- 💬 **Živý překlad** dialogů, titulků a dalších herních textů.
+- 🎯 **Standardní a automatický režim OCR** s nastavitelnými oblastmi.
+- 🎨 **Vlastní vzhled titulků** — velikost, barva, pozadí a umístění.
+- 📁 **Herní profily a vlastní slovníky** pro oblíbené hry.
+- 📱 **Výstup na telefonu nebo TV** s párováním zařízení.
+- 🌍 **České, slovenské a anglické rozhraní**.
+- 🔄 **Aktualizace v aplikaci** a technická diagnostika.
+
+*GameLingo je stále ve vývoji. Kompatibilita závisí na zařízení a zdroji obrazu. Chráněný obsah může být pro OCR nedostupný. Aplikace překládá text, nikoliv zvuk nebo mikrofon.*
+
+---
+
+## 📲 Připravený hrát bez jazykové bariéry?
 
 <a id="stazeni"></a>
 
-**[Stáhnout aktuální GameLingo z GitHub Releases](https://github.com/CaseyCZ/GameLingo/releases)**
+<p align="center">
+  <a href="https://github.com/CaseyCZ/GameLingo/releases"><strong>📥 STÁHNOUT GAMELINGO</strong></a>
+</p>
 
 | Zařízení | Instalační soubor |
 | :--- | :--- |
-| iPhone | `GameLingo-iOS-…-unsigned.ipa` — vyžaduje vlastní podpis |
-| Android | `GameLingo-Android-…-TEST.apk` |
-| Google TV / Android TV | `GameLingo-GoogleTV-…-TEST.apk` |
+| 🍎 **iPhone** | `GameLingo-iOS-…-unsigned.ipa` — vyžaduje vlastní podpis. |
+| 🤖 **Android** | `GameLingo-Android-…-TEST.apk` |
+| 📺 **Google TV / Android TV** | `GameLingo-GoogleTV-…-TEST.apk` |
 
-Vyber příslušný soubor v sekci **Assets** aktuálního vydání. Vydání jsou zatím testovací (TEST), nikoli potvrzená stabilní verze.
+Soubory najdeš v sekci **Assets** aktuálního vydání na GitHubu. Dostupná vydání jsou testovací, nikoliv potvrzené stabilní verze.
 
-## ⚡ Jak začít
+## 🔒 Soukromí a otevřený kód
 
-1. Nainstaluj aplikaci a vyber konzoli nebo režim TV.
-2. Nastav jazyk hry, cílový jazyk překladu a oblast OCR.
-3. Vyber výstup na telefonu nebo TV. Pro přenos na TV spáruj obě zařízení ve stejné důvěryhodné domácí síti.
-4. Spusť překlad a hraj.
+OCR probíhá na zařízení. Online překlad může odesílat rozpoznaný text externím poskytovatelům. Místní překladovou cache lze vypnout a vymazat. Nový spárovaný přenos obsahu titulků používá šifrování AES-GCM; starší režim přijímače není šifrovaný. Aktualizuj telefon i TV. TV neobsahuje offline překladový model. Nepoužívej GameLingo pro citlivý text.
 
-Kompatibilita závisí na zařízení a zdroji obrazu. Chráněný obsah může být pro OCR nedostupný. GameLingo překládá text, nikoli zvuk nebo mikrofon.
-
-## 🔒 Soukromí a licence
-
-OCR probíhá na zařízení. Online překladače mohou přijímat rozpoznaný text; místní cache lze vypnout a vymazat. Obsah titulků při spárovaném přenosu je šifrovaný (AES-GCM); aktualizuj telefon i TV. Volitelný starší režim přijímače šifrování nepoužívá. TV neobsahuje offline překladový model. Nepoužívej GameLingo pro citlivý text.
-
-[Zásady ochrany osobních údajů](PRIVACY.md).
-
-GameLingo je nezávislý open-source projekt navazující na PlayCaption, vydaný pod [GNU AGPL-3.0](LICENSE). Není oficiální aplikací Microsoftu, Sony ani Googlu. [Původ projektu](ATTRIBUTION.md) · [Licence třetích stran](THIRD_PARTY_NOTICES.md).
+[Zásady ochrany osobních údajů](PRIVACY.md) · [GNU AGPL-3.0](LICENSE) · [Původ projektu](ATTRIBUTION.md) · [Licence třetích stran](THIRD_PARTY_NOTICES.md)
 
 ---
 
 <a id="english"></a>
 
-## 🇬🇧 English
+## 🇬🇧 Play. Understand. Enjoy the story.
 
-**Play. Understand. Enjoy the story.**
-
-GameLingo translates on-screen game subtitles and text in real time using OCR. Read translations on your phone or a compatible TV without modifying the game.
-
-- Live translation of dialogue and game text into Czech, Slovak and other supported languages.
-- Standard and automatic OCR modes with configurable recognition regions.
-- Custom subtitle appearance and placement, game profiles and personal glossaries.
-- Phone and compatible TV output; Czech, Slovak and English interface.
+GameLingo recognizes and translates on-screen game text in real time. Read translated subtitles on your phone or a compatible TV without modifying the game.
 
 | Platform | Availability |
 | :--- | :--- |
-| Xbox Series X/S and Xbox One | Remote Play through a phone |
-| PlayStation 4 / 5 | Experimental Remote Play; console validation pending |
-| iPhone and Android | Mobile translation apps |
-| Google TV / Android TV | Phone subtitle receiver and direct OCR of supported content |
+| 🎮 **Xbox One / Series X and S** | Remote Play through a phone. |
+| 🎮 **PlayStation 4 / 5** | Experimental Remote Play; console validation pending. |
+| 📷 **Camera** | Text recognition from the phone camera. |
+| 📺 **Google TV / Android TV** | Phone subtitle receiver or direct OCR of supported content. |
 
-**[Download GameLingo](https://github.com/CaseyCZ/GameLingo/releases)** — choose the iOS IPA (requires signing), Android APK or Google TV APK from the release assets. Current releases are test builds, not confirmed stable releases.
+**Features:** standard and automatic OCR modes, adjustable recognition regions, customizable subtitles, game profiles, personal glossaries, in-app updates, diagnostics and Czech, Slovak and English interface languages.
 
-Install the app, choose a console or TV mode, select the source and target languages and OCR region, then start translation. For TV output, pair your phone and TV on the same trusted local network.
+**Getting started:** install GameLingo, select an image source and translation languages, configure the OCR area, and choose phone or TV output. Pair the devices on the same trusted local network before using TV output.
 
-Compatibility depends on the device and video source. Protected content may not be available to OCR. GameLingo does not translate audio or microphone input.
+<p align="center">
+  <a href="https://github.com/CaseyCZ/GameLingo/releases"><strong>📥 DOWNLOAD GAMELINGO</strong></a>
+</p>
 
-**Privacy:** OCR runs locally; online translation may send recognized text to external providers. The local cache can be disabled and cleared. Paired TV subtitle payloads are encrypted (AES-GCM); update both phone and TV. The optional legacy receiver mode is not encrypted. The TV app has no offline translation model. Do not use GameLingo for sensitive text.
+Choose the iOS IPA (requires signing), Android APK or Google TV APK from the release assets. Current releases are test builds, not confirmed stable releases. Compatibility varies by device and source. Protected content may be unavailable to OCR. GameLingo does not translate audio or microphone input.
 
-**[Privacy policy](PRIVACY.md)**
+**Privacy:** OCR runs locally; online translation may send recognized text to external providers. The local cache can be disabled and cleared. New paired subtitle payloads use AES-GCM encryption; legacy receiver mode is unencrypted. Update both phone and TV. TV has no offline translation model. Avoid sensitive text.
 
-**Open source:** [AGPL-3.0](LICENSE) · [Attribution](ATTRIBUTION.md) · [Third-party notices](THIRD_PARTY_NOTICES.md). Based on PlayCaption, independently developed and not affiliated with Microsoft, Sony or Google.
+[Privacy notice](PRIVACY.md) · [AGPL-3.0](LICENSE) · [Attribution](ATTRIBUTION.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ---
 
-## ❤️ Podpora / Support
+### 💬 Máš nápad, jak GameLingo vylepšit? / Feedback
 
-Pokud ti GameLingo pomáhá, můžeš podpořit jeho další vývoj. If GameLingo helps you, consider supporting its development.
+[**Napiš svůj nápad nebo upozorni na chybu. / Share an idea or report a bug.**](https://github.com/CaseyCZ/GameLingo/issues) Každá zpětná vazba pomůže posunout GameLingo dál.
 
 <p align="center">
-  <a href="https://www.buymeacoffee.com/caseycz"><img src="https://img.shields.io/badge/Support_CaseyCZ-Buy_Me_a_Coffee-38BDF8?style=for-the-badge&amp;labelColor=172033&amp;logo=buymeacoffee&amp;logoColor=white" alt="Buy Me a Coffee — CaseyCZ"></a>
-</p>
-<p align="center">
-  <a href="https://www.buymeacoffee.com/caseycz"><img src="https://caseycz.github.io/support-qr.svg" width="130" alt="QR code to support CaseyCZ"></a>
-</p>
-<p align="center">
-  <a href="https://caseycz.github.io/">CaseyCZ Website</a> · <a href="https://github.com/CaseyCZ/GameLingo/issues">Nápady a chyby / Feedback</a>
+  <a href="https://www.buymeacoffee.com/caseycz">☕ Podpořit vývoj / Support development</a>
+  &nbsp;·&nbsp;
+  <a href="https://caseycz.github.io/">CaseyCZ</a>
 </p>
 
-<p align="center"><strong>GameLingo — Enjoy the story, not the language barrier.</strong></p>
+<sub>GameLingo je nezávislý open-source projekt navazující na PlayCaption. Není oficiální aplikací Microsoftu, Sony ani Googlu. / GameLingo is an independent open-source project based on PlayCaption and is not affiliated with Microsoft, Sony or Google.</sub>
