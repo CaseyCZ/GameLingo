@@ -6,6 +6,8 @@ import os
 import re
 from pathlib import Path
 
+from release_notes import stage as stage_release_notes
+
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / "shared/version.json"
 PROJECT = ROOT / "ios/GameLingoIOS/project.yml"
@@ -74,6 +76,7 @@ def main():
         with open(os.environ["GITHUB_ENV"], "a", encoding="utf8") as env:
             env.write(f"GAMELINGO_VERSION={version}\nGAMELINGO_BUILD={build}\n")
     elif args.prepare_ios:
+        stage_release_notes(PROJECT.parent / "App")
         PROJECT.write_text(ios_project(PROJECT.read_text(encoding="utf8"), release), encoding="utf8")
     elif args.bump:
         result = bumped(release, args.bump)

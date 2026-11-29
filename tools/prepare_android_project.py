@@ -7,6 +7,7 @@ import shutil
 import tempfile
 
 from sync_version import load_release
+from release_notes import stage as stage_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android"
@@ -48,6 +49,7 @@ def prepare(variant, destination):
                     if (target / name).exists():
                         raise ValueError(f"Duplicate {variant} source: {directory}/{name}")
                     shutil.copyfile(ROOT / source, target / name)
+        stage_release_notes(project / "app/src/main/assets")
         write_version(project / "app/build.gradle.kts")
         project.rename(destination)
 

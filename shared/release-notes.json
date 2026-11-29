@@ -1,0 +1,90 @@
+{
+  "0.5.9": {
+    "cs": {
+      "common": [
+        "Obrázková a interaktivní nápověda",
+        "Hlášení problémů v diagnostice",
+        "Raketa v horní liště otevírá novinky."
+      ],
+      "ios": [],
+      "android": [],
+      "tv": []
+    },
+    "en": {
+      "common": [
+        "Illustrated and interactive help",
+        "Problem reporting in diagnostics",
+        "The rocket in the top bar opens What's new."
+      ],
+      "ios": [],
+      "android": [],
+      "tv": []
+    },
+    "sk": {
+      "common": [
+        "Obrázková a interaktívna pomoc",
+        "Hlásenie problémov v diagnostike",
+        "Raketa v hornej lište otvára novinky."
+      ],
+      "ios": [],
+      "android": [],
+      "tv": []
+    }
+  },
+  "0.5.11": {
+    "cs": {
+      "common": [
+        "Novinky k nainstalované verzi jsou dostupné přímo v aplikaci i bez internetu.",
+        "Překlad při automatickém rozpoznávání lépe seskupuje víceřádkové dialogy a zachovává krátké odpovědi.",
+        "Kontrola překladů chrání čísla a symboly ovladače a odmítá zjevně chybné výstupy."
+      ],
+      "ios": [
+        "Vlastní názvy a struktura zdrojového kódu GameLingo pro iOS; formát komunikace s TV zůstává zachován."
+      ],
+      "android": [
+        "GameLingo se sestavuje z vlastních zdrojů Androidu.",
+        "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
+      ],
+      "tv": [
+        "GameLingo TV se sestavuje z vlastních zdrojů.",
+        "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
+      ]
+    },
+    "en": {
+      "common": [
+        "Release notes for the installed version are available in the app, even offline.",
+        "Automatic text recognition groups multiline dialogue more accurately and preserves short replies.",
+        "Translation checks protect numbers and controller symbols and reject clearly invalid outputs."
+      ],
+      "ios": [
+        "GameLingo uses its own iOS source names and structure while retaining the TV communication format."
+      ],
+      "android": [
+        "GameLingo is built from its own Android sources.",
+        "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
+      ],
+      "tv": [
+        "GameLingo TV is built from its own sources.",
+        "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
+      ]
+    },
+    "sk": {
+      "common": [
+        "Novinky k nainštalovanej verzii sú dostupné priamo v aplikácii aj bez internetu.",
+        "Preklad pri automatickom rozpoznávaní lepšie zoskupuje viacriadkové dialógy a zachováva krátke odpovede.",
+        "Kontrola prekladov chráni čísla a symboly ovládača a odmieta zjavne chybné výstupy."
+      ],
+      "ios": [
+        "Vlastné názvy a štruktúra zdrojového kódu GameLingo pre iOS; formát komunikácie s TV zostáva zachovaný."
+      ],
+      "android": [
+        "GameLingo sa zostavuje z vlastných zdrojov Androidu.",
+        "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
+      ],
+      "tv": [
+        "GameLingo TV sa zostavuje z vlastných zdrojov.",
+        "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
+      ]
+    }
+  }
+}

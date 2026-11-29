@@ -18,9 +18,19 @@ struct GLRocketIcon: View {
 }
 struct GLNewsPage: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("gamelingo.appLanguage") private var appLanguage = GLAppLanguage.systemDefault.rawValue
+
     private var entries: [String] {
-        GameLingoUpdateModel.currentVersion == "0.5.9" ?
-            ["Obrázková a interaktivní nápověda", "Hlášení problémů v diagnostice", "Raketa v horní liště otevírá novinky."] : ["Přehled této verze je na GitHubu."]
+        let version = String(GameLingoUpdateModel.currentVersion.split(separator: "-").first ?? "")
+        if let url = Bundle.main.url(forResource: "GameLingoReleaseNotes", withExtension: "json"),
+           let data = try? Data(contentsOf: url),
+           let catalog = try? JSONDecoder().decode([String: [String: [String: [String]]]].self, from: data),
+           let release = catalog[version],
+           let groups = release[appLanguage] ?? release["en"] ?? release["cs"],
+           let common = groups["common"], !common.isEmpty {
+            return common + (groups["ios"] ?? [])
+        }
+        return [GLInterfaceText.localized("Přehled této verze je na GitHubu.")]
     }
     var body: some View {
         NavigationStack {
@@ -31,7 +41,11 @@ struct GLNewsPage: View {
                         Text("GameLingo " + GameLingoUpdateModel.currentVersion).font(.headline)
                     }
                     ForEach(entries, id: \.self) { item in
-                        Label(LocalizedStringKey(item), systemImage: "checkmark.circle").font(.subheadline)
+                        Label {
+                            Text(verbatim: item).fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "checkmark.circle")
+                        }.font(.subheadline)
                     }
                     if let url = URL(string: "https://github.com/CaseyCZ/GameLingo/releases") {
                         Link("Historie vydání", destination: url).font(.subheadline)

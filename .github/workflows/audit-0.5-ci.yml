@@ -73,7 +73,10 @@ jobs:
       - name: Python integration contracts
         run: python3 -m unittest discover -s tests -p 'test_v05_integrations.py' -v
       - name: Release localization contracts
-        run: python3 -m unittest discover -s tests -p 'test_release_localization.py' -v
+        run: |
+          python3 -m unittest discover -s tests -p 'test_release_localization.py' -v
+          python3 -m unittest discover -s tests -p 'test_release_notes.py' -v
+          python3 tools/release_notes.py --check
       - name: Test dynamic UI status localization
         run: |
           swiftc ios/GameLingoIOS/App/GameLingoAppLanguage.swift tests/InterfaceStatusTests.swift -o "$RUNNER_TEMP/interface-status-tests"
@@ -287,6 +290,7 @@ jobs:
           unzip -t GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa >/dev/null
           python tools/package_license_notices.py ios --verify GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa
           python tools/permission_policy.py ios --verify GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa
+          python tools/release_notes.py --verify GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: GameLingo-iOS-v${{ env.GAMELINGO_VERSION }}-dev
@@ -421,6 +425,7 @@ jobs:
           "$SIGNER" verify --verbose --print-certs "$APK"
           python kit/tools/android_sdk_policy.py mobile --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-mobile-signed.json --strict
           python kit/tools/package_license_notices.py mobile --verify "$APK"
+          python kit/tools/release_notes.py --verify "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Android-SDK-mobile-signed
@@ -566,6 +571,7 @@ jobs:
           "$SIGNER" verify --verbose --print-certs "$APK"
           python kit/tools/android_sdk_policy.py tv --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-tv-signed.json --strict
           python kit/tools/package_license_notices.py tv --verify "$APK"
+          python kit/tools/release_notes.py --verify "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Android-SDK-tv-signed
