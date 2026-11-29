@@ -217,7 +217,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         base = ROOT/"vendor/playcaption/app/src/main/java/cz/titulky/tv"
         account = code(base/"XboxUcet.kt")
         # Match the build: remove obsolete credential export before patching.
-        start = account.index('    /**\\n     * Pro „Vyhledat televizi“ v telefonu:')
+        start = account.index('    /**\n     * Pro „Vyhledat televizi“ v telefonu:')
         end = account.index('    fun ulozKonzoli(', start)
         account = patch.patch_account(account[:start] + account[end:])
         session = patch.patch_session(code(base/"XboxSpojeni.kt"))
