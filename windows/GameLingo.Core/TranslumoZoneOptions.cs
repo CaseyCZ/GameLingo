@@ -16,10 +16,11 @@ public sealed record ScreenZone(ScreenRect Input,ScreenRect Output,bool ReplaceO
     public ScreenRect EffectiveOutput=>ReplaceOriginal?Input:Output;
 }
 public enum AutomaticOcrStability { Fast, Balanced, Stable }
+public enum AutomaticBackground { Natural, Solid, Custom }
 public sealed record TranslumoZoneOptions(List<ScreenZone> Zones,bool History=false,bool Gpu=false,int Mode=0,bool OriginalHistory=true,
-    AutomaticOcrStability Stability=AutomaticOcrStability.Balanced,bool CompareSimilarText=true,bool UseTranslationCache=true)
+    AutomaticOcrStability Stability=AutomaticOcrStability.Balanced,bool CompareSimilarText=true,bool UseTranslationCache=true,AutomaticBackground Background=AutomaticBackground.Natural)
 {
-    public bool Valid=>Mode is >=0 and <=2&&Enum.IsDefined(Stability)&&Zones is {Count:<=10}&&Zones.All(z=>z is not null&&z.Input?.Valid==true&&z.Output?.Valid==true)&&
+    public bool Valid=>Mode is >=0 and <=2&&Enum.IsDefined(Stability)&&Enum.IsDefined(Background)&&Zones is {Count:<=10}&&Zones.All(z=>z is not null&&z.Input?.Valid==true&&z.Output?.Valid==true)&&
         Zones.Select((a,i)=>(a,i)).All(x=> (x.a.ReplaceOriginal||!x.a.Input.Overlaps(x.a.EffectiveOutput))&&
             Zones.Select((b,j)=>(b,j)).All(y=>x.i==y.j||
                 (!x.a.EffectiveOutput.Overlaps(y.b.Input)&&!x.a.EffectiveOutput.Overlaps(y.b.EffectiveOutput))));

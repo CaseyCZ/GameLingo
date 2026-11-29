@@ -202,7 +202,9 @@ public sealed class ZoneProcessingService : IProcessingService
         Task<string> pending=null;
         PositionedText requested=null;
         CancellationTokenSource requestCancellation=null;
-        var visible=new Dictionary<PositionedText,ZoneOverlay>();
+        var visible=new Dictionary<PositionedText,ZoneOverlay>(ReferenceEqualityComparer.Instance);
+        byte[] latestFrame=null;
+        bool surfaceDirty=false;
         var tracker=new AutomaticPlacementTracker(config.Stability,config.CompareSimilarText);
         string lastFingerprint=null;
         bool newObservation=false;
@@ -216,7 +218,7 @@ public sealed class ZoneProcessingService : IProcessingService
                 visible.Clear();
             });
             tracker=new AutomaticPlacementTracker(config.Stability,config.CompareSimilarText);detected=null;lastFingerprint=null;
-            translations.ClearLive();requestCancellation?.Cancel();
+            translations.ClearLive();requestCancellation?.Cancel();latestFrame=null;
         }
         void CloseCapture(){
             try{capture?.Dispose();}catch(Exception ex){logger.LogWarning(ex,"WGC disposal failed");}
@@ -225,7 +227,7 @@ public sealed class ZoneProcessingService : IProcessingService
         bool failure=false;
         try{
             while(!token.IsCancellationRequested){
-                newObservation=false;
+                newObservation=false;surfaceDirty=false;
                 var now=clock.ElapsedMilliseconds;
                 var bounds=source.Bounds();
                 if(bounds?.ValidPositioned!=true||!CaptureSources.Foreground(source)){
@@ -248,6 +250,8 @@ public sealed class ZoneProcessingService : IProcessingService
                         var fingerprint=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
                         if(detected==null||fingerprint!=lastFingerprint){
                             detected=engine.Read(bytes,screen);lastFingerprint=fingerprint;
+                            latestFrame=config.Background==AutomaticBackground.Custom?null:bytes;
+                            surfaceDirty=true;
                         }
                         newObservation=true;
                         health.Frame(clock.ElapsedMilliseconds);fresh=true;
@@ -297,14 +301,45 @@ public sealed class ZoneProcessingService : IProcessingService
                     }
                     finally{pending=null;requested=null;requestCancellation.Dispose();requestCancellation=null;}
                 }
-                var wanted=stable.Where(x=>translations.TryGet(x,out var value)&&value!=x.Text).ToHashSet();
+                var wanted=new HashSet<PositionedText>(stable.Where(x=>translations.TryGet(x,out var value)&&value!=x.Text),ReferenceEqualityComparer.Instance);
+                var observed=new HashSet<PositionedText>(tracker.Observed,ReferenceEqualityComparer.Instance);
+                var updates=new Dictionary<PositionedText,(ScreenRect Bounds,BackgroundPatch Patch)>(ReferenceEqualityComparer.Instance);
+                // Generate small local surfaces on the capture worker, not on the WPF dispatcher.
+                var needsSurface=wanted.Where(k=>observed.Contains(k)&&(!visible.ContainsKey(k)||surfaceDirty)).ToArray();
+                if(needsSurface.Length>0){
+                    using var stream=latestFrame==null?null:new System.IO.MemoryStream(latestFrame,false);
+                    using var image=stream==null?null:new Bitmap(stream);
+                    foreach(var key in needsSurface){
+                        var boundsForOverlay=visible.TryGetValue(key,out var existing)?existing.PixelBounds:
+                            config.Background==AutomaticBackground.Custom?key.Bounds:
+                            BackgroundReconstruction.Expand(key.Bounds,screen,stable.Where(x=>!ReferenceEquals(x,key)).Select(x=>x.Bounds));
+                        BackgroundPatch patch=null;
+                        if(image!=null){
+                            try{
+                                patch=BackgroundReconstruction.Build(boundsForOverlay,key.Bounds,screen,
+                                    (x,y)=>image.GetPixel(x-screen.X,y-screen.Y).ToArgb(),
+                                    config.Background==AutomaticBackground.Natural);
+                            }catch(Exception ex){
+                                logger.LogDebug(ex,"Local background reconstruction unavailable; using sampled fallback");
+                            }
+                        }
+                        updates[key]=(boundsForOverlay,patch);
+                    }
+                }
                 Application.Current.Dispatcher.Invoke(()=>{
                     if(token.IsCancellationRequested)return;
-                    foreach(var key in visible.Keys.Where(k=>!wanted.Any(w=>TextPlacement.SamePosition(k,w))).ToArray()){visible[key].Close();overlays.Remove(visible[key]);visible.Remove(key);}
+                    foreach(var key in visible.Keys.Where(k=>!wanted.Contains(k)).ToArray()){visible[key].Close();overlays.Remove(visible[key]);visible.Remove(key);}
                     foreach(var key in wanted){
-                        if(visible.Keys.Any(k=>TextPlacement.SamePosition(k,key))||!translations.TryGet(key,out var value))continue;
-                        var zone=new ScreenZone(key.Bounds,key.Bounds,true);
-                        var overlay=new ZoneOverlay(zone,appearance,key.BackgroundRgb);
+                        if(visible.TryGetValue(key,out var existing)){
+                            if(updates.TryGetValue(key,out var update)&&update.Patch!=null)existing.UpdateBackground(update.Patch);
+                            continue;
+                        }
+                        if(!updates.TryGetValue(key,out var prepared)||!translations.TryGet(key,out var value))continue;
+                        var zone=new ScreenZone(key.Bounds,prepared.Bounds,true);
+                        // EffectiveOutput for a replacement is Input; use the expanded surface as both.
+                        zone=new ScreenZone(prepared.Bounds,prepared.Bounds,true);
+                        int? fallback=config.Background==AutomaticBackground.Custom?null:key.BackgroundRgb;
+                        var overlay=new ZoneOverlay(zone,appearance,fallback,prepared.Patch,key.Bounds);
                         overlays.Add(overlay);overlay.Show();
                         // Window capture is independent of top-level overlays. Monitor capture additionally requires exclusion.
                         if(source.Monitor&&!overlay.Excluded)throw new InvalidOperationException(UiText.T("Monitor exclusion failed. Select the game window.","Vyloučení překryvu monitoru selhalo. Vyberte herní okno."));

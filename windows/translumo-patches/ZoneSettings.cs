@@ -57,6 +57,12 @@ public sealed class ZoneSettings
         sourcePanel.Children.Add(stability);sourcePanel.Children.Add(similar);
         var translationCache=new CheckBox{Content=UiText.T("Reuse previous translations","Využívat překladovou cache"),IsChecked=draft.UseTranslationCache};
         sourcePanel.Children.Add(translationCache);
+        sourcePanel.Children.Add(new TextBlock{Text=UiText.T("Automatic overlay appearance","Vzhled automatického překladu"),Margin=new Thickness(0,6,0,0)});
+        var background=new ComboBox{Margin=new Thickness(0,4,0,6),ItemsSource=new[]{
+            UiText.T("Natural (edge reconstruction)","Přirozené (rekonstrukce okolí)"),
+            UiText.T("Solid (sampled color)","Jednobarevné (barva z obrazu)"),
+            UiText.T("Custom (original appearance settings)","Vlastní (nastavení vzhledu)")},SelectedIndex=(int)draft.Background};
+        sourcePanel.Children.Add(background);
         root.Children.Add(sourcePanel);
         var history=new CheckBox{Content=UiText.T("Keep original dialogue history","Zachovat historii původního dialogu"),IsChecked=draft.OriginalHistory,Margin=new Thickness(0,4,0,4)};
         root.Children.Add(history);
@@ -95,7 +101,7 @@ public sealed class ZoneSettings
             if(service.IsStarted){status.Text=UiText.T("Stop translation first.","Nejprve zastavte překlad.");return;}
             try{
                 if(invalid)throw new InvalidDataException(UiText.T("Invalid settings preserved: ","Neplatné nastavení zachováno: ")+path);
-                var next=draft with{Mode=mode.SelectedIndex,OriginalHistory=history.IsChecked==true,Gpu=gpu.IsChecked==true,History=manualHistory.IsChecked==true,Stability=(AutomaticOcrStability)stability.SelectedIndex,CompareSimilarText=similar.IsChecked==true,UseTranslationCache=translationCache.IsChecked==true};
+                var next=draft with{Mode=mode.SelectedIndex,OriginalHistory=history.IsChecked==true,Gpu=gpu.IsChecked==true,History=manualHistory.IsChecked==true,Stability=(AutomaticOcrStability)stability.SelectedIndex,CompareSimilarText=similar.IsChecked==true,UseTranslationCache=translationCache.IsChecked==true,Background=(AutomaticBackground)background.SelectedIndex};
                 if(!next.Valid||next.Mode==2&&next.Zones.Count==0)throw new InvalidDataException(UiText.T("Select at least one manual zone.","Vyberte alespoň jednu ruční zónu."));
                 if(next.Mode==1&&source.SelectedItem is not CaptureTarget)throw new InvalidDataException(UiText.T("Select a capture source.","Vyberte zdroj snímání."));
                 Directory.CreateDirectory(Path.GetDirectoryName(path));

@@ -219,6 +219,24 @@ Check(!noCache.Complete(reappeared," ")&&!noCache.Complete(reappeared,new string
 var fair=new AutomaticTranslationBook(false);
 fair.Update([originalTrack,replacementTrack],[originalTrack,replacementTrack]);
 Check(ReferenceEquals(fair.Next(),originalTrack)&&ReferenceEquals(fair.Next(),replacementTrack),"Failed block can starve later blocks");
+var backgroundScreen=new ScreenRect(-100,0,100,80);
+var backgroundText=new ScreenRect(-80,20,40,20);
+var expanded=BackgroundReconstruction.Expand(backgroundText,backgroundScreen,[]);
+Check(expanded==new ScreenRect(-85,15,50,30),"Background margin wrong for negative screen");
+Check(BackgroundReconstruction.Expand(backgroundText,backgroundScreen,[new ScreenRect(-86,20,4,10)])==backgroundText,"Background margin overlaps another block");
+int SampleBackground(int x,int y)=>x>=backgroundText.X&&x<backgroundText.X+backgroundText.Width&&y>=backgroundText.Y&&y<backgroundText.Y+backgroundText.Height?0xFFFFFF:0x304860;
+var surface=BackgroundReconstruction.Build(expanded,backgroundText,backgroundScreen,SampleBackground,true);
+Check(surface.BackgroundRgb==0x304860&&surface.InkRgb==0xFFFFFF,"Original palette not sampled");
+int center=((surface.Height/2)*surface.Width+surface.Width/2)*4;
+Check(surface.Bgra[center]==0x60&&surface.Bgra[center+1]==0x48&&surface.Bgra[center+2]==0x30&&surface.Bgra[center+3]==255,"Original glyph not replaced opaquely");
+Check(surface.Bgra[3]<255,"Outer margin not feathered");
+var solid=BackgroundReconstruction.Build(expanded,backgroundText,backgroundScreen,SampleBackground,false);
+Check(solid.Bgra.Length==0&&solid.BackgroundRgb==0x304860,"Solid mode wrong");
+var large=BackgroundReconstruction.Build(new ScreenRect(0,0,1920,200),new ScreenRect(5,5,1910,190),new ScreenRect(0,0,1920,1080),(x,y)=>0x222222,true);
+Check(large.Width<=256&&large.Height<=64&&large.Bgra.Length<=256*64*4,"Background memory cap exceeded");
+var edge=new ScreenRect(0,0,100,20);
+Check(BackgroundReconstruction.Build(edge,edge,new ScreenRect(0,0,100,80),(x,y)=>0xEEEEEE,true).BackgroundRgb==0xEEEEEE,"Screen edge reconstruction failed");
+Check(System.Text.Json.JsonSerializer.Deserialize<TranslumoZoneOptions>("{\"Zones\":[]}")!.Background==AutomaticBackground.Natural,"Default appearance not natural");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler
