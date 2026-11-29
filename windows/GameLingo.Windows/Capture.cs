@@ -45,12 +45,56 @@ internal sealed class Capture : IDisposable
         using var scaled=new Bitmap(bitmap,Math.Max(1,(int)(rect.Width*scale)),Math.Max(1,(int)(rect.Height*scale)));
         var key=(rect,automatic);var fingerprint=Fingerprint(scaled);
         if(memo.TryGet(key,fingerprint,out var previous))return previous;
-        using var stream=new MemoryStream();scaled.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
-        using var pix=Pix.LoadFromMemory(stream.ToArray());
-        using var page=engine.Process(pix,automatic?PageSegMode.SparseText:PageSegMode.SingleBlock);
-        string text=page.GetMeanConfidence()<.40f?"":page.GetText().Trim();
+        var mode=automatic?PageSegMode.SparseText:PageSegMode.SingleBlock;
+        var first=Recognize(scaled,mode);
+        string text=first.Usable?first.Text:"";
+        if(OcrQuality.NeedsSecondPass(first)){
+            using var enhanced=EnhanceContrast(scaled);
+            if(enhanced!=null)text=OcrQuality.Choose(first,Recognize(enhanced,mode));
+        }
         memo.Put(key,fingerprint,text);
         return text;
+    }
+    private OcrReading Recognize(Bitmap image,PageSegMode mode)
+    {
+        using var stream=new MemoryStream();image.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+        using var pix=Pix.LoadFromMemory(stream.ToArray());
+        using var page=engine.Process(pix,mode);
+        return new OcrReading(page.GetText().Trim(),page.GetMeanConfidence());
+    }
+    private static Bitmap? EnhanceContrast(Bitmap image)
+    {
+        var result=new Bitmap(image.Width,image.Height,PixelFormat.Format32bppArgb);
+        try{
+            using(var graphics=Graphics.FromImage(result))graphics.DrawImageUnscaled(image,0,0);
+            var bounds=new Rectangle(0,0,result.Width,result.Height);
+            var bits=result.LockBits(bounds,ImageLockMode.ReadWrite,PixelFormat.Format32bppArgb);
+            byte[]? row=null;bool useful=false;
+            try{
+                int bytes=checked(result.Width*4);
+                row=System.Buffers.ArrayPool<byte>.Shared.Rent(bytes);
+                var histogram=new int[256];
+                for(int y=0;y<result.Height;y++){
+                    System.Runtime.InteropServices.Marshal.Copy(IntPtr.Add(bits.Scan0,checked(y*bits.Stride)),row,0,bytes);
+                    for(int x=0;x<bytes;x+=4)histogram[OcrQuality.Luma(row[x+2],row[x+1],row[x])]++;
+                }
+                var lut=OcrQuality.ContrastLut(histogram);
+                if(lut!=null){
+                    useful=true;
+                    for(int y=0;y<result.Height;y++){
+                        var ptr=IntPtr.Add(bits.Scan0,checked(y*bits.Stride));
+                        System.Runtime.InteropServices.Marshal.Copy(ptr,row,0,bytes);
+                        for(int x=0;x<bytes;x+=4){
+                            byte v=lut[OcrQuality.Luma(row[x+2],row[x+1],row[x])];
+                            row[x]=row[x+1]=row[x+2]=v;row[x+3]=255;
+                        }
+                        System.Runtime.InteropServices.Marshal.Copy(row,0,ptr,bytes);
+                    }
+                }
+            }finally{result.UnlockBits(bits);if(row!=null)System.Buffers.ArrayPool<byte>.Shared.Return(row,clearArray:true);}
+            if(useful)return result;
+            result.Dispose();return null;
+        }catch{result.Dispose();throw;}
     }
     public System.Collections.Generic.IReadOnlyList<TextLine>? DetectLines(Rectangle bounds)
     {

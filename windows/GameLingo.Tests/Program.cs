@@ -82,6 +82,17 @@ Check(!frameMemo.TryGet(1,"abd",out _),"Changed frame reused stale OCR");
 frameMemo.Put(2,"abc","");Check(frameMemo.TryGet(2,"abc",out var blank)&&blank=="","Blank frame not cached");
 frameMemo.Put(3,"abc","Next");Check(!frameMemo.TryGet(1,"abc",out _),"Frame memo not bounded");
 frameMemo.Clear();Check(!frameMemo.TryGet(3,"abc",out _),"Frame memo reset failed");
+Check(!OcrQuality.NeedsSecondPass(new("Good caption",.90f)),"Strong OCR triggered redundant pass");
+Check(OcrQuality.NeedsSecondPass(new("Weak",.50f)),"Weak OCR missed second pass");
+Check(OcrQuality.Choose(new("Original",.65f),new("Incorrect",.69f))=="Original","Marginal confidence replaced original");
+Check(OcrQuality.Choose(new("",.10f),new("Recovered caption",.80f))=="Recovered caption","Contrast fallback not selected");
+Check(OcrQuality.Choose(new("I",.60f),new("X",.95f))=="I","One-character fallback replaced original");
+Check(OcrQuality.Choose(new("",.10f),new("Fake",float.NaN))=="","NaN confidence accepted");
+var histogram=new int[256];histogram[80]=500;histogram[160]=500;
+var lut=OcrQuality.ContrastLut(histogram);
+Check(lut!=null&&lut[80]==0&&lut[160]==255&&lut[120]>=126&&lut[120]<=128,"Contrast stretch failed");
+Array.Clear(histogram);histogram[100]=1000;
+Check(OcrQuality.ContrastLut(histogram)==null,"Flat frame amplified");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler
