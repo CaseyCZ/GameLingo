@@ -839,7 +839,7 @@
   "TITULKY NA TELEFONU": "PHONE SUBTITLES",
   "TITULKY NA TV": "TV SUBTITLES",
   "TV je spárovaná. Čekám na odpověď přijímače.": "TV paired. Waiting for receiver response.",
-  "TV je vybraná. Pro ověřené spojení ji spáruj šestímístným kódem.": "TV selected. Pair it using the six-digit code for a verified connection.",
+  "TV je vybraná. Pro ověřené spojení ji spáruj pomocí QR kódu nebo párovacího klíče.": "TV selected. Pair it using the QR code or pairing key for a verified connection.",
   "TV kód odmítla. Vytvoř nový kód.": "TV rejected the code. Generate a new one.",
   "TV není spárovaná. Použij šest číslic z televize.": "TV not paired. Use the six-digit code shown on your TV.",
   "TV neodpovídá. Ověř IP, připojení a případně zadej nový kód.": "TV is not responding. Check IP, connection and enter a new code if needed.",

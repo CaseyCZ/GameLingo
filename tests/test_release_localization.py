@@ -319,7 +319,7 @@ class ReleaseLocalizationTests(unittest.TestCase):
             "iPhone úspěšně spárován. Ověřuji spojení…",
             "TV zapomenuta na iPhonu. Přístup telefonu odvolej také v nastavení TV.",
             "Nejdříve vyber televizi.",
-            "TV je vybraná. Pro ověřené spojení ji spáruj šestímístným kódem.",
+            "TV je vybraná. Pro ověřené spojení ji spáruj pomocí QR kódu nebo párovacího klíče.",
             "Vyhledávám přijímač na TV…",
             "TV spárovaná · spojení aktivní",
             "TV spárovaná · čekám na odpověď",

@@ -98,10 +98,10 @@ final class PlayCaptionTV: ObservableObject {
     private var receiverGeneration = 0
     private var liveReceiverReady = false
     private var liveReceiverTarget = ""
-    private var lastPong: Date?
+    private var lastPong: TimeInterval?
     private var pendingPingNonce: String?
     private var lastWireSequence: Int64 = 0
-    private var portCheckAt: Date?
+    private var portCheckAt: TimeInterval?
 
     var receiverPaired: Bool {
         ReceiverSecretStore.load(ip.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
@@ -405,7 +405,7 @@ final class PlayCaptionTV: ObservableObject {
         let target = ip.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !target.isEmpty, ReceiverSecretStore.load(target) != nil else {
             receiverStatus = target.isEmpty ? "Nejdříve vyber televizi." :
-                "TV je vybraná. Pro ověřené spojení ji spáruj šestímístným kódem."
+                "TV je vybraná. Pro ověřené spojení ji spáruj pomocí QR kódu nebo párovacího klíče."
             return
         }
         receiverStatus = "Vyhledávám přijímač na TV…"
@@ -433,7 +433,7 @@ final class PlayCaptionTV: ObservableObject {
                   self.liveReceiver === conn, self.ip == target,
                   ReceiverSecretStore.load(target) != nil, !Task.isCancelled else { return }
             self.receiverReconnectTask = nil
-            if let pong = self.lastPong, Date().timeIntervalSince(pong) < 9,
+            if let pong = self.lastPong, (ProcessInfo.processInfo.systemUptime - pong) < 9,
                self.liveReceiverReady { return }
             self.startReceiverHeartbeat()
         }
@@ -445,7 +445,7 @@ final class PlayCaptionTV: ObservableObject {
         receiverConnected = false
         lastPong = nil
         pendingPingNonce = nil
-        portCheckAt = Date()
+        portCheckAt = ProcessInfo.processInfo.systemUptime
         receiverStatus = "Připojuji se k TV na UDP \(port)…"
         let conn = NWConnection(host: .init(target),
                                 port: NWEndpoint.Port(rawValue: UInt16(port))!,
@@ -479,7 +479,7 @@ final class PlayCaptionTV: ObservableObject {
                             }
                             try? await Task.sleep(for: .seconds(3))
                             guard !Task.isCancelled else { break }
-                            if let last = self.lastPong, Date().timeIntervalSince(last) < 9 {
+                            if let last = self.lastPong, (ProcessInfo.processInfo.systemUptime - last) < 9 {
                                 self.receiverConnected = true
                                 self.receiverStatus = "TV spárovaná · spojení aktivní"
                             } else {
@@ -489,8 +489,8 @@ final class PlayCaptionTV: ObservableObject {
                                 // unavailable. Discover a new port without
                                 // invalidating the existing authenticated token.
                                 if let checked = self.portCheckAt,
-                                   Date().timeIntervalSince(checked) > 12 {
-                                    self.portCheckAt = Date()
+                                   (ProcessInfo.processInfo.systemUptime - checked) > 12 {
+                                    self.portCheckAt = ProcessInfo.processInfo.systemUptime
                                     self.scheduleReceiverReconnect(conn, target: target)
                                 }
                             }
@@ -539,7 +539,7 @@ final class PlayCaptionTV: ObservableObject {
                         self.receiverSupportsAdaptiveZones = true
                         self.receiverSupportsZones = true
                         self.pendingPingNonce = nil
-                        self.lastPong = Date()
+                        self.lastPong = ProcessInfo.processInfo.systemUptime
                         self.receiverRetrySeconds = 3
                         self.receiverReconnectTask?.cancel()
                         self.receiverReconnectTask = nil

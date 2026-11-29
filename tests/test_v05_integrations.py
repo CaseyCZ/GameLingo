@@ -1722,6 +1722,16 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("stopSelf()", recovery)
         self.assertIn("s = protect_xbox_recovery(s)", code(TOOLS/"wire_gamelingo_languages.py"))
 
+    def test_tv_receiver_heartbeat_uses_monotonic_time(self):
+        ios = code(IOS/"PlayCaptionTV.swift")
+        self.assertIn("private var lastPong: TimeInterval?", ios)
+        self.assertIn("private var portCheckAt: TimeInterval?", ios)
+        for stamp in ("pong", "last", "checked"):
+            self.assertIn("ProcessInfo.processInfo.systemUptime - " + stamp, ios)
+            self.assertNotIn("Date().timeIntervalSince(" + stamp + ")", ios)
+        self.assertIn("self.lastPong = ProcessInfo.processInfo.systemUptime", ios)
+        self.assertEqual(ios.count("portCheckAt = ProcessInfo.processInfo.systemUptime"), 2)
+
     def test_point15_receiver_reconnect_keeps_auth_and_session_generation(self):
         ios = code(IOS/"PlayCaptionTV.swift")
         self.assertIn("self.receiverGeneration == generation", ios)

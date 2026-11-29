@@ -121,7 +121,7 @@ jobs:
 
           - iOS (IPA k vlastnímu podepsání), Android a Google TV (APK).
           - Aktualizace v aplikaci, nastavitelné OCR oblasti, profily a slovníky.
-          - Testovací vydání; fyzické a licenční ověření není dokončeno. Párování jen v důvěryhodné domácí síti (nešifrovaný přenos).
+          - Testovací vydání; fyzické a licenční ověření není dokončeno. Používej důvěryhodnou domácí síť. Spárovaný přenos obsahu titulků používá AES-GCM; volitelný starší režim přijímače není šifrovaný.
 
           [Zdrojový kód](https://github.com/$REPO/tree/$BUILD_SOURCE) · [Licence a původ](https://github.com/$REPO/blob/$BUILD_SOURCE/ATTRIBUTION.md)
           EOF
