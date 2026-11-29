@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private List<Zone> zones=[];
     private readonly List<Overlay> overlays=[];
     private CancellationTokenSource? session;
+    private CancellationTokenSource? updateSession;
     private Forms.NotifyIcon? tray;
     private nint hwnd;
     private bool ready, hotkey, closing, storageOk=true;
@@ -59,7 +60,7 @@ public partial class MainWindow : Window
             tray.ContextMenuStrip=menu;
         };
         StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&tray!=null)Hide();};
-        Closing+=(_,_)=>{closing=true;Stop();if(hotkey)Native.UnregisterHotKey(hwnd,1);if(tray!=null){tray.Visible=false;tray.Dispose();}};
+        Closing+=(_,_)=>{closing=true;updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,1);if(tray!=null){tray.Visible=false;tray.Dispose();}};
     }
     private nint WindowMessage(nint h,int message,nint w,nint l,ref bool handled)
     {
@@ -88,7 +89,8 @@ public partial class MainWindow : Window
         GlossaryLabel.Text=T("Slovník: originál | chybný překlad | správný překlad","Glossary: original | wrong translation | corrected translation","Slovník: originál | chybný preklad | správny preklad");
         ConsentText.Text=T("Povolím odesílat OCR text a jazyky službě Google přes HTTPS. Nesnímej citlivý obsah.","Allow OCR text and language codes to be sent to Google over HTTPS. Avoid sensitive content.","Povolím odosielať OCR text a jazyky službe Google cez HTTPS. Nesnímaj citlivý obsah.");
         StartButton.Content=T("▶ Spustit překlad","▶ Start translation","▶ Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");
-        ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");Updates.Content=T("Vydání na GitHubu","GitHub releases","Vydania na GitHube");
+        ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");Updates.Content=T("Zkontrolovat aktualizace","Check for updates","Skontrolovať aktualizácie");
+        ReleasesButton.Content=T("Historie vydání","Release history","História vydaní");
         Help.Text=T("Ctrl+Alt+F8 zastaví překlad. Používej okno nebo borderless fullscreen. Snímaná oblast nesmí překrývat titulky.","Ctrl+Alt+F8 stops translation. Use windowed or borderless fullscreen. Capture regions must not overlap subtitle regions.","Ctrl+Alt+F8 zastaví preklad. Použi okno alebo borderless fullscreen. Snímaná oblasť nesmie prekrývať titulky.");
         RefreshZones(ZoneList.SelectedIndex);
     }
@@ -160,7 +162,7 @@ public partial class MainWindow : Window
     }
     private async void DetectClicked(object s,RoutedEventArgs e)
     {
-        if(session!=null||Display.SelectedItem is not CaptureSource source||ZoneList.SelectedIndex<0)return;
+        if(session!=null||updateSession!=null||Display.SelectedItem is not CaptureSource source||ZoneList.SelectedIndex<0)return;
         if(GameLanguage.SelectedItem is not string language)return;
         int index=ZoneList.SelectedIndex;bool useGpu=GpuCapture.IsChecked==true;
         var initial=source.Bounds();
@@ -211,7 +213,7 @@ public partial class MainWindow : Window
     private static bool Overlap(Region a,Region b)=>a.X<b.X+b.W&&b.X<a.X+a.W&&a.Y<b.Y+b.H&&b.Y<a.Y+a.H;
     private async void StartClicked(object s,RoutedEventArgs e)
     {
-        if(session!=null)return;
+        if(session!=null||updateSession!=null)return;
         if(!hotkey){Status.Text=T("Klávesová zkratka je obsazená.","Stop hotkey unavailable.","Klávesová skratka je obsadená.");return;}
         if(Consent.IsChecked!=true){Status.Text=T("Nejprve povol online překlad.","Allow online translation first.","Najprv povoľ online preklad.");return;}
         if(Display.SelectedItem is not CaptureSource source)return;
@@ -296,8 +298,42 @@ public partial class MainWindow : Window
             await Task.Delay(profile.Automatic?180:300,token);
         }
     }
-    private void Stop(){session?.Cancel();foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
+    private void Stop(){updateSession?.Cancel();session?.Cancel();foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
     private void StopClicked(object s,RoutedEventArgs e)=>Stop();
     private void ClearClicked(object s,RoutedEventArgs e){memory.Clear();Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
-    private void UpdatesClicked(object s,RoutedEventArgs e)=>Process.Start(new ProcessStartInfo("https://github.com/CaseyCZ/GameLingo/releases"){UseShellExecute=true});
+    private async void UpdatesClicked(object s,RoutedEventArgs e)
+    {
+        if(session!=null||updateSession!=null)return;
+        using var cts=new CancellationTokenSource();updateSession=cts;
+        Updates.IsEnabled=false;StartButton.IsEnabled=false;Options.IsEnabled=false;StopButton.IsEnabled=true;
+        try{
+            var assembly=typeof(MainWindow).Assembly.GetName().Version??new Version(0,0,0);
+            var current=new Version(assembly.Major,assembly.Minor,Math.Max(0,assembly.Build));
+            Status.Text=T("Hledám aktualizace…","Checking for updates…","Hľadám aktualizácie…");
+            using var updater=new WindowsUpdater();
+            var update=await updater.CheckAsync(current,cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if(update==null){
+                Status.Text=T("Novější ověřitelná Windows verze není dostupná.","No newer verifiable Windows release available.","Novšia overiteľná verzia Windows nie je dostupná.");
+                return;
+            }
+            if(MessageBox.Show(T("Nová verze "+update.Version+". Stáhnout instalátor? Vydání je testovací a instalátor může být nepodepsaný.",
+                "New version "+update.Version+". Download installer? This is a test release and the installer may be unsigned.",
+                "Nová verzia "+update.Version+". Stiahnuť inštalátor? Vydanie je testovacie a inštalátor môže byť nepodpísaný."),
+                "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            cts.Token.ThrowIfCancellationRequested();
+            var progress=new Progress<int>(percent=>{if(!closing&&updateSession==cts)Status.Text=T("Stahuji: ","Downloading: ","Sťahujem: ")+percent+" %";});
+            var file=await updater.DownloadAsync(update,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","Updates"),progress,cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            Status.Text=T("Staženo, SHA-256 ověřeno. Instalaci spusť ručně.","Downloaded; SHA-256 verified. Run the installer manually.","Stiahnuté, SHA-256 overené. Inštaláciu spusti ručne.");
+            if(MessageBox.Show(T("Integrita souboru ověřena. Podpis vydavatele tím není potvrzen. Otevřít složku instalátoru?",
+                "File integrity verified. This does not verify the publisher signature. Open installer folder?",
+                "Integrita súboru overená. Podpis vydavateľa tým nie je potvrdený. Otvoriť priečinok inštalátora?"),
+                "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Information)==MessageBoxResult.Yes)
+                Process.Start(new ProcessStartInfo(Path.GetDirectoryName(file)!){UseShellExecute=true});
+        }catch(OperationCanceledException){if(!closing)Status.Text=T("Aktualizace zrušena nebo vypršel čas.","Update cancelled or timed out.","Aktualizácia zrušená alebo vypršal čas.");}
+        catch(Exception ex){if(!closing)Status.Text=T("Aktualizace selhala: ","Update failed: ","Aktualizácia zlyhala: ")+ex.GetType().Name;}
+        finally{updateSession=null;if(!closing){Updates.IsEnabled=true;StartButton.IsEnabled=true;Options.IsEnabled=true;StopButton.IsEnabled=false;}}
+    }
+    private void ReleasesClicked(object s,RoutedEventArgs e)=>Process.Start(new ProcessStartInfo("https://github.com/CaseyCZ/GameLingo/releases"){UseShellExecute=true});
 }

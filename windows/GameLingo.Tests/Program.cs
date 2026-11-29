@@ -47,6 +47,26 @@ Check(detected is {Valid:true} && detected.X<.31 && detected.Y<.74 && detected.Y
 Check(SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[hud],[hud]})==null,"Edge HUD accepted");
 Check(SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[dialogA],[]})==null,"Single sample accepted");
 Check(SubtitleDetector.Suggest(new IReadOnlyList<TextLine>[] {[dialogA with{Confidence=20}],[dialogB with{Confidence=20}]})==null,"Low confidence accepted");
+var installer=Encoding.UTF8.GetBytes("test only, not executable");
+var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(installer)).ToLowerInvariant();
+string tag="v0.5.13-test-1234abcd-r123";
+string url="https://github.com/CaseyCZ/GameLingo/releases/download/"+tag+"/"+WindowsUpdate.AssetName;
+string json=System.Text.Json.JsonSerializer.Serialize(new[]{new{draft=false,tag_name=tag,assets=new[]{new{name=WindowsUpdate.AssetName,state="uploaded",digest="sha256:"+hash,browser_download_url=url,size=installer.Length}}}});
+var update=WindowsUpdater.Select(json,new Version(0,5,12));
+Check(update is {Valid:true},"Valid new release not selected");
+Check(WindowsUpdater.Select(json,new Version(0,5,13))==null,"Same version selected");
+Check(WindowsUpdater.Select(json,new Version(0,5,14))==null,"Downgrade selected");
+Check(WindowsUpdater.Select(json.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong repository accepted");
+Check(WindowsUpdater.Select(json.Replace("sha256:","md5:"),new Version(0,5,12))==null,"Invalid digest algorithm accepted");
+Check(WindowsUpdater.Select(json.Replace("\"draft\":false","\"draft\":true"),new Version(0,5,12))==null,"Draft accepted");
+Check(!WindowsUpdater.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com.attacker.invalid/file")),"Untrusted redirect accepted");
+Check(!WindowsUpdater.AllowedRedirect(new Uri("http://release-assets.githubusercontent.com/file")),"Insecure redirect accepted");
+Check(WindowsUpdater.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com/file?token=test")),"GitHub CDN rejected");
+using(var input=new MemoryStream(installer)){
+    await WindowsUpdater.VerifyAsync(input,installer.Length,hash,CancellationToken.None);
+    try{await WindowsUpdater.VerifyAsync(input,installer.Length,new string('0',64),CancellationToken.None);throw new Exception("Tampered installer accepted");}catch(InvalidDataException){}
+    try{await WindowsUpdater.VerifyAsync(input,installer.Length+1,hash,CancellationToken.None);throw new Exception("Invalid installer size accepted");}catch(InvalidDataException){}
+}
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

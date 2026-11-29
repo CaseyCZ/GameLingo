@@ -31,6 +31,7 @@
   </StackPanel>
   <UniformGrid Columns="2"><Button x:Name="StartButton" Click="StartClicked" Background="#155D91" FontWeight="Bold"/><Button x:Name="StopButton" Click="StopClicked" IsEnabled="False"/></UniformGrid>
   <UniformGrid Columns="2"><Button x:Name="ClearCache" Click="ClearClicked"/><Button x:Name="Updates" Click="UpdatesClicked"/></UniformGrid>
+  <Button x:Name="ReleasesButton" Click="ReleasesClicked"/>
   <TextBlock x:Name="Status" Foreground="#A5B4FC" Margin="0,10,0,0"/>
   <TextBlock x:Name="Help" Foreground="#94A3B8" Margin="0,10,0,0"/>
  </StackPanel></ScrollViewer>
