@@ -593,6 +593,7 @@ public partial class MainWindow : Window
             while(!token.IsCancellationRequested){
                 var bounds=source.Bounds();if(bounds.IsEmpty)throw new UiError(T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný."));
                 if(!SourceValid(bounds)){
+                    if(liveRuntimeTest)LiveTrace($"standard invalid source: focus={Native.GetForegroundWindow()==source.Handle}; boundsMatch={source.Bounds()==bounds}");
                     if(previous!=Rectangle.Empty){Reset();previous=Rectangle.Empty;}
                     Render(Rectangle.Empty);await Task.Delay(250,token);continue;
                 }
@@ -605,6 +606,7 @@ public partial class MainWindow : Window
                 string? raw=capture.Read(rect,profile.Automatic);
                 token.ThrowIfCancellationRequested();
                 if(priorBackend!=capture.Backend)Dispatcher.Invoke(()=>{OcrState.Text=capture.Backend.Split('·')[1].Trim();Status.Text=capture.Backend;});
+                if(liveRuntimeTest)LiveTrace($"standard OCR {FixtureKind(raw)}; focus={Native.GetForegroundWindow()==source.Handle}; displayed={FixtureKind(states[i].Displayed)}");
                 if(raw==null||!SourceValid(bounds)){
                     Reset();previous=Rectangle.Empty;Render(Rectangle.Empty);
                     await Task.Delay(180,token);continue;

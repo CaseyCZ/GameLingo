@@ -55,6 +55,7 @@ internal sealed class DesktopGpuCapture : IDisposable
         if(result.Success){
             try{
                 using(resource){
+                    MainWindow.LiveTrace($"DXGI acquire: protected={info.ProtectedContentMaskedOut}; version={FrameVersion}; region={region.Width}x{region.Height}");
                     if(info.ProtectedContentMaskedOut){ResetFrame();return null;}
                     using var source=resource.QueryInterface<ID3D11Texture2D>();
                     var d=source.Description;
@@ -65,7 +66,7 @@ internal sealed class DesktopGpuCapture : IDisposable
                 }
             }finally{duplication.ReleaseFrame().CheckError();}
         }else if(result.Code!=WaitTimeout){ResetFrame();result.CheckError();}
-        if(!hasFrame||desktop==null)return null;
+        if(!hasFrame||desktop==null){MainWindow.LiveTrace("DXGI no retained frame");return null;}
         if(knownVersion==FrameVersion){unchanged=true;return null;}
         if(staging==null||stagingWidth!=region.Width||stagingHeight!=region.Height){
             staging?.Dispose();staging=null;
@@ -89,6 +90,7 @@ internal sealed class DesktopGpuCapture : IDisposable
                     }
                     }finally{System.Buffers.ArrayPool<byte>.Shared.Return(row,clearArray:true);}
                 }finally{bitmap.UnlockBits(bits);}
+                if(region.Width>20&&region.Height>20){var center=bitmap.GetPixel(region.Width/2,region.Height/2);MainWindow.LiveTrace($"DXGI crop v={FrameVersion}; center={center.R},{center.G},{center.B}");}
                 return bitmap;
             }catch{bitmap.Dispose();throw;}
         }finally{context.Unmap(staging,0);}

@@ -84,6 +84,7 @@ public partial class MainWindow
                 var bounds=source.Bounds();
                 if(bounds.IsEmpty)throw new UiError(T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný."));
                 if(!IsValid(bounds)||!Forms.SystemInformation.VirtualScreen.Contains(bounds)){
+                    if(liveRuntimeTest)LiveTrace($"automatic invalid source: focus={Native.GetForegroundWindow()==source.Handle}; boundsMatch={source.Bounds()==bounds}");
                     if(previous!=Rectangle.Empty)Reset();
                     await Task.Delay(250,token);continue;
                 }
@@ -95,6 +96,7 @@ public partial class MainWindow
                 var frame=retainedFrame;
                 token.ThrowIfCancellationRequested();
                 if(frame==null||!IsValid(bounds)){
+                    if(liveRuntimeTest)LiveTrace($"automatic invalid frame: null={frame==null}; focus={Native.GetForegroundWindow()==source.Handle}");
                     Reset();await Task.Delay(250,token);continue;
                 }
                 var screen=ScreenBounds(bounds);frames++;
@@ -115,7 +117,7 @@ public partial class MainWindow
                     string.Equals(line.Text,Regex.Replace(v.Value.Value.Trim(),@"\s+"," "),StringComparison.OrdinalIgnoreCase)&&
                     !string.Equals(line.Text,v.Key.Text,StringComparison.OrdinalIgnoreCase))))
                     throw new UiError(T("OCR zachytil vlastní překlad. Automatický režim zastaven.","OCR detected its own translation. Automatic mode stopped.","OCR zachytil vlastný preklad. Automatický režim zastavený."));
-                if(liveRuntimeTest)detected=detected.Where(line=>IsLiveFixtureText(line.Text)).ToArray();
+                if(liveRuntimeTest){LiveTrace($"automatic OCR: {string.Join(",",detected.Select(x=>FixtureKind(x.Text)))}; version={gpu.FrameVersion}; focus={Native.GetForegroundWindow()==source.Handle}");detected=detected.Where(line=>IsLiveFixtureText(line.Text)).ToArray();}
                 var stable=tracker.Observe(detected,clock.ElapsedMilliseconds);
                 var observed=tracker.Observed;
                 book.Update(stable,observed);

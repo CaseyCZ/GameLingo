@@ -15,12 +15,20 @@ namespace GameLingo.Windows;
 public partial class MainWindow
 {
     private bool liveRuntimeTest;
+    private static readonly object LiveTraceLock=new();
+    private static bool liveTraceEnabled;
+    internal static void LiveTrace(string message)
+    {
+        if(!liveTraceEnabled)return;
+        lock(LiveTraceLock)File.AppendAllText("GameLingo-live-runtime.txt",DateTime.UtcNow.ToString("HH:mm:ss.fff")+" "+message+"\n");
+    }
+    internal static string FixtureKind(string? value)=>value==null?"null":value.Length==0?"empty":IsLiveFixtureText(value)?value:"other ("+value.Length+" chars)";
     private const string FixtureText="Find the treasure";
     private const string SecondFixtureText="Open the door";
     private static bool IsLiveFixtureText(string text)=>string.Equals(text.Trim(),FixtureText,StringComparison.OrdinalIgnoreCase)||string.Equals(text.Trim(),SecondFixtureText,StringComparison.OrdinalIgnoreCase);
     internal async Task<int> RunLiveRuntimeTest()
     {
-        liveRuntimeTest=true;
+        liveRuntimeTest=true;liveTraceEnabled=true;
         const string report="GameLingo-live-runtime.txt";
         File.WriteAllText(report,"Live Windows VM test: actual WPF window, real capture, OCR, existing translation providers, overlay and removal. Only two exact synthetic phrases may be sent.\n");
         void Record(string line)=>File.AppendAllText(report,line+"\n");
@@ -34,11 +42,11 @@ public partial class MainWindow
             var source=new CaptureSource("Synthetic test fixture",handle,"",(uint)Environment.ProcessId);
             if(source.Bounds().IsEmpty){Record("BLOCKED: synthetic desktop window has no bounds");return 2;}
             foreach(var scenario in new[]{
-                (Name:"Standard GDI / Tesseract",Gpu:false,Auto:false,Replace:false,Tess:true),
+                (Name:"Standard DXGI / separate output",Gpu:true,Auto:false,Replace:false,Tess:false),
                 (Name:"Standard DXGI / replacement",Gpu:true,Auto:false,Replace:true,Tess:false),
                 (Name:"Automatic DXGI / Tesseract",Gpu:true,Auto:true,Replace:false,Tess:true)
             }){
-                string result="FAIL";
+                string result="FAIL";Record("BEGIN "+scenario.Name);
                 try{
                     label.Text=FixtureText;
                     ApplyProfileSettings(new Profile{Name="Synthetic test",Ui="en",Source="en",Target="cs",GpuCapture=scenario.Gpu,FullScreenAutomatic=scenario.Auto,
@@ -69,7 +77,7 @@ public partial class MainWindow
                         if(session==null||!overlays.Any(o=>o.LiveTestVisibleText==visible)){stable=false;break;}
                         await Task.Delay(100);
                     }
-                    if(!stable){Record(scenario.Name+": FAIL – static caption vanished or changed");failures++;continue;}
+                    if(!stable){Record(scenario.Name+": FAIL – static caption vanished or changed after "+watch.ElapsedMilliseconds+" ms; session="+(session!=null)+"; focus="+(Native.GetForegroundWindow()==handle)+"; status="+Status.Text+"; observations="+diagnosticObservations+"; OCR="+diagnosticOcrCalls);failures++;continue;}
                     Record(scenario.Name+": PASS – static caption retained for 7 seconds");
                     label.Text=SecondFixtureText;watch.Restart();
                     string next="";
@@ -94,7 +102,7 @@ public partial class MainWindow
                 }
                 if(session!=null){Record("FAIL: session did not stop");return 1;}
             }
-        }finally{fixture.Close();liveRuntimeTest=false;}
+        }finally{fixture.Close();liveRuntimeTest=false;liveTraceEnabled=false;}
         return failures==0?0:1;
     }
 }
