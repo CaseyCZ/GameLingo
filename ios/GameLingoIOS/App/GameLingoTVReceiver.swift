@@ -98,6 +98,9 @@ final class GameLingoTVReceiver: ObservableObject {
     private var receiverHeartbeatTask: Task<Void, Never>?
     private var receiverReconnectTask: Task<Void, Never>?
     private var receiverRetrySeconds = 3
+    private var addressRecovery: NWConnection?
+    private var addressRecoveryAttempts: [String: TimeInterval] = [:]
+    var onVerifiedAddressChange: ((String, String) -> Bool)?
     private var receiverGeneration = 0
     private var liveReceiverReady = false
     private var liveReceiverTarget = ""
@@ -217,9 +220,12 @@ final class GameLingoTVReceiver: ObservableObject {
                    case .hostPort(let host, _) = connection.endpoint {
                     let device = GameLingoDiscoveredTV(id: parts[1], name: parts[2], ip: host.debugDescription)
                     Task { @MainActor in
-                        if !self.discovered.contains(where: { $0.id == device.id }) {
+                        if let index = self.discovered.firstIndex(where: { $0.id == device.id }) {
+                            if self.discovered[index] != device { self.discovered[index] = device }
+                        } else {
                             self.discovered.append(device)
                         }
+                        self.tryRecoverAddress(device.ip)
                     }
                 }
             }
@@ -396,6 +402,8 @@ final class GameLingoTVReceiver: ObservableObject {
         receiverReconnectTask?.cancel()
         receiverReconnectTask = nil
         receiverGeneration &+= 1
+        addressRecovery?.cancel()
+        addressRecovery = nil
         let generation = receiverGeneration
         receiverHeartbeatTask?.cancel()
         liveReceiver?.cancel()
@@ -440,7 +448,72 @@ final class GameLingoTVReceiver: ObservableObject {
             self.receiverReconnectTask = nil
             if let pong = self.lastPong, (ProcessInfo.processInfo.systemUptime - pong) < 9,
                self.liveReceiverReady { return }
+            if self.listener == nil { self.discover() }
             self.startReceiverHeartbeat()
+            for device in self.discovered { self.tryRecoverAddress(device.ip) }
+        }
+    }
+
+    /// Discovery only supplies candidates. Never move a saved key based on an unsigned announcement.
+    private func tryRecoverAddress(_ candidate: String) {
+        let old = ip.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !receiverConnected, !old.isEmpty, candidate != old,
+              addressRecovery == nil, pairingRequest == nil,
+              onVerifiedAddressChange != nil,
+              let token = ReceiverSecretStore.load(old),
+              ReceiverSecretStore.load(candidate) == nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        addressRecoveryAttempts = addressRecoveryAttempts.filter { now - $0.value < 30 }
+        guard addressRecoveryAttempts[candidate] == nil, addressRecoveryAttempts.count < 16 else { return }
+        addressRecoveryAttempts[candidate] = now
+        let generation = receiverGeneration
+        let pairing = pairingGeneration
+        let nonce = "E1-Z1-2-" + UUID().uuidString
+        let pong = "PONG\t\(receiverID)\t\(nonce)"
+        guard let proof = signature(pong, tokenHex: token),
+              let capability = signature(pong + "|PCZ2E", tokenHex: token) else { return }
+        let expected = Data("PCPAIR1\tPONG\t\(nonce)\t\(proof)\tPCZ2E\t\(capability)".utf8)
+        // Discover the port first. This lookup is not authentication.
+        discoverReceiverPort(candidate) { [weak self] port in
+            guard let self, self.receiverGeneration == generation, self.pairingGeneration == pairing,
+                  self.ip == old, !self.receiverConnected, self.addressRecovery == nil,
+                  ReceiverSecretStore.load(old) == token, ReceiverSecretStore.load(candidate) == nil else { return }
+            let conn = NWConnection(host: .init(candidate), port: NWEndpoint.Port(rawValue: UInt16(port))!, using: .udp)
+            self.addressRecovery = conn
+            conn.stateUpdateHandler = { [weak self, weak conn] state in
+                guard let conn, case .ready = state else { return }
+                Task { @MainActor in
+                    guard let self, self.addressRecovery === conn, self.receiverGeneration == generation,
+                          self.pairingGeneration == pairing, self.ip == old, !self.receiverConnected else { return }
+                    let body = self.freshBody("PING\t\(self.receiverID)\t\(nonce)")
+                    guard let mac = self.signature(body, tokenHex: token) else { return }
+                    conn.receiveMessage { [weak self, weak conn] data, _, _, _ in
+                        Task { @MainActor in
+                            guard let self, let conn, self.addressRecovery === conn else { return }
+                            self.addressRecovery = nil
+                            conn.cancel()
+                            guard data == expected, self.receiverGeneration == generation,
+                                  self.pairingGeneration == pairing, self.ip == old, !self.receiverConnected,
+                                  ReceiverSecretStore.load(old) == token, ReceiverSecretStore.load(candidate) == nil,
+                                  ReceiverSecretStore.save(token, ip: candidate) else { return }
+                            guard self.onVerifiedAddressChange?(old, candidate) == true else {
+                                ReceiverSecretStore.remove(candidate)
+                                return
+                            }
+                            self.ip = candidate
+                            ReceiverSecretStore.remove(old)
+                        }
+                    }
+                    conn.send(content: Data("PCPAIR1\t\(body)\t\(mac)".utf8), completion: .contentProcessed { _ in })
+                }
+            }
+            conn.start(queue: self.queue)
+            Task { @MainActor [weak self, weak conn] in
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, let conn, self.addressRecovery === conn else { return }
+                self.addressRecovery = nil
+                conn.cancel()
+            }
         }
     }
 
