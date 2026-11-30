@@ -533,6 +533,9 @@ final class CaptionAppModel: ObservableObject {
     private var lastChoicesSentAt: Date?
 
     init() {
+        tv.onVerifiedAddressChange = { [weak self] old, new in
+            self?.devices.recoverTelevisionAddress(from: old, to: new) ?? false
+        }
         devices.onOutputChanged = { [weak self] in
             guard let self else { return }
             // Clear the former receiver, not the newly selected television.
