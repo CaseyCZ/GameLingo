@@ -94,3 +94,7 @@ Added Slovak XAML resource dictionary with identical keys and placeholder checks
 ## Installer-only distribution
 
 Per owner request, Windows produces only GameLingo-Windows-x64-Setup.exe. Portable ZIP creation, checksum and packaging expectations are removed on the Windows branch. The staged payload is verified before packaging; reinstall CI compares installed file hashes against the provenance manifest and preserves profile fixtures. The distribution artifact contains only the installer (GitHub Actions itself may wrap the file in a ZIP). Historical artifacts remain unchanged. No public release or Master update.
+
+## Startup crash regression (reported 2026-11-30)
+
+User log showed Python.Runtime.Delegates TypeInitializationException / missing python38.dll on original mode hotkey. Upstream OcrEnginesFactory injected PythonEngineWrapper unconditionally even with EasyOCR disabled; the wrapper constructor initialized native Python. Removed EasyOCR factory branch and dependency for this Windows-only build, defer wrapper native setup until explicit Init, retain legacy configuration format. ProcessingRouter catches and reports service initialization exceptions instead of allowing an unhandled dispatcher failure. Existing smoke path now resolves the actual original and zone services and settings view model without starting capture/network or requiring Python. Pending Windows CI and physical retest; no Master change.

@@ -42,3 +42,5 @@ See THIRD_PARTY.md and RELEASE_GATE.md for distribution blockers. WindowsProvena
 The packaged application opens the new GameLingo control center with custom title bar, navy/purple theme, dashboard and navigation to OCR, profiles, appearance, languages, diagnostics, updates and hotkeys. The original processing router and chat overlay remain intact.
 
 The dashboard now provides quick settings for mode, stability, languages, source and background with explicit save, plus links to profile, region and appearance editors. Source selection is explicit; no automatic monitor fallback.
+
+Windows OCR is the shipped engine; EasyOCR/Python are not bundled. Original mode no longer resolves the Python wrapper just to initialize Windows OCR. Startup smoke now covers construction of the real processing services.

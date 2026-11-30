@@ -5,6 +5,7 @@ internal static class UiText
 {
     private static readonly Dictionary<string,string> Slovak=new()
     {
+        ["Translation could not start: "]="Preklad sa nepodarilo spustiť: ",
         ["Game translation"]="Preklad hier",
         ["Live game subtitles · local OCR"]="Herné titulky v reálnom čase · lokálne OCR",
         ["Translation mode"]="Režim prekladu",

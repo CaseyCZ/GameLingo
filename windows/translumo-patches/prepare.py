@@ -66,16 +66,51 @@ def app(s):
                     ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
                     Translumo.GameLingo.WindowsUpdatePanel.ValidateBuildIdentity();
                     Translumo.GameLingo.OverlaySmoke.Run();
+                    // Reproduce the real startup path from the reported failure:
+                    // resolve the original processing service with no Python folder.
+                    var smokeOcr = _serviceProvider.GetRequiredService<OcrGeneralConfiguration>();
+                    smokeOcr.GetConfiguration<Translumo.OCR.EasyOCR.EasyOCRConfiguration>().Enabled = false;
+                    smokeOcr.GetConfiguration<Translumo.OCR.WindowsOCR.WindowsOCRConfiguration>().Enabled = true;
+                    _serviceProvider.GetRequiredService<TranslationConfiguration>().Translator = Translumo.Translation.Translators.Google;
+                    _serviceProvider.GetRequiredService<TtsConfiguration>().TtsSystem = TTSEngines.None;
+                    _serviceProvider.GetRequiredService<TranslationProcessingService>();
+                    _serviceProvider.GetRequiredService<Translumo.GameLingo.ZoneProcessingService>();
+                    _serviceProvider.GetRequiredService<IProcessingService>();
+                    using (var scope = _serviceProvider.CreateScope())
+                    {
+                        var settingsVm = scope.ServiceProvider.GetRequiredService<SettingsViewModel>();
+                        if (settingsVm.NavigationItems.Count < 8) throw new InvalidOperationException("Missing GameLingo navigation");
+                    }
                     LocalizationManager.ChangeAppCulture(new CultureInfo("cs-CZ"));
                     if (LocalizationManager.GetValue("Str.Navigation.Languages") != "Jazyky") throw new InvalidOperationException("Czech resources failed");
                     LocalizationManager.ChangeAppCulture(new CultureInfo("sk-SK"));
                     if (LocalizationManager.GetValue("Str.Navigation.Appearance") != "Vzhľad" || Translumo.GameLingo.UiText.T("Game translation","Překlad her") != "Preklad hier") throw new InvalidOperationException("Slovak resources failed");
                     Shutdown(0);
                 }
-                catch (Exception) { Shutdown(1); }
+                catch (Exception ex) { _logger.LogError(ex, "GameLingo startup smoke test failed"); Shutdown(1); }
                 return;
             }""")
 edit("src/Translumo/App.xaml.cs", app)
+
+# GameLingo ships no Python runtime. The original factory used to resolve
+# PythonEngineWrapper even when EasyOCR was disabled, causing native load errors.
+def windows_only_factory(s):
+    s = replace(s, "using Translumo.Infrastructure.Python;\n", "")
+    s = replace(s, "using Translumo.OCR.EasyOCR;\n", "")
+    s = replace(s, "        private readonly PythonEngineWrapper _pythonEngine;\n", "")
+    s = replace(s, "LanguageService languageService, PythonEngineWrapper pythonEngine, ILogger<OcrEnginesFactory> logger", "LanguageService languageService, ILogger<OcrEnginesFactory> logger")
+    s = replace(s, "            _pythonEngine = pythonEngine;\n", "")
+    return section(s, "                if (confType == typeof(EasyOCRConfiguration))", "            }\n\n            bool TryRemoveIfDisabled", "")
+edit("src/Translumo.OCR/OcrEnginesFactory.cs", windows_only_factory)
+# Keep legacy configuration/schema and source compatibility, but do not load
+# Python.dll just by resolving its wrapper. It is not used by the shipped OCR factory.
+def lazy_python(s):
+    s = replace(s, '        Runtime.PythonDLL = Path.Combine(Global.PythonPath, "python38.dll");\n        PythonEngine.PythonHome = Global.PythonPath;\n', "")
+    return replace(s, "            PythonEngine.Initialize();", """            if (!File.Exists(Path.Combine(Global.PythonPath, "python38.dll")))
+                throw new InvalidOperationException("Optional EasyOCR Python runtime is not installed.");
+            PythonEngine.PythonHome = Global.PythonPath;
+            PythonEngine.Initialize();""")
+edit("src/Translumo.Infrastructure/Python/PythonEngineWrapper.cs", lazy_python)
 edit("src/Translumo/App.xaml", lambda s: replace(s, '>Translumo</system:String>', '>GameLingo</system:String>'))
 edit("src/Translumo/AssemblyInfo.cs", lambda s: s.replace('"1.1.0"', '"' + VERSION + '"').replace('AssemblyCompany("Translumo")', 'AssemblyCompany("GameLingo")').replace('AssemblyProduct("Translumo")', 'AssemblyProduct("GameLingo")').replace('AssemblyTitle("Translumo")', 'AssemblyTitle("GameLingo (based on Translumo)")'))
 edit("src/Translumo/Configuration/ConfigurationStorage.cs", lambda s: replace(s, "AppDomain.CurrentDomain.FriendlyName.Split('.').First()", 'Path.Combine("GameLingo", "Translumo")'))
