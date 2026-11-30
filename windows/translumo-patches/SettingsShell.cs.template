@@ -16,6 +16,10 @@ namespace Translumo.MVVM.Views
             if(DataContext is SettingsViewModel vm&&Navigation.SelectedItem is INavigationItem item)
                 vm.NavigationItemSelectedCommand.Execute(item);
         }
+        internal void SelectPage(int index)
+        {
+            if(index>=0&&index<Navigation.Items.Count)Navigation.SelectedIndex=index;
+        }
         private void Minimize_Click(object sender,RoutedEventArgs e)=>WindowState=WindowState.Minimized;
         private void Maximize_Click(object sender,RoutedEventArgs e)=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
         private void Close_Click(object sender,RoutedEventArgs e)=>Close();

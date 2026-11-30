@@ -67,11 +67,41 @@ public sealed class ZoneSettings
     }
     public TranslumoZoneOptions Snapshot()=>options with{Zones=new List<ScreenZone>(options.Zones)};
     public bool OriginalHistory=>options.OriginalHistory;
+    private int revision;
+    internal int Revision=>revision;
+    internal Languages SourceLanguage=>languages.TranslateFromLang;
+    internal Languages TargetLanguage=>languages.TranslateToLang;
+    internal void SaveOptions(TranslumoZoneOptions next,CaptureTarget target)
+    {
+        if(invalid)throw new InvalidDataException(UiText.T("Invalid settings preserved: ","Neplatné nastavení zachováno: ")+path);
+        if(!next.Valid||next.Mode==2&&next.Zones.Count==0)
+            throw new InvalidDataException(UiText.T("Select at least one manual zone.","Vyberte alespoň jednu ruční zónu."));
+        if(next.Mode==1&&(target==null||target.Bounds()?.ValidPositioned!=true))
+            throw new InvalidDataException(UiText.T("Select an available capture source.","Vyberte dostupný zdroj snímání."));
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        File.WriteAllText(path+".tmp",JsonSerializer.Serialize(next,new JsonSerializerOptions{WriteIndented=true}));
+        File.Move(path+".tmp",path,true);
+        options=next with{Zones=new List<ScreenZone>(next.Zones)};
+        AutomaticTarget=target;revision++;
+    }
+    internal void SaveQuick(IProcessingService service,int mode,AutomaticOcrStability stability,AutomaticBackground background,
+        CaptureTarget target,Languages from,Languages to)
+    {
+        if(service.IsStarted)throw new InvalidOperationException(UiText.T("Stop translation first.","Nejprve zastavte překlad."));
+        if(mode!=0&&(!Profile.Sources.Contains(languageService.GetLanguageDescriptor(from).IsoCode)||
+            !Profile.Targets.Contains(languageService.GetLanguageDescriptor(to).IsoCode)))
+            throw new InvalidDataException(UiText.T("Select a supported source and target language.","Vyberte podporovaný jazyk hry a překladu."));
+        SaveOptions(Snapshot() with{Mode=mode,Stability=stability,Background=background},target);
+        languages.TranslateFromLang=from;languages.TranslateToLang=to;
+    }
+    internal static CaptureTarget MatchTarget(IEnumerable<CaptureTarget> available,CaptureTarget prior)=>
+        available.FirstOrDefault(x=>prior!=null&&x.Handle==prior.Handle&&x.Monitor==prior.Monitor&&x.ProcessId==prior.ProcessId);
     // Native handles are session-local, never persisted or silently reused across application restarts.
     internal CaptureTarget AutomaticTarget {get;private set;}
     public FrameworkElement CreateEditor(IProcessingService service,ScreenCaptureConfiguration capture)
     {
         var draft=Snapshot();
+        int editorRevision=Revision;
         var root=new StackPanel{Margin=new Thickness(0,8,8,8)};
         root.Resources[typeof(Button)]=GameLingoDashboard.ButtonStyle();
         root.Resources[typeof(TextBlock)]=GameLingoDashboard.TextStyle();
@@ -88,8 +118,7 @@ public sealed class ZoneSettings
             var prior=source.SelectedItem as CaptureTarget??AutomaticTarget;
             var available=CaptureSources.List();
             source.ItemsSource=available;
-            source.SelectedItem=available.FirstOrDefault(x=>prior!=null&&x.Handle==prior.Handle&&x.Monitor==prior.Monitor&&x.ProcessId==prior.ProcessId)
-                ??available.FirstOrDefault(x=>x.Monitor);
+            source.SelectedItem=MatchTarget(available,prior);
         }
         RefreshSources();
         sourcePanel.Children.Add(source);
@@ -221,8 +250,7 @@ public sealed class ZoneSettings
                 LoadOptions(p.Options);languages.TranslateFromLang=Language(p.Source);languages.TranslateToLang=Language(p.Target);ApplyStyle(p.Style);
                 if(p.Executable!=null){
                     RefreshSources();var matches=CaptureSources.List().Where(x=>!x.Monitor&&string.Equals(CaptureSources.Executable(x),p.Executable,StringComparison.OrdinalIgnoreCase)).ToArray();
-                    if(matches.Length==1){source.ItemsSource=CaptureSources.List();source.SelectedItem=matches[0];}
-                    else source.SelectedIndex=-1;
+                    source.SelectedItem=matches.Length==1?MatchTarget((IEnumerable<CaptureTarget>)source.ItemsSource,matches[0]):null;
                 }
                 status.Text=UiText.T("Profile loaded. Select capture source if needed and save options.","Profil načten. Podle potřeby vyberte zdroj a uložte úpravy.");
             }catch(Exception ex){status.Text=ex.Message;}
@@ -262,13 +290,9 @@ public sealed class ZoneSettings
         AddButton(root,UiText.T("Save options","Uložit úpravy"),()=>{
             if(service.IsStarted){status.Text=UiText.T("Stop translation first.","Nejprve zastavte překlad.");return;}
             try{
-                if(invalid)throw new InvalidDataException(UiText.T("Invalid settings preserved: ","Neplatné nastavení zachováno: ")+path);
-                var next=EditorOptions();
-                if(!next.Valid||next.Mode==2&&next.Zones.Count==0)throw new InvalidDataException(UiText.T("Select at least one manual zone.","Vyberte alespoň jednu ruční zónu."));
-                if(next.Mode==1&&source.SelectedItem is not CaptureTarget)throw new InvalidDataException(UiText.T("Select a capture source.","Vyberte zdroj snímání."));
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path+".tmp",JsonSerializer.Serialize(next,new JsonSerializerOptions{WriteIndented=true}));File.Move(path+".tmp",path,true);
-                options=next;AutomaticTarget=source.SelectedItem as CaptureTarget;draft=Snapshot();status.Text=UiText.T("Saved. Start translation with the original hotkey.","Uloženo. Překlad spusťte původní klávesovou zkratkou.");
+                if(editorRevision!=Revision)throw new InvalidOperationException(UiText.T("Settings changed elsewhere. Reopen this section.","Nastavení bylo změněno jinde. Otevřete tuto sekci znovu."));
+                SaveOptions(EditorOptions(),source.SelectedItem as CaptureTarget);
+                editorRevision=Revision;draft=Snapshot();status.Text=UiText.T("Saved. Start translation from the dashboard or with the original hotkey.","Uloženo. Překlad spusťte z hlavní obrazovky nebo původní klávesovou zkratkou.");
             }catch(Exception ex){status.Text=ex.Message;}
         });
         int section=0;
@@ -284,7 +308,16 @@ public sealed class ZoneSettings
             root.Children[root.Children.Count-1].Visibility=section<=1?Visibility.Visible:Visibility.Collapsed;
             if(section==2)RefreshDiagnostics();
         }
-        root.Tag=(Action<int>)(value=>{section=value;Update();});
+        root.Tag=(Action<int>)(value=>{
+            if(editorRevision!=Revision){
+                LoadOptions(Snapshot());
+                source.ItemsSource=CaptureSources.List();
+                source.SelectedItem=MatchTarget((IEnumerable<CaptureTarget>)source.ItemsSource,AutomaticTarget);
+                editorRevision=Revision;
+                status.Text=UiText.T("Loaded current saved options.","Načteno aktuální uložené nastavení.");
+            }
+            section=value;Update();
+        });
         mode.SelectionChanged+=(_,_)=>Update();Update();Refresh();
         return root;
     }

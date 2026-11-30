@@ -40,3 +40,5 @@ Windows-only update channel: windows-vX.Y.Z-test-rRUN / windows-vX.Y.Z-stable-rR
 See THIRD_PARTY.md and RELEASE_GATE.md for distribution blockers. WindowsProvenance.json records staged file hashes and restored package metadata; available notice files are included. Development artifacts are not approved stable/public releases.
 
 The packaged application opens the new GameLingo control center with custom title bar, navy/purple theme, dashboard and navigation to OCR, profiles, appearance, languages, diagnostics, updates and hotkeys. The original processing router and chat overlay remain intact.
+
+The dashboard now provides quick settings for mode, stability, languages, source and background with explicit save, plus links to profile, region and appearance editors. Source selection is explicit; no automatic monitor fallback.
