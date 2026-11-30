@@ -38,3 +38,5 @@ The optional settings panel now stores named game profiles locally (automatic/ma
 Windows-only update channel: windows-vX.Y.Z-test-rRUN / windows-vX.Y.Z-stable-rRUN, checked at startup and in OCR settings. Test build downloads are opt-in by channel setting (test build defaults to test). SHA-256 is verified against GitHub asset metadata before offering the download folder. Run the installer manually after closing GameLingo; use the portable ZIP for portable installations. Public Windows-only publishing is not enabled until the shared release cleanup policy is coordinated. Existing installer ID and user-data location stay unchanged.
 
 See THIRD_PARTY.md and RELEASE_GATE.md for distribution blockers. WindowsProvenance.json records staged file hashes and restored package metadata; available notice files are included. Development artifacts are not approved stable/public releases.
+
+The packaged application opens the new GameLingo control center with custom title bar, navy/purple theme, dashboard and navigation to OCR, profiles, appearance, languages, diagnostics, updates and hotkeys. The original processing router and chat overlay remain intact.

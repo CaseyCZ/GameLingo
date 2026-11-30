@@ -1,0 +1,23 @@
+using System.Windows;
+using System.Windows.Controls;
+using MaterialDesignExtensions.Model;
+using Translumo.MVVM.ViewModels;
+namespace Translumo.MVVM.Views
+{
+    public partial class SettingsView : Window
+    {
+        public SettingsView(){InitializeComponent();}
+        private void Navigation_Loaded(object sender,RoutedEventArgs e)
+        {
+            if(Navigation.SelectedIndex<0&&Navigation.Items.Count>0)Navigation.SelectedIndex=0;
+        }
+        private void Navigation_Changed(object sender,SelectionChangedEventArgs e)
+        {
+            if(DataContext is SettingsViewModel vm&&Navigation.SelectedItem is INavigationItem item)
+                vm.NavigationItemSelectedCommand.Execute(item);
+        }
+        private void Minimize_Click(object sender,RoutedEventArgs e)=>WindowState=WindowState.Minimized;
+        private void Maximize_Click(object sender,RoutedEventArgs e)=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
+        private void Close_Click(object sender,RoutedEventArgs e)=>Close();
+    }
+}

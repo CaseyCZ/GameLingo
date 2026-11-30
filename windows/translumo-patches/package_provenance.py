@@ -26,6 +26,7 @@ def contained(root, relative):
     return p
 
 def inventory(assets_path, publish):
+    publish = publish.resolve()
     assets = json.loads(assets_path.read_text(encoding="utf-8-sig"))
     records = []
     notices = publish / "licenses" / "nuget"

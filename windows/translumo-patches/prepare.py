@@ -49,6 +49,8 @@ def project(s):
         '<ProjectReference Include="..\\Translumo.Processing\\Translumo.Processing.csproj" />\n    <ProjectReference Include="../../../GameLingo.Core/GameLingo.Core.csproj" />')
 
 edit("src/Translumo/Translumo.csproj", project)
+edit("src/Translumo/Translumo.csproj", lambda s: replace(s, "</Project>", '  <ItemGroup><Resource Include="Resources/Icons/GameLingo.png" /></ItemGroup>\n</Project>'))
+shutil.copyfile(ROOT / "android/common/app/src/main/res/drawable-nodpi/logo.png", APP / "Resources/Icons/GameLingo.png")
 
 def app(s):
     s = replace(s, "            CheckIfPathsIsASCII();", "            // No bundled Python runtime in GameLingo.")
@@ -141,6 +143,44 @@ def startup(s):
             _serviceProvider.GetRequiredService<TranslationConfiguration>().Translator = Translumo.Translation.Translators.Google;
             _serviceProvider.GetRequiredService<TtsConfiguration>().TtsSystem = TTSEngines.None;""")
 edit("src/Translumo/App.xaml.cs", startup)
+edit("src/Translumo/App.xaml.cs", lambda s: replace(s, "            _serviceProvider.RegisterUIInputController();", "            _serviceProvider.RegisterUIInputController();\n            chatViewModel.ShowHideSettingsCommand.Execute(null);"))
+edit("src/Translumo/Utils/ThemeManager.cs", lambda s: replace(s, "ChangeAppTheme(GetSystemTheme());", "ChangeAppTheme(AppTheme.Dark);"))
+edit("src/Translumo/Themes/Dark.xaml", lambda s: s.replace("#eaf4f0","#B5C7FF").replace("#2fb98a","#7768FF").replace("#5dcaa5","#A78BFA").replace("#24272e","#10192D").replace("#3a3f48","#24314D").replace("#9fe1cb","#C4B5FD").replace("#2e333c","#273456").replace("#1b1d23","#0C1425"))
+# The original settings view-model and services stay in use; replace only its shell.
+edit("src/Translumo/MVVM/Views/SettingsView.xaml", lambda s: (PATCHES / "SettingsShell.xaml.template").read_text(encoding="utf-8"))
+edit("src/Translumo/MVVM/Views/SettingsView.xaml.cs", lambda s: (PATCHES / "SettingsShell.cs.template").read_text(encoding="utf-8"))
+def settings_vm(s):
+    s = replace(s, "SystemConfiguration systemConfiguration, ILogger<SettingsViewModel> logger)", "SystemConfiguration systemConfiguration, ILogger<SettingsViewModel> logger, Translumo.Processing.IProcessingService processing, Translumo.GameLingo.ZoneSettings options)")
+    a = s.index('            AddNavigationItem(LocalizationManager.GetValue("Str.Navigation.Languages"')
+    b = s.index('\n        }', a)
+    s = s[:a] + """            var dashboard = Translumo.GameLingo.GameLingoDashboard.Create(processing, options);
+            AddNavigationItem(Translumo.GameLingo.UiText.T("Game translation", "Překlad her"), PackIconKind.Ocr, dashboard);
+            AddNavigationItem(Translumo.GameLingo.UiText.T("Game profiles", "Herní profily"), PackIconKind.Ocr, ocrVm, () => ocrVm.ShowSection(1));
+            AddNavigationItem(Translumo.GameLingo.UiText.T("OCR regions", "Oblasti OCR"), PackIconKind.Ocr, ocrVm, () => ocrVm.ShowSection(0));
+            AddNavigationItem(LocalizationManager.GetValue("Str.Navigation.Appearance", false, OnLocalizedValueChanged, this), PackIconKind.PaletteOutline, appearanceVm);
+            AddNavigationItem(LocalizationManager.GetValue("Str.Navigation.Languages", false, OnLocalizedValueChanged, this), PackIconKind.Language, languagesVm);
+            AddNavigationItem(Translumo.GameLingo.UiText.T("Diagnostics", "Diagnostika"), PackIconKind.Ocr, ocrVm, () => ocrVm.ShowSection(2));
+            AddNavigationItem(Translumo.GameLingo.UiText.T("Updates", "Aktualizace"), PackIconKind.Ocr, ocrVm, () => ocrVm.ShowSection(3));
+            AddNavigationItem(LocalizationManager.GetValue("Str.Navigation.HotKeys", false, OnLocalizedValueChanged, this), PackIconKind.KeyboardSettingsOutline, hotkeysVm);
+""" + s[b:]
+    s = replace(s, "PackIconKind icon, object viewModel)", "PackIconKind icon, object viewModel, Action select = null)")
+    s = replace(s, "NavigationItemSelectedCallback = item => viewModel", "NavigationItemSelectedCallback = item => { select?.Invoke(); return viewModel; }")
+    return replace(s, "if (callbackResult?.GetType() != SelectedViewModel?.GetType())", "if (!ReferenceEquals(callbackResult, SelectedViewModel))")
+edit("src/Translumo/MVVM/ViewModels/SettingsViewModel.cs", settings_vm)
+edit("src/Translumo/MVVM/ViewModels/OcrSettingsViewModel.cs", lambda s: replace(s, "public System.Windows.FrameworkElement GameLingoOptions { get; }", """public System.Windows.FrameworkElement GameLingoOptions { get; }
+        public System.Windows.Visibility OriginalControlsVisibility { get; private set; } = System.Windows.Visibility.Visible;
+        public void ShowSection(int section)
+        {
+            OriginalControlsVisibility = section == 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            OnPropertyChanged(nameof(OriginalControlsVisibility));
+            Translumo.GameLingo.ZoneSettings.ShowEditorSection(GameLingoOptions, section);
+        }"""))
+def ocr_sections(s):
+    marker = '<ContentControl Content="{Binding GameLingoOptions}"'
+    a = s.index('<StackPanel HorizontalAlignment="Stretch">') + len('<StackPanel HorizontalAlignment="Stretch">')
+    b = s.index(marker, a)
+    return s[:a] + '<StackPanel Visibility="{Binding OriginalControlsVisibility}">' + s[a:b] + '</StackPanel>\n        ' + s[b:]
+edit("src/Translumo/MVVM/Views/OcrSettingsView.xaml", ocr_sections)
 
 # Preserve the original processing worker, but prevent simultaneous old/new sessions on stop.
 def lifecycle_safe(s):

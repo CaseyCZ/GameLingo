@@ -24,7 +24,14 @@ class ProvenanceTests(unittest.TestCase):
             model.mkdir(parents=True)
             (model / "model.bin").write_bytes(b"example model")
             (publish / "Translumo.exe").write_bytes(b"test")
-            mod.create(assets, publish, "a"*40, 1)
+            import os
+            # Exercise the relative path used by CI, not only absolute temporary paths.
+            old = Path.cwd()
+            try:
+                os.chdir(root)
+                mod.create(Path("project.assets.json"), Path("publish"), "a"*40, 1)
+            finally:
+                os.chdir(old)
             mod.verify(publish)
             report = json.loads((publish / mod.MANIFEST).read_text())
             self.assertEqual(report["packages"][0]["review"], "required")

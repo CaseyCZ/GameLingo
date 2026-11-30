@@ -73,6 +73,8 @@ public sealed class ZoneSettings
     {
         var draft=Snapshot();
         var root=new StackPanel{Margin=new Thickness(0,8,8,8)};
+        root.Resources[typeof(Button)]=GameLingoDashboard.ButtonStyle();
+        root.Resources[typeof(TextBlock)]=GameLingoDashboard.TextStyle();
         root.Children.Add(new TextBlock{Text=UiText.T("GameLingo options","Volitelné úpravy GameLingo"),FontWeight=FontWeights.Bold});
         var mode=new ComboBox{Margin=new Thickness(0,6,0,6),ItemsSource=new[]{
             UiText.T("Original Translumo","Původní Translumo"),
@@ -254,7 +256,8 @@ public sealed class ZoneSettings
             status.Text=UiText.T("Default options loaded; save to apply. Profiles are preserved.","Výchozí úpravy načteny; potvrďte uložením. Profily zůstaly zachovány.");
         });
         root.Children.Add(profilePanel);
-        root.Children.Add(WindowsUpdatePanel.Create(service));
+        var updatePanel=WindowsUpdatePanel.Create(service);
+        root.Children.Add(updatePanel);
         root.Children.Add(status);
         AddButton(root,UiText.T("Save options","Uložit úpravy"),()=>{
             if(service.IsStarted){status.Text=UiText.T("Stop translation first.","Nejprve zastavte překlad.");return;}
@@ -268,9 +271,26 @@ public sealed class ZoneSettings
                 options=next;AutomaticTarget=source.SelectedItem as CaptureTarget;draft=Snapshot();status.Text=UiText.T("Saved. Start translation with the original hotkey.","Uloženo. Překlad spusťte původní klávesovou zkratkou.");
             }catch(Exception ex){status.Text=ex.Message;}
         });
-        void Update(){optional.Visibility=mode.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;sourcePanel.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;history.IsEnabled=mode.SelectedIndex==0;diagnosticPanel.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;}
+        int section=0;
+        var mainControls=root.Children.Cast<UIElement>().Where(x=>x!=profilePanel&&x!=diagnosticPanel&&x!=updatePanel&&x!=status&&x!=root.Children[root.Children.Count-1]).ToArray();
+        void Update(){
+            foreach(var child in mainControls)child.Visibility=section==0?Visibility.Visible:Visibility.Collapsed;
+            optional.Visibility=section==0&&mode.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;
+            sourcePanel.Visibility=section==0&&mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
+            history.IsEnabled=mode.SelectedIndex==0;
+            profilePanel.Visibility=section==1?Visibility.Visible:Visibility.Collapsed;
+            diagnosticPanel.Visibility=section==2?Visibility.Visible:Visibility.Collapsed;
+            updatePanel.Visibility=section==3?Visibility.Visible:Visibility.Collapsed;
+            root.Children[root.Children.Count-1].Visibility=section<=1?Visibility.Visible:Visibility.Collapsed;
+            if(section==2)RefreshDiagnostics();
+        }
+        root.Tag=(Action<int>)(value=>{section=value;Update();});
         mode.SelectionChanged+=(_,_)=>Update();Update();Refresh();
         return root;
+    }
+    internal static void ShowEditorSection(FrameworkElement editor,int section)
+    {
+        if(editor.Tag is Action<int> change)change(section);
     }
     internal static System.Drawing.RectangleF ToRectangle(ScreenRect r)=>new(r.X,r.Y,r.Width,r.Height);
 }
