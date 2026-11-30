@@ -75,7 +75,10 @@ internal class GameLingoAutomaticTracker {
             val conflicting = observed.filter { it.block.rect.overlaps(old.block.rect) }
             if (conflicting.any { it.confirmed }) continue
             if (conflicting.isNotEmpty()) {
-                next += old.copy(missingSince=old.missingSince ?: now)
+                val since = old.missingSince ?: now
+                // A single bad read is harmless. Repeated different, unconfirmed
+                // readings must not keep a stale translation alive indefinitely.
+                if (now-since < 3000L) next += old.copy(missingSince=since)
                 continue
             }
             val since = old.missingSince

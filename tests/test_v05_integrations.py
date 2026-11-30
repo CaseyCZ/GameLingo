@@ -2660,6 +2660,17 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('it.equals(value, ignoreCase = true)', glossary)
         self.assertNotIn('page?.dismiss();choose(index)', glossary)
 
+    def test_automatic_conflict_grace_and_unchanged_frame_readback(self):
+        android = code(TOOLS/"GameLingoAutomaticTracker.kt")
+        ios = code(IOS/"AutomaticBlockTracker.swift")
+        self.assertIn("now-since < 3000L", android)
+        self.assertIn("now - since < 3.0", ios)
+        capture = code(ROOT/"windows/GameLingo.Windows/DesktopGpuCapture.cs")
+        self.assertLess(capture.index("if(knownVersion==FrameVersion)"), capture.index("context!.CopySubresourceRegion"))
+        runtime = code(ROOT/"windows/GameLingo.Windows/AutomaticMode.cs")
+        self.assertIn("gpu.Read(bounds,retainedFrame==null?-1:lastVersion,out bool unchanged)", runtime)
+        self.assertIn("retainedFrame?.Dispose();retainedFrame=null;", runtime)
+
     def test_profile_storage_blocks_corrupt_replacement(self):
         model = code(IOS/"GameLingoIOSApp.swift")
         self.assertIn("guard gameProfileStorageValid else { return false }", model)

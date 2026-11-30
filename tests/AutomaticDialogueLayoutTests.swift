@@ -117,6 +117,21 @@ import CoreGraphics
         precondition(tracker.tracks.count == 4) // elapsed time is not a new OCR observation
         tracker.observe(zone: zone, blocks: [], now: 4.9)
         precondition(tracker.tracks.count == 1 && tracker.tracks[0].zone == other)
+        var conflictingTracker = AutomaticBlockTracker()
+        conflictingTracker.observe(zone: zone, blocks: [nearBlock("Original quest")], now: 1)
+        conflictingTracker.observe(zone: zone, blocks: [nearBlock("Original quest")], now: 2)
+        let staleID = conflictingTracker.tracks[0].id
+        conflictingTracker.observe(zone: zone, blocks: [nearBlock("Changed quest A")], now: 3)
+        conflictingTracker.observe(zone: zone, blocks: [nearBlock("Changed quest B")], now: 4)
+        conflictingTracker.observe(zone: zone, blocks: [nearBlock("Changed quest C")], now: 5)
+        precondition(conflictingTracker.tracks.contains { $0.id == staleID })
+        conflictingTracker.expire(now: 6)
+        precondition(conflictingTracker.tracks.contains { $0.id == staleID })
+        conflictingTracker.observe(zone: zone, blocks: [nearBlock("Changed quest D")], now: 6)
+        precondition(!conflictingTracker.tracks.contains { $0.id == staleID })
+        precondition(!conflictingTracker.tracks.contains { $0.confirmed })
+        conflictingTracker.observe(zone: zone, blocks: [nearBlock("Changed quest D")], now: 7)
+        precondition(conflictingTracker.tracks.count == 1 && conflictingTracker.tracks[0].confirmed)
         var textTracker = AutomaticBlockTracker()
         func withText(_ text: String) -> AutomaticDialogueLayout.Block {
             .init(text: text, rect: styled.rect, layout: styled.layout)

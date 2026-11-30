@@ -44,8 +44,12 @@ internal sealed class DesktopGpuCapture : IDisposable
             throw new NotSupportedException("DXGI requires one display containing the entire source. Choose GDI if necessary.");
         }catch{Dispose();throw;}
     }
-    public Bitmap? Read(Rectangle region)
+    public Bitmap? Read(Rectangle region)=>Read(region,-1,out _);
+    // The automatic worker may retain its last bitmap for this exact region.
+    // A DXGI wait timeout with a still-valid frame is not a lost source.
+    public Bitmap? Read(Rectangle region,long knownVersion,out bool unchanged)
     {
+        unchanged=false;
         if(!outputBounds.Contains(region))throw new InvalidOperationException("Source moved outside selected display.");
         var result=duplication!.AcquireNextFrame(16,out var info,out var resource);
         if(result.Success){
@@ -62,6 +66,7 @@ internal sealed class DesktopGpuCapture : IDisposable
             }finally{duplication.ReleaseFrame().CheckError();}
         }else if(result.Code!=WaitTimeout){ResetFrame();result.CheckError();}
         if(!hasFrame||desktop==null)return null;
+        if(knownVersion==FrameVersion){unchanged=true;return null;}
         if(staging==null||stagingWidth!=region.Width||stagingHeight!=region.Height){
             staging?.Dispose();staging=null;
             staging=device!.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm,(uint)region.Width,(uint)region.Height,

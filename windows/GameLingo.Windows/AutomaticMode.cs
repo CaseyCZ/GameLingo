@@ -66,6 +66,7 @@ public partial class MainWindow
         var patches=new Dictionary<PositionedText,(ScreenRect Area,string Fingerprint,BackgroundPatch Patch)>(ReferenceEqualityComparer.Instance);
         long lastVersion=-1,frames=0,ocrReads=0,ocrMilliseconds=0,patchReads=0;
         string fingerprint="";
+        Bitmap? retainedFrame=null;
         IReadOnlyList<PositionedText> priorStable=Array.Empty<PositionedText>();
         var visible=new Dictionary<PositionedText,(Overlay Window,string Value)>(ReferenceEqualityComparer.Instance);
         Task<string>? pending=null;
@@ -80,6 +81,7 @@ public partial class MainWindow
         }
         void Reset(){
             ClearVisible();tracker=new(stability,compare);book.ClearLive();gpu.ResetFrame();previous=Rectangle.Empty;
+            retainedFrame?.Dispose();retainedFrame=null;
             frameMemo.Clear();patches.Clear();lastVersion=-1;fingerprint="";priorStable=Array.Empty<PositionedText>();
         }
         Dispatcher.Invoke(()=>{
@@ -97,7 +99,11 @@ public partial class MainWindow
                     await Task.Delay(250,token);continue;
                 }
                 if(bounds!=previous){Reset();previous=bounds;}
-                using var frame=gpu.Read(bounds);
+                var nextFrame=gpu.Read(bounds,retainedFrame==null?-1:lastVersion,out bool unchanged);
+                if(!unchanged){
+                    retainedFrame?.Dispose();retainedFrame=nextFrame;
+                }
+                var frame=retainedFrame;
                 token.ThrowIfCancellationRequested();
                 if(frame==null||!IsValid(bounds)){
                     Reset();await Task.Delay(250,token);continue;
@@ -162,6 +168,7 @@ public partial class MainWindow
                 await Task.Delay(pacing.DelayMs(clock.ElapsedMilliseconds-started,changed),token);
             }
         }finally{
+            retainedFrame?.Dispose();
             if(pending!=null){try{await pending;}catch(Exception){}}
             ClearVisible();
             // No captured text or pixels in diagnostics. Useful for comparison on a real gaming PC.

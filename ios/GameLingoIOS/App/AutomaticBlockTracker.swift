@@ -137,8 +137,13 @@ struct AutomaticBlockTracker {
             // Preserve the last translated block until the new reading repeats.
             if conflicting.contains(where: { $0.confirmed }) { continue }
             if !conflicting.isEmpty {
-                old.missingSince = old.missingSince ?? now
-                tracks.append(old)
+                let since = old.missingSince ?? now
+                // Allow confirmation even at the slow cadence, but never keep
+                // a stale block forever during continuously conflicting reads.
+                if now - since < 3.0 {
+                    old.missingSince = since
+                    tracks.append(old)
+                }
                 continue
             }
             if let since = old.missingSince {

@@ -180,6 +180,27 @@ class GameLingoAutomaticTrackerTest {
         strong.observe("A",listOf(AutoBlock(a,r)),300,GameLingoAutomaticTracker.Stability.STABLE)
         assertTrue(strong.tracks.single().confirmed)
     }
+    @Test fun inconsistentReplacementsDoNotKeepStaleCaptionForever(){
+        val tracker=GameLingoAutomaticTracker()
+        val r=AutoRect(.2f,.2f,.8f,.3f)
+        fun observe(text:String,now:Long)=tracker.observe("A",listOf(AutoBlock(text,r)),now)
+        observe("Original quest",100)
+        observe("Original quest",200)
+        val id=tracker.tracks.single().id
+        observe("Changed quest A",300)
+        observe("Changed quest B",1000)
+        observe("Changed quest C",2000)
+        assertTrue(tracker.tracks.any{it.id==id})
+        // Clock alone is not an OCR observation.
+        tracker.expire(3300)
+        assertTrue(tracker.tracks.any{it.id==id})
+        observe("Changed quest D",3300)
+        assertFalse(tracker.tracks.any{it.id==id})
+        assertTrue(tracker.tracks.none{it.confirmed})
+        observe("Changed quest D",3500)
+        assertEquals("Changed quest D",tracker.tracks.single().block.text)
+        assertTrue(tracker.tracks.single().confirmed)
+    }
     @Test fun changedTextCannotReuseTranslation(){
         val t=GameLingoAutomaticTracker()
         val r=AutoRect(.2f,.2f,.4f,.3f)
