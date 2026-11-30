@@ -56,13 +56,15 @@ class NativeCandidateTests(unittest.TestCase):
         main = code(ROOT/".github/workflows/audit-0.5-ci.yml")
         push = main.split("  push:", 1)[1].split("  pull_request:", 1)[0]
         self.assertNotIn("feature/independence", push)
-        for platform in ("ios", "android", "tv"):
-            self.assertIn("inputs.platform == '" + platform + "'", main)
-        self.assertIn("inputs.platform == 'all'", main)
+        for platform in ("ios", "android", "tv", "windows"):
+            self.assertIn("needs.scope.outputs." + platform + " == 'true'", main)
+        native = main.split("  ps_native_rebuild:", 1)[1].split("  ios:", 1)[0]
+        self.assertIn("needs.scope.outputs.android == 'true' || needs.scope.outputs.tv == 'true'", native)
+        self.assertIn("needs: scope", native)
         self.assertFalse((ROOT/".github/workflows/ps-native-candidate.yml").exists())
         self.assertFalse((ROOT/".github/workflows/import-android-base.yml").exists())
         job = main.split("  ps_native_rebuild:", 1)[1].split("  ios:", 1)[0]
         self.assertNotIn("assembleDebug", job)
         self.assertNotIn("xcodebuild", job)
-        self.assertEqual(main.count("needs: [quick, ps_native_rebuild]"), 2)
+        self.assertEqual(main.count("needs: [scope, quick, ps_native_rebuild]"), 2)
         self.assertEqual(main.count("stage_ps_native.py upstream"), 2)
