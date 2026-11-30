@@ -60,7 +60,7 @@ class NativeCandidateTests(unittest.TestCase):
             self.assertIn("needs.scope.outputs." + platform + " == 'true'", main)
         native = main.split("  ps_native_rebuild:", 1)[1].split("  ios:", 1)[0]
         self.assertIn("needs.scope.outputs.android == 'true' || needs.scope.outputs.tv == 'true'", native)
-        self.assertIn("needs: scope", native)
+        self.assertIn("needs: [scope, quick]", native)
         self.assertFalse((ROOT/".github/workflows/ps-native-candidate.yml").exists())
         self.assertFalse((ROOT/".github/workflows/import-android-base.yml").exists())
         job = main.split("  ps_native_rebuild:", 1)[1].split("  ios:", 1)[0]
@@ -68,3 +68,5 @@ class NativeCandidateTests(unittest.TestCase):
         self.assertNotIn("xcodebuild", job)
         self.assertEqual(main.count("needs: [scope, quick, ps_native_rebuild]"), 2)
         self.assertEqual(main.count("stage_ps_native.py upstream"), 2)
+        quick = main.split("  quick:", 1)[1].split("  ps_native_rebuild:", 1)[0]
+        self.assertIn("test_ps_native_candidate.py", quick)
