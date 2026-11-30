@@ -85,6 +85,22 @@ def app(s):
                     {
                         var settingsVm = scope.ServiceProvider.GetRequiredService<SettingsViewModel>();
                         if (settingsVm.NavigationItems.Count < 8) throw new InvalidOperationException("Missing GameLingo navigation");
+                        var shell = new Translumo.MVVM.Views.SettingsView { DataContext = settingsVm, ShowActivated = false };
+                        try
+                        {
+                            shell.Show();
+                            shell.UpdateLayout();
+                            for (int page = 0; page < settingsVm.NavigationItems.Count; page++)
+                            {
+                                shell.SelectPage(page);
+                                shell.UpdateLayout();
+                            }
+                            shell.SelectPage(0);
+                            shell.Width = 900;
+                            shell.UpdateLayout();
+                            if (shell.ActualWidth < 800) throw new InvalidOperationException("Dashboard window layout failed");
+                        }
+                        finally { shell.Close(); }
                     }
                     LocalizationManager.ChangeAppCulture(new CultureInfo("cs-CZ"));
                     if (LocalizationManager.GetValue("Str.Navigation.Languages") != "Jazyky") throw new InvalidOperationException("Czech resources failed");
@@ -131,7 +147,29 @@ def chat_vm(s):
 
 """)
 edit("src/Translumo/MVVM/ViewModels/ChatWindowViewModel.cs", chat_vm)
-edit("src/Translumo/MVVM/Views/ChatWindowView.xaml.cs", lambda s: replace(s, "            this.Activate();", "            // Do not steal keyboard focus from the game."))
+def chat_surface(s):
+    s = replace(s, "            this.Activate();", "            // Do not steal keyboard focus from the game.")
+    s = replace(s, "            InitializeComponent();", """            InitializeComponent();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            timer.Tick += (_, _) => RefreshSurface();
+            Loaded += (_, _) => { RefreshSurface(); timer.Start(); };
+            Closed += (_, _) => timer.Stop();""")
+    return replace(s, "        private void ModelOnChatFirstItemsRemoved", """        private void RefreshSurface()
+        {
+            if (DataContext is not ChatWindowViewModel vm) return;
+            bool settingsOpen = System.Windows.Application.Current.Windows.OfType<SettingsView>().Any(w => w.IsVisible && w.WindowState != WindowState.Minimized);
+            bool hide = settingsOpen || vm.Model.UsesGameLingoOverlay;
+            // Hide only the legacy caption surface, never dispose the tray or its hotkeys.
+            Opacity = hide ? 0 : 1;
+            IsHitTestVisible = !hide;
+            Topmost = !hide;
+            if (hide && ResizeMode != ResizeMode.NoResize) ResizeMode = ResizeMode.NoResize;
+            if (!hide && ResizeMode != ResizeMode.CanResizeWithGrip) ResizeMode = ResizeMode.CanResizeWithGrip;
+        }
+
+        private void ModelOnChatFirstItemsRemoved""")
+edit("src/Translumo/MVVM/Views/ChatWindowView.xaml.cs", lambda s: chat_surface("using System.Linq;\n" + s))
+edit("src/Translumo/MVVM/Views/ChatWindowView.xaml", lambda s: replace(s, '    Width="550"', '    Width="550"\n    Opacity="0"'))
 edit("src/Translumo/MVVM/Views/AboutDialogView.xaml", lambda s: s.replace("https://github.com/ramjke/Translumo/issues/new", "https://github.com/CaseyCZ/GameLingo/issues/new").replace("https://github.com/ramjke/Translumo\"", "https://github.com/CaseyCZ/GameLingo\""))
 edit("src/Translumo/SelectionAreaWindow.xaml.cs", lambda s: replace(s, "            if (_readonlyMode)\n            {\n                CloseDialog(true);\n            }", "            if (_readonlyMode || e.Key == Key.Escape)\n            {\n                CloseDialog(true);\n            }"))
 
@@ -171,7 +209,7 @@ edit("src/Translumo/MVVM/Views/OcrSettingsView.xaml", ocr_view)
 
 # Default chat behavior is untouched unless the opt-in history switch is off.
 def chat_model(s):
-    s = replace(s, "        private int _chatItemsCount;", "        private int _chatItemsCount;\n        private readonly Translumo.GameLingo.ZoneSettings _gameLingoOptions;")
+    s = replace(s, "        private int _chatItemsCount;", "        private int _chatItemsCount;\n        private readonly Translumo.GameLingo.ZoneSettings _gameLingoOptions;\n        public bool UsesGameLingoOverlay => (_translationProcessingService.IsStarted ? _gameLingoOptions.SessionOptions() : _gameLingoOptions.Snapshot()).Mode != 0;")
     s = replace(s, "IProcessingService translationProcessingService)", "IProcessingService translationProcessingService, Translumo.GameLingo.ZoneSettings gameLingoOptions)")
     s = replace(s, "            this._chatItemsCount = 0;", "            this._chatItemsCount = 0;\n            _gameLingoOptions = gameLingoOptions;")
     return replace(s, "            ChatItemAdded?.Invoke(this, new ChatItemAddedEventArgs(text, textType));", "            if (textType == TextTypes.Translation && !_gameLingoOptions.OriginalHistory) ClearAllChatItems();\n            ChatItemAdded?.Invoke(this, new ChatItemAddedEventArgs(text, textType));")
@@ -197,13 +235,13 @@ def settings_vm(s):
     a = s.index('            AddNavigationItem(LocalizationManager.GetValue("Str.Navigation.Languages"')
     b = s.index('\n        }', a)
     s = s[:a] + """            var dashboard = Translumo.GameLingo.GameLingoDashboard.Create(processing, options);
-            AddNavigationItem(Translumo.GameLingo.UiText.T("Game translation", "Překlad her"), PackIconKind.Ocr, dashboard);
-            AddNavigationItem(Translumo.GameLingo.UiText.T("Game profiles", "Herní profily"), PackIconKind.Ocr, ocrVm, () => ocrVm.ShowSection(1));
+            AddNavigationItem(Translumo.GameLingo.UiText.T("Game translation", "Překlad her"), PackIconKind.GamepadVariant, dashboard);
+            AddNavigationItem(Translumo.GameLingo.UiText.T("Game profiles", "Herní profily"), PackIconKind.FolderOutline, ocrVm, () => ocrVm.ShowSection(1));
             AddNavigationItem(Translumo.GameLingo.UiText.T("OCR regions", "Oblasti OCR"), PackIconKind.Ocr, ocrVm, () => ocrVm.ShowSection(0));
             AddNavigationItem(LocalizationManager.GetValue("Str.Navigation.Appearance", false, OnLocalizedValueChanged, this), PackIconKind.PaletteOutline, appearanceVm);
             AddNavigationItem(LocalizationManager.GetValue("Str.Navigation.Languages", false, OnLocalizedValueChanged, this), PackIconKind.Language, languagesVm);
-            AddNavigationItem(Translumo.GameLingo.UiText.T("Diagnostics", "Diagnostika"), PackIconKind.Ocr, ocrVm, () => ocrVm.ShowSection(2));
-            AddNavigationItem(Translumo.GameLingo.UiText.T("Updates", "Aktualizace"), PackIconKind.Ocr, ocrVm, () => ocrVm.ShowSection(3));
+            AddNavigationItem(Translumo.GameLingo.UiText.T("Diagnostics", "Diagnostika"), PackIconKind.ChartLine, ocrVm, () => ocrVm.ShowSection(2));
+            AddNavigationItem(Translumo.GameLingo.UiText.T("Updates", "Aktualizace"), PackIconKind.Update, ocrVm, () => ocrVm.ShowSection(3));
             AddNavigationItem(LocalizationManager.GetValue("Str.Navigation.HotKeys", false, OnLocalizedValueChanged, this), PackIconKind.KeyboardSettingsOutline, hotkeysVm);
 """ + s[b:]
     s = replace(s, "PackIconKind icon, object viewModel)", "PackIconKind icon, object viewModel, Action select = null)")

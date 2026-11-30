@@ -7,7 +7,7 @@
     xmlns:views="clr-namespace:Translumo.MVVM.Views"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
     xmlns:system="clr-namespace:System;assembly=System.Runtime"
-    Title="GameLingo" Width="1120" Height="720" MinWidth="800" MinHeight="520"
+    Title="GameLingo" Width="1280" Height="800" MinWidth="800" MinHeight="520"
     WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
     Background="#0C1425" Foreground="#EDF2FF" FontFamily="Segoe UI" FontSize="14"
     TextElement.Foreground="#EDF2FF" Icon="/Resources/Icons/GameLingo.png">
@@ -70,14 +70,14 @@
                             <StackPanel DockPanel.Dock="Bottom">
                                 <ComboBox ItemsSource="{Binding AvailableLanguages}" SelectedValue="{Binding SystemConfiguration.ApplicationCulture}" SelectedValuePath="Name" DisplayMemberPath="NativeName" Margin="4,8"/>
                                 <Button Content="GameLingo · Info" Command="{Binding AboutDialogOpenedCommand}" Margin="4,8"/>
-                                <TextBlock Text="LOCAL OCR  ·  WINDOWS" Foreground="#93A6CF" FontSize="10" Margin="4,8"/>
+                                <Border Background="#1B2643" BorderBrush="#364872" BorderThickness="1" CornerRadius="8" Padding="10" Margin="4,8"><TextBlock Text="●  LOCAL OCR  ·  WINDOWS" Foreground="#A9B7D9" FontSize="11"/></Border>
                             </StackPanel>
                             <ListBox x:Name="Navigation" ItemsSource="{Binding NavigationItems}" SelectionChanged="Navigation_Changed" Loaded="Navigation_Loaded" ItemContainerStyle="{StaticResource NavItem}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" FontSize="14" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
+                                <ListBox.ItemTemplate><DataTemplate><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="{Binding Icon}" Width="19" Height="19" VerticalAlignment="Center" Foreground="#9D9CFF"/><TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/></Grid></DataTemplate></ListBox.ItemTemplate>
                             </ListBox>
                         </DockPanel>
                     </Border>
-                    <Border Grid.Column="1" Background="#10192D" Padding="24,18,24,18">
+                    <Border Grid.Column="1" Padding="24,18,24,18"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#0D172B" Offset="0"/><GradientStop Color="#15182E" Offset="1"/></LinearGradientBrush></Border.Background>
                         <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Content="{Binding SelectedViewModel}"/>
                     </Border>
                 </Grid>

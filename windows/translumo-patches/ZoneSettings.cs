@@ -106,6 +106,7 @@ public sealed class ZoneSettings
         int editorRevision=Revision;
         var root=new StackPanel{Margin=new Thickness(0,8,8,8)};
         root.Resources[typeof(Button)]=GameLingoDashboard.ButtonStyle();
+        root.Resources[typeof(ComboBox)]=GameLingoDashboard.ComboStyle();
         root.Resources[typeof(TextBlock)]=GameLingoDashboard.TextStyle();
         root.Children.Add(new TextBlock{Text=UiText.T("GameLingo options","Volitelné úpravy GameLingo"),FontWeight=FontWeights.Bold});
         var mode=new ComboBox{Margin=new Thickness(0,6,0,6),ItemsSource=new[]{

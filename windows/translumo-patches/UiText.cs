@@ -5,6 +5,8 @@ internal static class UiText
 {
     private static readonly Dictionary<string,string> Slovak=new()
     {
+        ["Automatic · full screen / window"]="Automatický · celá obrazovka / okno",
+        ["Manual zones · 1–10"]="Ručné zóny · 1–10",
         ["Google temporarily limited requests"]="Google dočasne obmedzil požiadavky",
         ["Translation provider unavailable"]="Prekladač je nedostupný",
         ["Google retry in (seconds): "]="Ďalší pokus Google o (sekundy): ",
