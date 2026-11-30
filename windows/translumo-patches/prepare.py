@@ -76,6 +76,11 @@ def app(s):
                     _serviceProvider.GetRequiredService<TranslationProcessingService>();
                     _serviceProvider.GetRequiredService<Translumo.GameLingo.ZoneProcessingService>();
                     _serviceProvider.GetRequiredService<IProcessingService>();
+                    if (Translumo.GameLingo.OcrLanguageInstaller.CapabilityTag("en-US") != "en-US" ||
+                        Translumo.GameLingo.OcrLanguageInstaller.CapabilityTag("en-AU") != "en-US" ||
+                        Translumo.GameLingo.OcrLanguageInstaller.CapabilityTag("xx-ZZ") != null ||
+                        Translumo.GameLingo.OcrLanguageInstaller.CapabilityTag("zh-XX") != null)
+                        throw new InvalidOperationException("OCR capability whitelist regression");
                     using (var scope = _serviceProvider.CreateScope())
                     {
                         var settingsVm = scope.ServiceProvider.GetRequiredService<SettingsViewModel>();

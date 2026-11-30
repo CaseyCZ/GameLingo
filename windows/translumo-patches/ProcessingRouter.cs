@@ -21,20 +21,29 @@ public sealed class ProcessingRouter : IProcessingService
         logger.LogError(ex,"Unable to initialize translation service");
         mediator.SendText(UiText.T("Translation could not start: ","Překlad se nepodařilo spustit: ")+ex.GetBaseException().Message,false);
     }
-    public void StartProcessing(){
+    private bool checking;
+    public async void StartProcessing(){
         if(!System.Windows.Application.Current.Dispatcher.CheckAccess()){System.Windows.Application.Current.Dispatcher.Invoke(StartProcessing);return;}
-        if(IsStarted)return;
+        if(IsStarted||checking||OcrLanguageInstaller.Busy)return;
+        checking=true;
         try{
             options.PrepareStart();
+            if(!await OcrLanguageInstaller.CheckOrOfferAsync(options.SessionSource()))return;
             active=options.SessionOptions().Mode==0?services.GetRequiredService<TranslationProcessingService>():services.GetRequiredService<ZoneProcessingService>();
             active.StartProcessing();
         }catch(Exception ex){Report(ex);}
+        finally{checking=false;}
     }
-    public void ProcessOnce(RectangleF area){
+    public async void ProcessOnce(RectangleF area){
         if(!System.Windows.Application.Current.Dispatcher.CheckAccess()){System.Windows.Application.Current.Dispatcher.Invoke(()=>ProcessOnce(area));return;}
-        if(IsStarted)return;
-        try{services.GetRequiredService<TranslationProcessingService>().ProcessOnce(area);}
+        if(IsStarted||checking||OcrLanguageInstaller.Busy)return;
+        checking=true;
+        try{
+            if(!await OcrLanguageInstaller.CheckOrOfferAsync(options.Describe(options.SourceLanguage)))return;
+            services.GetRequiredService<TranslationProcessingService>().ProcessOnce(area);
+        }
         catch(Exception ex){Report(ex);}
+        finally{checking=false;}
     }
     public void StopProcessing(){
         if(!System.Windows.Application.Current.Dispatcher.CheckAccess()){System.Windows.Application.Current.Dispatcher.Invoke(StopProcessing);return;}

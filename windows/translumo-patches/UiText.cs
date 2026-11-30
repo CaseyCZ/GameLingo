@@ -5,6 +5,17 @@ internal static class UiText
 {
     private static readonly Dictionary<string,string> Slovak=new()
     {
+        ["Windows OCR is ready: "]="Windows OCR je pripravené: ",
+        ["No known Windows OCR capability for this language. Choose another game language."]="Pre tento jazyk nie je známy balík Windows OCR. Vyberte iný jazyk hry.",
+        ["Windows OCR is missing for "]="Chýba Windows OCR pre ",
+        [". Install it now from Windows Update? Windows will ask for administrator permission."]=". Nainštalovať ho teraz zo služby Windows Update? Windows požiada o oprávnenie správcu.",
+        ["OCR installed. Restart Windows, then start GameLingo again."]="OCR nainštalované. Reštartujte Windows a potom znova spustite GameLingo.",
+        ["Windows OCR installation failed. DISM exit code: "]="Inštalácia Windows OCR zlyhala. Kód DISM: ",
+        ["OCR installed. Start translation again."]="OCR nainštalované. Spustite preklad znova.",
+        ["Windows completed installation but OCR is not yet available. Restart GameLingo; if needed, restart Windows or add the language in Windows Settings."]="Windows dokončil inštaláciu, OCR však ešte nie je dostupné. Reštartujte GameLingo; prípadne reštartujte Windows alebo pridajte jazyk v nastaveniach Windows.",
+        ["OCR installation canceled."]="Inštalácia OCR zrušená.",
+        ["OCR check or installation failed: "]="Kontrola alebo inštalácia OCR zlyhala: ",
+        ["Check / install Windows OCR"]="Skontrolovať / nainštalovať Windows OCR",
         ["Translation could not start: "]="Preklad sa nepodarilo spustiť: ",
         ["Game translation"]="Preklad hier",
         ["Live game subtitles · local OCR"]="Herné titulky v reálnom čase · lokálne OCR",

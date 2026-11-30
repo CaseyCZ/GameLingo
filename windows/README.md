@@ -44,3 +44,5 @@ The packaged application opens the new GameLingo control center with custom titl
 The dashboard now provides quick settings for mode, stability, languages, source and background with explicit save, plus links to profile, region and appearance editors. Source selection is explicit; no automatic monitor fallback.
 
 Windows OCR is the shipped engine; EasyOCR/Python are not bundled. Original mode no longer resolves the Python wrapper just to initialize Windows OCR. Startup smoke now covers construction of the real processing services.
+
+Missing Windows OCR is checked before translation. Use the main screen's Check / install Windows OCR button or accept the prompt when starting translation; only Windows DISM is elevated after consent. Restart translation manually after installation (restart Windows if requested).

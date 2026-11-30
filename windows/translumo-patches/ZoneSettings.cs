@@ -70,6 +70,8 @@ public sealed class ZoneSettings
     private int revision;
     internal int Revision=>revision;
     internal Languages SourceLanguage=>languages.TranslateFromLang;
+    internal LanguageDescriptor Describe(Languages language)=>languageService.GetLanguageDescriptor(language);
+    internal LanguageDescriptor SessionSource()=>Describe(SessionProfile==null?SourceLanguage:Language(SessionProfile.Source));
     internal Languages TargetLanguage=>languages.TranslateToLang;
     internal void SaveOptions(TranslumoZoneOptions next,CaptureTarget target)
     {

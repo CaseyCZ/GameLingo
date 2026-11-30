@@ -84,6 +84,12 @@ internal static class GameLingoDashboard
         quick.Children.Add(Text(UiText.T("Game language","Jazyk hry")));
         // Keep existing language choices available even if the optional engine supports fewer.
         var from=Choice(Enum.GetValues(typeof(Languages)),UiText.T("Game language","Jazyk hry"));quick.Children.Add(from);
+        var installOcr=new Button{Content=UiText.T("Check / install Windows OCR","Zkontrolovat / nainstalovat Windows OCR"),Margin=new Thickness(0,0,0,12)};
+        installOcr.Click+=async (_,_)=>{
+            if(service.IsStarted||OcrLanguageInstaller.Busy||from.SelectedItem is not Languages language)return;
+            await OcrLanguageInstaller.CheckOrOfferAsync(settings.Describe(language),true);
+        };
+        quick.Children.Add(installOcr);
         quick.Children.Add(Text(UiText.T("Translate into","Překládat do")));
         var to=Choice(Enum.GetValues(typeof(Languages)),UiText.T("Translate into","Překládat do"));quick.Children.Add(to);
         var backgroundLabel=Text(UiText.T("Overlay background","Pozadí překryvu"));quick.Children.Add(backgroundLabel);
@@ -121,9 +127,10 @@ internal static class GameLingoDashboard
             state.Text=running?UiText.T("Running","Aktivní"):UiText.T("Stopped","Zastaveno");
             state.Foreground=Brush(running?"#79E6BC":"#B6C4E3");
             toggle.Content=running?UiText.T("Stop translation","Zastavit překlad"):UiText.T("Start translation","Spustit překlad");
-            toggle.IsEnabled=!starting&&(running||!dirty);
+            toggle.IsEnabled=!starting&&!OcrLanguageInstaller.Busy&&(running||!dirty);
             foreach(var box in new[]{mode,stability,source,from,to,background})box.IsEnabled=editable;
             refreshSources.IsEnabled=editable;save.IsEnabled=editable&&dirty;
+            installOcr.IsEnabled=editable&&!OcrLanguageInstaller.Busy;
             var auto=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
             stabilityLabel.Visibility=stability.Visibility=sourceLabel.Visibility=source.Visibility=refreshSources.Visibility=backgroundLabel.Visibility=background.Visibility=auto;
             var d=settings.Diagnostics;
