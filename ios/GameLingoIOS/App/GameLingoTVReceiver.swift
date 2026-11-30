@@ -136,7 +136,9 @@ final class GameLingoTVReceiver: ObservableObject {
             lookup.connections.forEach { $0.cancel() }
             guard (41989...41993).contains(port) else { return }
             UserDefaults.standard.set(port, forKey: "gamelingo.tvReceiverPort." + target)
-            self?.receiverStatus = "Přijímač TV: UDP \(port)"
+            if self?.ip.trimmingCharacters(in: .whitespacesAndNewlines) == target {
+                self?.receiverStatus = "Přijímač TV: UDP \(port)"
+            }
             completion(port)
         }
 
@@ -792,7 +794,8 @@ final class GameLingoTVReceiver: ObservableObject {
                 connection.send(content: payload, completion: .contentProcessed { error in
                     if reportStatus {
                         Task { @MainActor in
-                            self?.message = error == nil
+                            guard let self, self.ip.trimmingCharacters(in: .whitespacesAndNewlines) == target else { return }
+                            self.message = error == nil
                                 ? "Odesláno do \(target). Zobrazení potvrdí až televize."
                                 : "Chyba odeslání: \(error!.localizedDescription)"
                         }
@@ -801,12 +804,18 @@ final class GameLingoTVReceiver: ObservableObject {
                 })
             case .failed(let error):
                 if reportStatus {
-                    Task { @MainActor in self?.message = "Nelze odeslat: \(error.localizedDescription)" }
+                    Task { @MainActor in
+                        guard let self, self.ip.trimmingCharacters(in: .whitespacesAndNewlines) == target else { return }
+                        self.message = "Nelze odeslat: \(error.localizedDescription)"
+                    }
                 }
                 connection.cancel()
             default: break
             }
         }
         connection.start(queue: queue)
+        // UDP may stay in .waiting indefinitely when Wi-Fi is unavailable.
+        // A one-shot subtitle/clear must never be sent much later.
+        queue.asyncAfter(deadline: .now() + 3) { connection.cancel() }
     }
 }

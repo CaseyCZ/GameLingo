@@ -133,7 +133,7 @@ object GameLingoTVPairing {
                 }.apply { name = "gamelingo-tv-port"; isDaemon = true }.start()
             }
         }
-        return if (lastPortIp == ip) lastPort else PORT
+        return synchronized(portLock) { if (lastPortIp == ip) lastPort else PORT }
     }
 
     /**
@@ -143,7 +143,7 @@ object GameLingoTVPairing {
      * Legacy receivers without GLPORT1 keep their original port.
      */
     private fun receiverPort(ip: String): Int {
-        val cached = if (lastPortIp == ip) lastPort else PORT
+        val cached = synchronized(portLock) { if (lastPortIp == ip) lastPort else PORT }
         val discovered = runCatching {
             DatagramSocket().use { socket ->
                 val deadline = SystemClock.elapsedRealtime() + 1_500L
@@ -174,9 +174,11 @@ object GameLingoTVPairing {
                 PORT
             }
         }.getOrDefault(cached)
-        lastPortIp = ip
-        lastPort = discovered
-        checkedPortAt = SystemClock.elapsedRealtime()
+        synchronized(portLock) {
+            lastPortIp = ip
+            lastPort = discovered
+            checkedPortAt = SystemClock.elapsedRealtime()
+        }
         return discovered
     }
     private val main = Handler(Looper.getMainLooper())
@@ -330,6 +332,23 @@ object GameLingoTVPairing {
         }.apply { name = "gamelingo-tv-style"; isDaemon = true }.start()
     }
 
+    // Ignore unrelated or invalid datagrams without extending the original deadline.
+    private fun awaitAuthenticatedPong(socket: DatagramSocket, address: InetAddress, port: Int,
+                                       expected: ByteArray): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + 3000L
+        val buffer = ByteArray(2048)
+        while (true) {
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0L) return false
+            socket.soTimeout = remaining.toInt().coerceAtLeast(1)
+            val reply = DatagramPacket(buffer, buffer.size)
+            try { socket.receive(reply) } catch (_: java.net.SocketTimeoutException) { return false }
+            if (reply.address == address && reply.port == port &&
+                reply.length == expected.size &&
+                MessageDigest.isEqual(expected, reply.data.copyOfRange(reply.offset, reply.offset + reply.length))) return true
+        }
+    }
+
     /** Actual sender heartbeat, only during an active translation session.
      * UDP send success and unsigned port discovery are not liveness proof. */
     fun verifyActive(ip: String, generation: Long) {
@@ -354,15 +373,10 @@ object GameLingoTVPairing {
                     val address = InetAddress.getByName(ip)
                     val port = portFor(ip)
                     DatagramSocket().use { socket ->
-                        socket.soTimeout = 3000
                         socket.send(DatagramPacket(data, data.size, address, port))
-                        val reply = DatagramPacket(ByteArray(2048), 2048)
-                        socket.receive(reply)
                         val expected = "PCPAIR1\tPONG\t$nonce\t" + sign(secret, "PONG\t$clientId\t$nonce")
                         val adaptive = expected + "\tPCZ2E\t" + sign(secret,"PONG\t$clientId\t$nonce|PCZ2E")
-                        val bytes=reply.data.copyOfRange(reply.offset,reply.offset+reply.length)
-                        val correctPeer=reply.address==address&&reply.port==port
-                        val v2=correctPeer&&MessageDigest.isEqual(adaptive.toByteArray(Charsets.UTF_8),bytes)
+                        val v2=awaitAuthenticatedPong(socket,address,port,adaptive.toByteArray(Charsets.UTF_8))
                         val capable=v2
                         val verified = v2
                         if (verified) runCatching {
@@ -380,7 +394,8 @@ object GameLingoTVPairing {
                         lastVerifiedIp = ip
                         lastVerifiedAt = SystemClock.elapsedRealtime()
                     } else {
-                        if (lastVerifiedIp == ip) { lastVerifiedIp = ""; lastVerifiedAt = 0L }
+                        // A single lost UDP reply does not invalidate a still-fresh
+                        // authenticated heartbeat. connected() expires it after 10 s.
                         // Force the next active send to rediscover the receiver port.
                         synchronized(portLock) { if (lastPortIp == ip) checkedPortAt = 0L }
                     }
@@ -403,19 +418,13 @@ object GameLingoTVPairing {
                 val message = freshBody("PING\t$clientId\t$nonce")
                 val packetText = "PCPAIR1\t$message\t" + sign(secret, message)
                 DatagramSocket().use { socket ->
-                    socket.soTimeout = 3_000
                     val address = InetAddress.getByName(tv.ip)
                     val data = packetText.toByteArray(Charsets.UTF_8)
                     val port = receiverPort(tv.ip)
                     socket.send(DatagramPacket(data, data.size, address, port))
-                    val buf = ByteArray(2048)
-                    val reply = DatagramPacket(buf, buf.size)
-                    socket.receive(reply)
                     val expected = "PCPAIR1\tPONG\t$nonce\t" + sign(secret, "PONG\t$clientId\t$nonce") +
                         "\tPCZ2E\t" + sign(secret, "PONG\t$clientId\t$nonce|PCZ2E")
-                    reply.address == address && reply.port == port && MessageDigest.isEqual(
-                        expected.toByteArray(Charsets.UTF_8),
-                        reply.data.copyOfRange(reply.offset, reply.offset + reply.length))
+                    awaitAuthenticatedPong(socket,address,port,expected.toByteArray(Charsets.UTF_8))
                 }
             }.getOrDefault(false)
             main.post {
@@ -432,7 +441,7 @@ object GameLingoTVPairing {
                     lastVerifiedIp = ""
                     lastVerifiedAt = 0L
                 }
-                if (!activity.isFinishing) onResult(verified)
+                if (!activity.isFinishing && !activity.isDestroyed) onResult(verified)
             }
         }.apply { name = "gamelingo-tv-ping"; isDaemon = true }.start()
     }

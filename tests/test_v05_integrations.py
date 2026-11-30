@@ -1886,6 +1886,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("checkedPortAt = 0L", android)
         self.assertIn("if (live) GameLingoTVPairing.verifyActive(ip, relace)", code(TOOLS/"wire_android_devices.py"))
 
+    def test_receiver_pong_deadline_and_single_send_cleanup(self):
+        for source in (code(TOOLS/"GameLingoTVPairing.kt"),
+                       code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVPairing.kt")):
+            pong = source.split("private fun awaitAuthenticatedPong", 1)[1].split("fun verifyActive", 1)[0]
+            self.assertIn("val deadline = SystemClock.elapsedRealtime() + 3000L", pong)
+            self.assertIn("val remaining = deadline - SystemClock.elapsedRealtime()", pong)
+            self.assertIn("reply.address == address && reply.port == port", pong)
+            self.assertIn("MessageDigest.isEqual(expected", pong)
+            self.assertEqual(source.count("awaitAuthenticatedPong("), 3)
+            self.assertIn("synchronized(portLock) { if (lastPortIp == ip) lastPort else PORT }", source)
+        ios = code(IOS/"GameLingoTVReceiver.swift")
+        self.assertIn("queue.asyncAfter(deadline: .now() + 3) { connection.cancel() }", ios)
+
     def test_p1_6_translation_breakers_and_fallback(self):
         pipeline = code(IOS/"CaptionPipeline.swift")
         swift = code(IOS/"TranslationCircuitBreaker.swift")
