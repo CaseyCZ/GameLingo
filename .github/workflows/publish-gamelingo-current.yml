@@ -16,7 +16,8 @@ jobs:
   release:
     if: github.repository == 'CaseyCZ/GameLingo' && github.ref == 'refs/heads/Master'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Includes native candidate critical path and queue time; bounded by the job timeout.
+    timeout-minutes: 220
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,12 +93,14 @@ jobs:
           BUILD_SOURCE="$(gh api "repos/$REPO/actions/runs/$RUN" --jq '.head_sha')"
           # Never fall back to an earlier successful build while the new candidate is running.
           # Only the exact candidate can be published.
-          for attempt in $(seq 1 70); do
+          # Allow up to 180 minutes for a fresh four-platform candidate (native jobs alone can take 120 minutes).
+          for attempt in $(seq 1 360); do
             status="$(gh api "repos/$REPO/actions/runs/$RUN" --jq '.status')"
             if [ "$status" = completed ]; then break; fi
             echo "Waiting for candidate build $RUN ($status)"
             sleep 30
           done
+          test "$(gh api "repos/$REPO/actions/runs/$RUN" --jq '.status')" = completed
           test "$(gh api "repos/$REPO/actions/runs/$RUN" --jq '.conclusion')" = success
           test "$(gh api "repos/$REPO/actions/runs/$RUN" --jq '.head_branch')" = Master
           TAG="v${GAMELINGO_VERSION}-test-${BUILD_SOURCE:0:8}-r$RUN"

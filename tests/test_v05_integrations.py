@@ -2654,6 +2654,30 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn("translumo-patches/prepare.py", workflow)
         self.assertIn("actions/workflows/audit-0.5-ci.yml/runs", publisher)
 
+    def test_batched_platform_workflow_and_release_timeout(self):
+        folder = ROOT/".github/workflows"
+        workflow = code(folder/"audit-0.5-ci.yml")
+        publisher = code(folder/"publish-gamelingo-current.yml")
+        push = workflow.split("  push:", 1)[1].split("  pull_request:", 1)[0]
+        self.assertIn("- Master", push)
+        self.assertNotIn("test/**", push)
+        self.assertNotIn("fix/ps-16kb", push)
+        self.assertIn("format('manual-{0}', github.run_id)", workflow)
+        self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", workflow)
+        quick = workflow.split("  quick:", 1)[1].split("  ps_native_rebuild:", 1)[0]
+        self.assertIn("Shared source regression checks", quick)
+        self.assertNotIn("if: needs.scope.outputs.mobile", quick)
+        windows = workflow.split("  windows_native:", 1)[1].split("  all_four:", 1)[0]
+        self.assertIn("needs: [scope, quick]", windows)
+        for title in ("Build standalone WPF application",
+                      "Show real window and render comparison screenshot",
+                      "Publish self-contained Windows x64 test candidate",
+                      "Upload tested development package"):
+            self.assertIn("- name: " + title + "\n        if: github.event_name != 'pull_request'", windows)
+        self.assertIn("timeout-minutes: 220", publisher)
+        self.assertIn("seq 1 360", publisher)
+        self.assertIn("--jq '.status')\" = completed", publisher)
+
     def test_updater_discards_obsolete_share_link_and_bounds_metadata_reads(self):
         ios = code(IOS/"GameLingoUpdates.swift")
         check = ios.split("func check(passive:", 1)[1].split("func download()", 1)[0]

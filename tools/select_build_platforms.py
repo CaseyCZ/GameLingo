@@ -39,7 +39,10 @@ def classify(paths, source_map):
 
 def choose(event_name, event, source_map, get_paths):
     if event_name == "workflow_dispatch":
-        platform = event.get("inputs", {}).get("platform", "all")
+        inputs = event.get("inputs") or {}
+        platform = inputs.get("platform", "all")
+        if inputs.get("release_request") and platform != "all":
+            raise ValueError("A release candidate requires all four platforms")
         return {platform} if platform in ALL else set(ALL)
     if event_name == "push":
         before, after = event.get("before"), event.get("after")

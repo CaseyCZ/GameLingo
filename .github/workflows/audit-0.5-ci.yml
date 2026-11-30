@@ -5,8 +5,6 @@ on:
   push:
     branches:
       - Master
-      - fix/ps-16kb
-      - 'test/**'
     paths:
       - "ios/**"
       - "android/**"
@@ -48,11 +46,11 @@ on:
 
 # Preserve the original workflow identity and versionCode run-number sequence.
 # Master pushes build affected platforms; working branches use manual dispatch after batching fixes.
-# Explicit test/* candidate branches and shared changes validate all four.
-# PRs retain read-only regression checks and native Windows tests; signing is restricted to trusted pushes/dispatch.
+# Working/test branches are explicitly dispatched after a batch, not built on every push.
+# PRs retain read-only regression checks and Windows core tests; full native packages are restricted to pushes/dispatch.
 concurrency:
-  group: gamelingo-audit-${{ github.run_id }}-${{ github.run_attempt }}
-  cancel-in-progress: false
+  group: gamelingo-audit-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}', github.run_id) || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -99,8 +97,7 @@ jobs:
 
   quick:
     needs: scope
-    if: needs.scope.outputs.mobile == 'true'
-    name: Shared mobile regression checks
+    name: Shared source regression checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -713,7 +710,7 @@ jobs:
 
   windows_native:
     name: Windows · native x64 test ZIP
-    needs: scope
+    needs: [scope, quick]
     if: needs.scope.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
@@ -726,12 +723,14 @@ jobs:
         shell: pwsh
         run: dotnet run --project windows/GameLingo.Tests/GameLingo.Tests.csproj -c Release
       - name: Build standalone WPF application
+        if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
           $version = (Get-Content shared/version.json | ConvertFrom-Json).version
           dotnet build windows/GameLingo.Windows/GameLingo.Windows.csproj -c Release -p:Version=$version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Show real window and render comparison screenshot
+        if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
           $exe = Get-ChildItem windows/GameLingo.Windows/bin/Release -Recurse -Filter GameLingo.Windows.exe | Select-Object -First 1
@@ -744,9 +743,11 @@ jobs:
           }
           foreach ($image in @('GameLingo-UI.png','GameLingo-UI-en.png','GameLingo-UI-sk.png')) { if (!(Test-Path $image)) { throw "Screenshot missing: $image" } }
       - name: Publish self-contained Windows x64 test candidate
+        if: github.event_name != 'pull_request'
         shell: pwsh
         run: ./windows/package-native-test.ps1
       - name: Upload tested development package
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Windows-x64-TEST
@@ -757,7 +758,7 @@ jobs:
           retention-days: 14
           compression-level: 0
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         with:
           name: GameLingo-native-UI-evidence
           path: |
@@ -771,6 +772,7 @@ jobs:
   all_four:
     name: Validate four-platform development candidate
     needs: [package, windows_native]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -31,6 +31,14 @@ class PlatformSelectionTests(unittest.TestCase):
         for platform in ALL:
             self.assertEqual(choose("workflow_dispatch", {"inputs":{"platform":platform}}, self.mapping, None), {platform})
         self.assertEqual(choose("workflow_dispatch", {"inputs":{"platform":"all"}}, self.mapping, None), ALL)
+    def test_release_scope_cannot_be_partial(self):
+        for platform in ALL:
+            with self.subTest(platform=platform):
+                with self.assertRaises(ValueError):
+                    choose("workflow_dispatch", {"inputs":{"platform":platform,
+                        "release_request":"123-1"}}, self.mapping, None)
+        self.assertEqual(choose("workflow_dispatch", {"inputs":{"platform":"all",
+            "release_request":"123-1"}}, self.mapping, None), ALL)
     def test_push_and_pr(self):
         get = lambda before,after,event: ["windows/App.cs"]
         self.assertEqual(choose("push", {"before":"a","after":"b"}, self.mapping,get), {"windows"})
