@@ -81,6 +81,8 @@ def inventory(assets_path, publish):
         })
     if not records:
         raise ValueError("Empty dependency inventory")
+    if any(p["name"].casefold() == "extended.wpf.toolkit" for p in records):
+        raise ValueError("Restricted Extended.Wpf.Toolkit remains in restored dependencies")
     return records
 
 def file_records(root):
@@ -102,7 +104,7 @@ def create(assets, publish, commit, run):
         "releaseBlockers": [
             "Prediction model redistribution rights and training provenance unverified",
             "Review package license expressions, notices and native runtime assets",
-            "Extended.Wpf.Toolkit 4.5.0 Xceed Community License compatibility unresolved",
+            "Confirm remaining third-party license compatibility and notices",
             "Physical acceptance and publisher authenticity not established",
         ],
     }

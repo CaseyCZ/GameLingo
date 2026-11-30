@@ -86,3 +86,7 @@ Replaced the packaged settings/control window with a resizable custom WindowChro
 ## Dashboard quick settings
 
 The dashboard now has functional mode/stability, language, explicit source and background controls with a shared validated save path. The right column stacks below the main panel on narrow windows. Profile/region/appearance buttons navigate to their existing editors. A revision guard reloads the OCR editor after a dashboard save; no implicit monitor selection. Pending dashboard changes require explicit save before starting; leaving the dashboard discards its uncommitted draft. Language dropdowns use the upstream enum names (full localized language labels and Slovak shell remain incomplete). Actual WPF layout and physical game capture still require verification.
+
+## Slovak localization and restricted toolkit cleanup
+
+Added Slovak XAML resource dictionary with identical keys and placeholder checks, and Slovak translations of GameLingo dashboard/settings/status strings. Existing English and Czech remain. Removed the upstream Extended.Wpf.Toolkit direct reference, preserving the existing WPF numeric control and MaterialDesign color picker; source scan and restored-package guard prevent accidental retention. Pending CI build verification. Remaining model redistribution and dependency license review block public release; raw exception messages and runtime language switching of already-created controls are not fully localized. No Master change.

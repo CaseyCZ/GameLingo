@@ -43,6 +43,7 @@ def section(text, start, end, new):
 
 def project(s):
     s = replace(s, "<TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>", "<TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>")
+    s = replace(s, '    <PackageReference Include="Extended.Wpf.Toolkit" Version="4.5.0" />\n', '')
     s = replace(s, "<PublishSingleFile>true</PublishSingleFile>", "<PublishSingleFile>false</PublishSingleFile>")
     s = replace(s, "<IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>", "<IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>")
     return replace(s, '<ProjectReference Include="..\\Translumo.Processing\\Translumo.Processing.csproj" />',
@@ -67,6 +68,8 @@ def app(s):
                     Translumo.GameLingo.OverlaySmoke.Run();
                     LocalizationManager.ChangeAppCulture(new CultureInfo("cs-CZ"));
                     if (LocalizationManager.GetValue("Str.Navigation.Languages") != "Jazyky") throw new InvalidOperationException("Czech resources failed");
+                    LocalizationManager.ChangeAppCulture(new CultureInfo("sk-SK"));
+                    if (LocalizationManager.GetValue("Str.Navigation.Appearance") != "Vzhľad" || Translumo.GameLingo.UiText.T("Game translation","Překlad her") != "Preklad hier") throw new InvalidOperationException("Slovak resources failed");
                     Shutdown(0);
                 }
                 catch (Exception) { Shutdown(1); }
@@ -194,6 +197,7 @@ edit("src/Translumo.Processing/TranslationProcessingService.cs", lifecycle_safe)
 import xml.etree.ElementTree as ET
 locale = APP / "Resources/Localization"
 shutil.copyfile(PATCHES / "lang.cs-CZ.xaml", locale / "lang.cs-CZ.xaml")
+shutil.copyfile(PATCHES / "lang.sk-SK.xaml", locale / "lang.sk-SK.xaml")
 for lang in ("en-US", "ru-RU", "zh-CN"):
     p = locale / ("lang." + lang + ".xaml")
     content = p.read_text(encoding="utf-8-sig")
@@ -203,8 +207,14 @@ def locale_keys(path):
     keys = [child.attrib[key_attr] for child in ET.parse(path).getroot() if key_attr in child.attrib]
     assert len(keys) == len(set(keys)), "Duplicate localization key: " + str(path)
     return set(keys)
-assert locale_keys(locale / "lang.cs-CZ.xaml") == locale_keys(locale / "lang.en-US.xaml"), "Czech localization incomplete"
-edit("src/Translumo/Utils/LocalizationManager.cs", lambda s: replace(s, 'new CultureInfo("zh-CN")', 'new CultureInfo("zh-CN"), new CultureInfo("cs-CZ")'))
+for language in ("cs-CZ", "sk-SK"):
+    assert locale_keys(locale / ("lang." + language + ".xaml")) == locale_keys(locale / "lang.en-US.xaml"), language + " localization incomplete"
+    strings = ET.parse(locale / ("lang." + language + ".xaml")).getroot()
+    english = {node.attrib[key_attr]: node.text or "" for node in ET.parse(locale / "lang.en-US.xaml").getroot() if key_attr in node.attrib}
+    for node in strings:
+        if key_attr in node.attrib:
+            assert sorted(re.findall(r"\{\d+\}", node.text or "")) == sorted(re.findall(r"\{\d+\}", english[node.attrib[key_attr]])), "Placeholder mismatch: " + node.attrib[key_attr]
+edit("src/Translumo/Utils/LocalizationManager.cs", lambda s: replace(s, 'new CultureInfo("zh-CN")', 'new CultureInfo("zh-CN"), new CultureInfo("cs-CZ"), new CultureInfo("sk-SK")'))
 edit("src/Translumo/Configuration/SystemConfiguration.cs", lambda s: replace(s, "LocalizationManager.GetSystemLocalization().Name", '"cs-CZ"'))
 # Existing profiles retain their explicit UI choice, selectable in the language menu.
 
@@ -214,4 +224,9 @@ destination = APP / "GameLingo"
 destination.mkdir(exist_ok=True)
 for p in sorted(PATCHES.glob("*.cs")):
     shutil.copyfile(p, destination / p.name)
+# Fail closed if a source reference to the removed toolkit remains.
+for p in APP.rglob("*"):
+    if p.is_file() and p.suffix in (".cs", ".xaml", ".csproj"):
+        if re.search(r"\bXceed\.|schemas\.xceed\.com|Extended\.Wpf\.Toolkit", p.read_text(encoding="utf-8-sig"), re.I):
+            raise RuntimeError("Unexpected Xceed dependency reference: " + str(p))
 print("Prepared real Translumo source at", PIN, "for GameLingo", VERSION)

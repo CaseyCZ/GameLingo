@@ -12,16 +12,13 @@ or license declaration is not proof of redistribution rights.
   are extracted from official _components_v.1.0.0.zip (SHA-256
   cd2999b5db179d8ebc13069a1397d1b81e612ea327978a356def132dba324535).
   Their separate redistribution terms and training provenance are **unverified**.
-- Direct package references include Extended.Wpf.Toolkit 4.5.0, MaterialDesignThemes
+- Direct package references include MaterialDesignThemes
   4.2.1, MaterialDesignExtensions 3.3.0, MaterialDesignColors 2.0.3, Hardcodet.NotifyIcon.Wpf
   1.1.0, SharpDX/Direct3D11/XInput 4.2.0, OpenCvSharp4/Extensions/runtime.win
   4.7.0.20230115, Microsoft.ML 2.0.1, pythonnet 3.0.1, System.Speech 7.0.0,
   System.Drawing.Common 7.0.0, Microsoft.Extensions packages, Toolkit.Mvvm,
   Xaml.Behaviors and Serilog. These are declarations, not a complete shipped inventory.
-- **Extended.Wpf.Toolkit 4.5.0** is offered under the Xceed Community License with
-  non-commercial restrictions. See https://www.nuget.org/packages/Extended.Wpf.Toolkit/4.5.0
-  and https://xceedsoftware.github.io/wpftoolkit/. Compatibility with AGPL distribution
-  is unresolved; replace with compatible controls/version after UI regression tests.
+- The upstream Extended.Wpf.Toolkit 4.5.0 direct reference is removed in prepare.py; existing native WPF numeric controls and MaterialDesign color picker remain. CI rejects remaining source references or a restored Extended.Wpf.Toolkit package. This removal is pending successful candidate CI confirmation.
 - The Python distribution/EasyOCR models are not bundled; pythonnet and TTS
   dependencies still exist in upstream references. Disabling a feature does not remove its DLL.
 - .NET/WPF runtime and native packages: review self-contained runtime notices, native

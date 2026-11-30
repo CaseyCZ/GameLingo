@@ -1,0 +1,161 @@
+﻿<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:system="clr-namespace:System;assembly=System.Runtime">
+
+    <!--  Generic  -->
+    <system:String x:Key="Str.Login">Prihlásenie</system:String>
+    <system:String x:Key="Str.Password">Heslo</system:String>
+    <system:String x:Key="Str.ExitConfirmation" xml:space="preserve">Chcete ukončiť aplikáciu?&#13;Tlačidlom minimalizácie môžete skryť nastavenia. Aplikácia zostane dostupná v oblasti oznámení.</system:String>
+    <system:String x:Key="Str.ExitConfirmationCaption">Potvrdenie ukončenia</system:String>
+    <system:String x:Key="Str.NewVersion">Je dostupná nová verzia!</system:String>
+
+    <!--  Notifications  -->
+
+    <!--  Titles  -->
+    <system:String x:Key="Str.Title.SettingWindow" xml:space="preserve">Nastavenia – GameLingo</system:String>
+
+    <!--  Tray  -->
+    <system:String x:Key="Str.Tray.ShowHideSettings">Zobraziť / skryť nastavenia</system:String>
+    <system:String x:Key="Str.Tray.ShowHideTranslation">Zobraziť / skryť preklad</system:String>
+    <system:String x:Key="Str.Tray.Exit">Ukončiť</system:String>
+
+    <!--  Chat  -->
+    <system:String x:Key="Str.Chat.SettingsOpened">Pred spustením prekladu zatvorte nastavenia</system:String>
+    <system:String x:Key="Str.Chat.WindowLocked">Okno prekladu bolo uzamknuté</system:String>
+    <system:String x:Key="Str.Chat.WindowUnlocked">Okno prekladu bolo odomknuté</system:String>
+
+    <!--  Language settings  -->
+    <system:String x:Key="Str.LangSettings.SourceLang">Jazyk hry</system:String>
+    <system:String x:Key="Str.LangSettings.TranslationLang">Jazyk prekladu</system:String>
+    <system:String x:Key="Str.LangSettings.YandexApiKey">Kľúč API Yandex</system:String>
+    <system:String x:Key="Str.LangSettings.DeeplApiKey">Kľúč API DeepL</system:String>
+    <system:String x:Key="Str.LangSettings.Translator">Prekladač</system:String>
+    <system:String x:Key="Str.LangSettings.TtsSystem">Čítanie textu</system:String>
+
+    <!--  Hotkeys descriptions  -->
+    <system:String x:Key="Str.Hotkeys.ChatVisibility">Zobraziť / skryť okno prekladu</system:String>
+    <system:String x:Key="Str.Hotkeys.SettingsVisibility">Otvoriť / zatvoriť nastavenia</system:String>
+    <system:String x:Key="Str.Hotkeys.SelectArea">Nastaviť zóny prekladu</system:String>
+    <system:String x:Key="Str.Hotkeys.OnOffTranslation">Spustiť / zastaviť preklad</system:String>
+    <system:String x:Key="Str.Hotkeys.ShowSelectArea">Zobraziť vybranú oblasť</system:String>
+    <system:String x:Key="Str.Hotkeys.OnceTranslate">Jednorazový preklad oblasti</system:String>
+    <system:String x:Key="Str.Hotkeys.WindowChangeStyle">Uzamknúť / odomknúť okno prekladu</system:String>
+    <system:String x:Key="Str.Hotkeys.SettingsShowHelp">Klávesom '{0}' otvoríte nastavenia</system:String>
+    <system:String x:Key="Str.Hotkeys.SelectAreaHelp">Klávesom '{0}' nastavíte zóny prekladu</system:String>
+    <system:String x:Key="Str.Hotkeys.OnTranslationHelp">Klávesom '{0}' spustíte preklad</system:String>
+    <system:String x:Key="Str.Hotkeys.GeneralHelp">Aplikáciu ovládajte z oblasti oznámení alebo klávesovými skratkami:</system:String>
+
+    <!--  Appearance settings  -->
+    <system:String x:Key="Str.AppearanceSettings.WindowColor">Farba pozadia</system:String>
+    <system:String x:Key="Str.AppearanceSettings.FontColor">Farba písma</system:String>
+    <system:String x:Key="Str.AppearanceSettings.FontSize">Veľkosť písma</system:String>
+    <system:String x:Key="Str.AppearanceSettings.Bold">Tučné písmo</system:String>
+    <system:String x:Key="Str.AppearanceSettings.ExcludeFromCaptue">Vylúčiť zo snímania</system:String>
+    <system:String x:Key="Str.AppearanceSettings.LineSpacing">Riadkovanie</system:String>
+    <system:String x:Key="Str.AppearanceSettings.WindowOpacity">Nepriehľadnosť pozadia</system:String>
+    <system:String x:Key="Str.AppearanceSettings.FontSizePanelCaption">Zmena veľkosti písma</system:String>
+    <system:String x:Key="Str.AppearanceSettings.FontColorPanelCaption">Zmena farby písma</system:String>
+    <system:String x:Key="Str.AppearanceSettings.KeepFormatting">Zachovať pôvodné formátovanie</system:String>
+    <system:String x:Key="Str.AppearanceSettings.Left">Zarovnať vľavo</system:String>
+    <system:String x:Key="Str.AppearanceSettings.Center">Zarovnať na stred</system:String>
+    <system:String x:Key="Str.AppearanceSettings.Right">Zarovnať vpravo</system:String>
+    <system:String x:Key="Str.AppearanceSettings.Justify">Zarovnať do bloku</system:String>
+    <system:String x:Key="Str.AppearanceSettings.AutoClearTexts">Automaticky vymazať okno</system:String>
+    <system:String x:Key="Str.AppearanceSettings.AutoClearTexts2">po nečinnosti</system:String>
+    <system:String x:Key="Str.AppearanceSettings.Ms">ms</system:String>
+
+
+
+
+    <!--  OCR settings  -->
+    <system:String x:Key="Str.OcrSettings.WindowsOcr">Windows OCR</system:String>
+    <system:String x:Key="Str.OcrSettings.EasyOcr">EasyOCR</system:String>
+    <system:String x:Key="Str.OcrSettings.WindowsOcrDesc" xml:space="preserve">Lokálne rozpoznávanie textu od Microsoftu.&#13;&lt;Bold&gt;Vplyv na výkon:&lt;/Bold&gt; malý</system:String>
+    <system:String x:Key="Str.OcrSettings.WindowsOcrDesc2">Môže byť potrebné nainštalovať jazykový balík</system:String>
+    <system:String x:Key="Str.OcrSettings.EasyOcrDesc" xml:space="preserve">Rozpoznávanie textu EasyOCR od Jaided AI.&#13;&lt;Bold&gt;Vplyv na výkon:&lt;/Bold&gt; vysoký</system:String>
+    <system:String x:Key="Str.OcrSettings.EasyOcrDesc2">Vyžaduje doplnkové balíky (Python, PyTorch)</system:String>
+
+    <!--  About window  -->
+    <system:String x:Key="Str.About.Authors">Založené na Translumo – Aleksei Vekhov, Danil Iushkov a komunita Translumo</system:String>
+    <system:String x:Key="Str.About.ProjectPage">Stránka projektu</system:String>
+    <system:String x:Key="Str.About.ReportIssue">Nahlásiť chybu</system:String>
+
+    <!--  Navigation menu  -->
+    <system:String x:Key="Str.Navigation.Languages">Jazyky</system:String>
+    <system:String x:Key="Str.Navigation.Appearance">Vzhľad</system:String>
+    <system:String x:Key="Str.Navigation.Ocr">Rozpoznávanie textu</system:String>
+    <system:String x:Key="Str.Navigation.HotKeys">Klávesové skratky</system:String>
+
+    <!--  Languages  -->
+    <system:String x:Key="Str.Languages.English">Angličtina</system:String>
+    <system:String x:Key="Str.Languages.Russian">Ruština</system:String>
+    <system:String x:Key="Str.Languages.Japanese">Japončina</system:String>
+    <system:String x:Key="Str.Languages.Korean">Kórejčina</system:String>
+    <system:String x:Key="Str.Languages.Chinese">Čínština (zjednodušená)</system:String>
+    <system:String x:Key="Str.Languages.Italian">Taliančina</system:String>
+    <system:String x:Key="Str.Languages.French">Francúzština</system:String>
+    <system:String x:Key="Str.Languages.German">Nemčina</system:String>
+    <system:String x:Key="Str.Languages.Spanish">Španielčina</system:String>
+    <system:String x:Key="Str.Languages.Portuguese">Portugalčina</system:String>
+    <system:String x:Key="Str.Languages.Vietnamese">Vietnamčina</system:String>
+    <system:String x:Key="Str.Languages.Turkish">Turečtina</system:String>
+    <system:String x:Key="Str.Languages.Thai">Thajčina</system:String>
+    <system:String x:Key="Str.Languages.Arabic">Arabčina</system:String>
+    <system:String x:Key="Str.Languages.Greek">Gréčtina</system:String>
+    <system:String x:Key="Str.Languages.PortugueseBrazil">Portugalčina (Brazília)</system:String>
+    <system:String x:Key="Str.Languages.Polish">Poľština</system:String>
+    <system:String x:Key="Str.Languages.Belarusian">Bieloruština</system:String>
+    <system:String x:Key="Str.Languages.Persian">Perzština</system:String>
+    <system:String x:Key="Str.Languages.Indonesian">Indonézština</system:String>
+    <system:String x:Key="Str.Languages.Bulgarian">Bulharčina</system:String>
+    <system:String x:Key="Str.Languages.Czech">Čeština</system:String>
+    <system:String x:Key="Str.Languages.Danish">Dánčina</system:String>
+    <system:String x:Key="Str.Languages.Estonian">Estónčina</system:String>
+    <system:String x:Key="Str.Languages.Finnish">Fínčina</system:String>
+    <system:String x:Key="Str.Languages.Hungarian">Maďarčina</system:String>
+    <system:String x:Key="Str.Languages.Lithuanian">Litovčina</system:String>
+    <system:String x:Key="Str.Languages.Latvian">Lotyština</system:String>
+    <system:String x:Key="Str.Languages.Dutch">Holandčina</system:String>
+    <system:String x:Key="Str.Languages.Romanian">Rumunčina</system:String>
+    <system:String x:Key="Str.Languages.Slovak">Slovenčina</system:String>
+    <system:String x:Key="Str.Languages.Slovenian">Slovinčina</system:String>
+    <system:String x:Key="Str.Languages.Swedish">Švédčina</system:String>
+    <system:String x:Key="Str.Languages.Ukrainian">Ukrajinčina</system:String>
+
+    <!--  Dialog stages  -->
+    <system:String x:Key="Str.Stages.CheckPyModules">Kontrola nainštalovaných modulov…</system:String>
+    <system:String x:Key="Str.Stages.PyModulesQuestion" xml:space="preserve">Požadované moduly Pythonu nie sú nainštalované. Chcete ich nainštalovať?&#13;Iba pre grafické karty NVIDIA.</system:String>
+    <system:String x:Key="Str.Stages.PyModulesQuestion2" xml:space="preserve">Moduly zaberú približne 5 GB.&#13;Chcete pokračovať?</system:String>
+    <system:String x:Key="Str.Stages.InstallationPyModule1">(1/3) Inštalácia modulu pytorch…</system:String>
+    <system:String x:Key="Str.Stages.InstallationPyModule2">(2/3) Inštalácia modulu easyocr…</system:String>
+    <system:String x:Key="Str.Stages.InstallationPyModule3">(3/3) Inštalácia modulu pillow…</system:String>
+    <system:String x:Key="Str.Stages.InstallationPyModuleTemplate">Inštalácia modulu '{0}'…</system:String>
+    <system:String x:Key="Str.Stages.PyModulesInstalled">Požadované moduly sú nainštalované</system:String>
+    <system:String x:Key="Str.Stages.PyModulesCheckError">Moduly Pythonu sa nedajú skontrolovať</system:String>
+    <system:String x:Key="Str.Stages.CheckLangPack">Kontrola jazykového balíka…</system:String>
+    <system:String x:Key="Str.Stages.OCRLangPackQuestion" xml:space="preserve">Rozpoznávanie textu pre jazyk '{0}' nie je vo Windows nainštalované.&#13;Chcete ho nainštalovať?</system:String>
+    <system:String x:Key="Str.Stages.TTSLangPackQuestion" xml:space="preserve">Čítanie textu pre jazyk '{0}' nie je nainštalované.&#13;Chcete ho nainštalovať?</system:String>
+    <system:String x:Key="Str.Stages.InstallationLangPack">Inštalácia jazykového balíka…</system:String>
+    <system:String x:Key="Str.Stages.LangPackInstalledRestart">Jazykový balík bol nainštalovaný. Reštartujte počítač.</system:String>
+    <system:String x:Key="Str.Stages.LangPackInstalledTtsRestart" xml:space="preserve">Jazykový balík bol nainštalovaný.&#13;Ak čítanie textu nefunguje, reštartujte aplikáciu.</system:String>
+    <system:String x:Key="Str.Stages.InstallationLangError">Inštalácia balíka zlyhala: '{0}'</system:String>
+    <system:String x:Key="Str.Stages.CheckLangPackError" xml:space="preserve">Chyba pri kontrole funkcií Windows.&#13;Skontrolujte oprávnenia správcu.</system:String>
+    <system:String x:Key="Str.Stages.SwitchLanguage">Zmena jazyka…</system:String>
+    <system:String x:Key="Str.Stages.SwitchLanguageError">Zmena jazyka zlyhala: '{0}'</system:String>
+    <system:String x:Key="Str.Stages.TtsNotSupportLanguageTemplate">{0} '{1}' nepodporuje jazyk '{2}'</system:String>
+
+    <!--  Buttons  -->
+    <system:String x:Key="Str.Button.ShowText">Zobraziť ukážkový text</system:String>
+    <system:String x:Key="Str.Button.Apply">Použiť</system:String>
+
+    <system:String x:Key="Str.UnhandledError">Vyskytla sa neočakávaná chyba:&#13;&#13;{0}&#13;&#13;Aplikácia bude pokračovať, niektoré funkcie však nemusia fungovať správne. Podrobnosti sú v protokole.</system:String>
+    <system:String x:Key="Str.Lookupper.ProjectNote">Ďalší projekt pôvodného autora</system:String>
+    <system:String x:Key="Str.Lookupper.LinkText">Lookupper – učenie jazykov hraním →</system:String>
+    <system:String x:Key="Str.Lookupper.Url">https://lookupper.com</system:String>
+
+
+    <system:String x:Key="Str.GameLingo.Google">Online preklad Google (bez kľúča API)</system:String>
+    <system:String x:Key="Str.GameLingo.OcrHelp">Lokálne rozpoznávanie textu. V prípade potreby nainštalujte jazyk OCR v nastaveniach Windows.</system:String>
+    <system:String x:Key="Str.GameLingo.ZoneHelp">Voliteľné režimy GameLingo sú v nastaveniach OCR.</system:String>
+</ResourceDictionary>
