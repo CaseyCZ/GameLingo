@@ -111,7 +111,10 @@ public partial class MainWindow : Window
     internal void RunUiSmoke(string screenshot)
     {
         if(!IsLoaded)throw new InvalidOperationException("Window not loaded");
-        for(int i=0;i<8;i++){ShowPage(i);UpdateLayout();}
+        var nav=new[]{Nav0,Nav1,Nav2,Nav3,Nav4,Nav5,Nav6,Nav7};
+        var pages=new FrameworkElement[]{Page0,Page1,Page2,Page3,Page4,Page5,Page6,Page7};
+        for(int i=0;i<8;i++){nav[i].IsChecked=true;UpdateLayout();if(pages.Where((p,j)=>p.Visibility!=(j==i?Visibility.Visible:Visibility.Collapsed)).Any())throw new InvalidOperationException("Navigation mismatch "+i);}
+        Nav0.IsChecked=true;
         ShowPage(0);
         StandardTile.IsChecked=true;BalancedTile.IsChecked=true;
         UpdateLayout();
@@ -128,7 +131,7 @@ public partial class MainWindow : Window
         AutoTile.IsChecked=true;UpdateLayout();
         if(!FastTile.IsEnabled||!StableTile.IsEnabled||!CompareSimilar.IsEnabled)throw new InvalidOperationException("Automatic mode options disabled");
         StandardTile.IsChecked=true;UpdateLayout();
-        if(FastTile.IsEnabled||StableTile.IsEnabled||CompareSimilar.IsEnabled||StandardTile.IsChecked!=true)throw new InvalidOperationException("Automatic options leaked into standard mode");
+        if(FastTile.IsEnabled||BalancedTile.IsEnabled||StableTile.IsEnabled||CompareSimilar.IsEnabled||StandardTile.IsChecked!=true)throw new InvalidOperationException("Automatic options leaked into standard mode");
         // Isolated UI fixture: verify separate profiles restore their own values.
         var originalProfiles=profiles;
         profiles=[new Profile{Name="Výchozí",Ui="cs",FullScreenAutomatic=true,Stability=AutomaticOcrStability.Stable,CompareSimilarText=false},new Profile{Name="Ruční",Ui="cs",Stability=AutomaticOcrStability.Fast}];
@@ -143,6 +146,25 @@ public partial class MainWindow : Window
         ProfileList.SelectedIndex=0;UpdateLayout();
         if(StableTile.IsChecked!=true||CompareSimilar.IsChecked!=false)throw new InvalidOperationException("Profile settings leaked");
         profiles=originalProfiles;RefreshProfiles(0);
+        StandardTile.IsChecked=true;Nav2.IsChecked=true;UpdateLayout();
+        int before=zones.Count;
+        if(RemoveZone.IsEnabled)throw new InvalidOperationException("Last zone removable");
+        AddZoneClicked(AddZone,new RoutedEventArgs());
+        if(zones.Count!=before+1||!RemoveZone.IsEnabled)throw new InvalidOperationException("Add zone failed");
+        ReplaceOriginal.IsChecked=true;
+        if(OutputRegion.IsEnabled||!zones[ZoneList.SelectedIndex].ReplaceOriginal)throw new InvalidOperationException("Replacement mode not applied");
+        ReplaceOriginal.IsChecked=false;
+        if(!OutputRegion.IsEnabled)throw new InvalidOperationException("Output selection not restored");
+        RemoveZoneClicked(RemoveZone,new RoutedEventArgs());
+        if(zones.Count!=before)throw new InvalidOperationException("Remove zone failed");
+        Status.Text="UI smoke";UpdateLayout();
+        if(PageStatus2.Text!=Status.Text)throw new InvalidOperationException("Status hidden on secondary page");
+        Options.IsEnabled=false;StopButton.IsEnabled=true;UpdateLayout();
+        if(Nav0.IsEnabled||HeaderStop.Visibility!=Visibility.Visible||!HeaderStop.IsEnabled)throw new InvalidOperationException("Busy controls mismatch");
+        StopButton.IsEnabled=false;Options.IsEnabled=true;UpdateLayout();
+        if(!Nav0.IsEnabled||HeaderStop.Visibility!=Visibility.Collapsed)throw new InvalidOperationException("Idle controls mismatch");
+        Status.Text=T("Vyber zdroj a povol překlad v Nastavení.","Choose a source and allow translation in Settings.","Vyber zdroj a povoľ preklad v Nastaveniach.");
+        Nav0.IsChecked=true;
         AutoTile.IsChecked=true;BalancedTile.IsChecked=true;UpdateLayout();
         if(LaunchCaption.Text!="Spustit překlad"||GameLabel.Text!="Rozpoznávat")throw new InvalidOperationException("Czech preview label regression");
         if(DesignSurface.ActualWidth!=1648||DesignSurface.ActualHeight!=928||StartButton.ActualWidth<400)
@@ -185,7 +207,7 @@ public partial class MainWindow : Window
         GlossaryLabel.Text=T("Slovník: originál | chybný překlad | správný překlad","Glossary: original | wrong translation | corrected translation","Slovník: originál | chybný preklad | správny preklad");
         ConsentText.Text=T("Povolím odesílat OCR text a jazyky službě Google přes HTTPS. Nesnímej citlivý obsah.","Allow OCR text and language codes to be sent to Google over HTTPS. Avoid sensitive content.","Povolím odosielať OCR text a jazyky službe Google cez HTTPS. Nesnímaj citlivý obsah.");
         CaptureState.Text=T("Zastaveno","Stopped","Zastavené");OcrState.Text=T("Neaktivní","Inactive","Neaktívne");TranslationState.Text=T("Zastaveno","Stopped","Zastavené");StatusHeading.Text=T("Stav","Status","Stav");
-        LaunchCaption.Text=T("Spustit překlad","Start translation","Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");
+        LaunchCaption.Text=T("Spustit překlad","Start translation","Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");HeaderStop.Content=StopButton.Content;
         ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");Updates.Content=T("Zkontrolovat aktualizace","Check for updates","Skontrolovať aktualizácie");
         WhatsNew.Content=T("Co je nového","What’s new","Čo je nové");
         ReleasesButton.Content=T("Historie vydání","Release history","História vydaní");
@@ -193,12 +215,18 @@ public partial class MainWindow : Window
         RefreshZones(ZoneList.SelectedIndex);
     }
     private void UiChanged(object s,SelectionChangedEventArgs e){if(ready&&Ui.SelectedItem is string v){ui=v;ApplyLanguage();}}
-    private void RefreshSourcesList(){Display.ItemsSource=Native.Sources();Display.SelectedIndex=0;}
+    private void RefreshSourcesList(){
+        var previous=Display.SelectedItem as CaptureSource;
+        var sources=Native.Sources();Display.ItemsSource=sources;
+        Display.SelectedItem=previous==null?null:sources.FirstOrDefault(s=>s.Handle==previous.Handle&&(s.Handle==0?s.Display==previous.Display:s.ProcessId==previous.ProcessId));
+        if(Display.SelectedItem==null)Status.Text=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach.");
+    }
     private void RefreshClicked(object s,RoutedEventArgs e)=>RefreshSourcesList();
-    private void DisplayChanged(object s,SelectionChangedEventArgs e){if(ready)Status.Text="—";}
+    private void DisplayChanged(object s,SelectionChangedEventArgs e){if(ready&&Display.SelectedItem is CaptureSource source)Status.Text=T("Vybraný zdroj: ","Selected source: ","Vybraný zdroj: ")+source.Title;}
     private void RefreshProfiles(int index)
     {
         ProfileList.ItemsSource=null;ProfileList.ItemsSource=profiles;ProfileList.SelectedIndex=index;
+        NewProfile.IsEnabled=storageOk&&profiles.Count<100;SaveProfile.IsEnabled=storageOk&&index>=0;DeleteProfile.IsEnabled=storageOk&&profiles.Count>1&&index>=0;
     }
     private void ProfileChanged(object s,SelectionChangedEventArgs e)
     {
@@ -228,16 +256,16 @@ public partial class MainWindow : Window
         if(!p.Valid)throw new InvalidDataException("Invalid profile.");
         return p;
     }
-    private void NewProfileClicked(object s,RoutedEventArgs e){if(profiles.Count>=100)return;profiles.Add(new(){Name="Profile "+(profiles.Count+1),Ui=ui});RefreshProfiles(profiles.Count-1);}
+    private void NewProfileClicked(object s,RoutedEventArgs e){if(!storageOk||profiles.Count>=100)return;profiles.Add(new(){Name=T("Profil ","Profile ","Profil ")+(profiles.Count+1),Ui=ui});RefreshProfiles(profiles.Count-1);Status.Text=T("Nový profil. Změny potvrď tlačítkem Uložit.","New profile. Confirm changes with Save.","Nový profil. Zmeny potvrď tlačidlom Uložiť.");}
     private void SaveClicked(object s,RoutedEventArgs e)
     {
         try{if(!storageOk)throw new InvalidDataException("Original profile file is invalid.");
-            var index=ProfileList.SelectedIndex;var p=Current();var next=new List<Profile>(profiles);next[index]=p;store.Save(next);profiles=next;RefreshProfiles(index);Status.Text=T("Uloženo.","Saved.","Uložené.");}
+            var index=ProfileList.SelectedIndex;if(index<0||index>=profiles.Count)return;var p=Current();var next=new List<Profile>(profiles);next[index]=p;store.Save(next);profiles=next;RefreshProfiles(index);Status.Text=T("Uloženo.","Saved.","Uložené.");}
         catch(Exception ex){Status.Text=ex.Message;}
     }
     private void DeleteClicked(object s,RoutedEventArgs e)
     {
-        if(profiles.Count<=1||!storageOk||MessageBox.Show(T("Smazat profil?","Delete profile?","Odstrániť profil?"),"GameLingo",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+        if(profiles.Count<=1||ProfileList.SelectedIndex<0||!storageOk||MessageBox.Show(T("Smazat profil?","Delete profile?","Odstrániť profil?"),"GameLingo",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
         try{var next=new List<Profile>(profiles);next.RemoveAt(ProfileList.SelectedIndex);store.Save(next);profiles=next;RefreshProfiles(0);}catch(Exception ex){Status.Text=ex.Message;}
     }
     private void RefreshZones(int selected)
@@ -253,9 +281,13 @@ public partial class MainWindow : Window
     {
         int i=ZoneList.SelectedIndex;refreshingZones=true;
         try{
-            ReplaceOriginal.IsEnabled=i>=0&&i<zones.Count;
-            ReplaceOriginal.IsChecked=i>=0&&i<zones.Count&&zones[i].ReplaceOriginal;
-            OutputRegion.IsEnabled=i>=0&&i<zones.Count&&!zones[i].ReplaceOriginal;
+            bool manual=AutoTile.IsChecked!=true;
+            bool selected=i>=0&&i<zones.Count;
+            ZoneList.IsEnabled=manual;AddZone.IsEnabled=manual&&zones.Count<10;RemoveZone.IsEnabled=manual&&selected&&zones.Count>1;
+            InputRegion.IsEnabled=manual&&selected;DetectRegion.IsEnabled=manual&&selected;
+            ReplaceOriginal.IsEnabled=manual&&selected;
+            ReplaceOriginal.IsChecked=selected&&zones[i].ReplaceOriginal;
+            OutputRegion.IsEnabled=manual&&selected&&!zones[i].ReplaceOriginal;
         }finally{refreshingZones=false;}
     }
     private void ZoneChanged(object s,SelectionChangedEventArgs e){if(ready&&!refreshingZones)SyncZoneControls();}
@@ -484,10 +516,10 @@ public partial class MainWindow : Window
     }
     private void Stop(){updateSession?.Cancel();session?.Cancel();if(regionDialog is {IsDisposed:false} dialog){dialog.DialogResult=Forms.DialogResult.Cancel;dialog.Close();}foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
     private void StopClicked(object s,RoutedEventArgs e)=>Stop();
-    private void ClearClicked(object s,RoutedEventArgs e){if(session!=null)return;memory.Clear();CacheValue.Text=memory.Count+" záznamů";Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
+    private void ClearClicked(object s,RoutedEventArgs e){if(session!=null||updateSession!=null)return;memory.Clear();CacheValue.Text=memory.Count+" záznamů";Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
     private async void UpdatesClicked(object s,RoutedEventArgs e)
     {
-        if(session!=null||updateSession!=null)return;
+        if(!Updates.IsEnabled||session!=null||updateSession!=null)return;
         using var cts=new CancellationTokenSource();updateSession=cts;
         Updates.IsEnabled=false;StartButton.IsEnabled=false;Options.IsEnabled=false;StopButton.IsEnabled=true;
         try{
@@ -532,5 +564,5 @@ public partial class MainWindow : Window
             MessageBox.Show(string.Join(Environment.NewLine+Environment.NewLine,lines),"GameLingo "+version,MessageBoxButton.OK,MessageBoxImage.Information);
         }catch(Exception){Status.Text=T("Novinky nejsou dostupné.","Release notes unavailable.","Novinky nie sú dostupné.");}
     }
-    private void ReleasesClicked(object s,RoutedEventArgs e)=>Process.Start(new ProcessStartInfo("https://github.com/CaseyCZ/GameLingo/releases"){UseShellExecute=true});
+    private void ReleasesClicked(object s,RoutedEventArgs e){try{Process.Start(new ProcessStartInfo("https://github.com/CaseyCZ/GameLingo/releases"){UseShellExecute=true});}catch(Exception){Status.Text=T("Nepodařilo se otevřít historii vydání.","Could not open release history.","Nepodarilo sa otvoriť históriu vydaní.");}}
 }

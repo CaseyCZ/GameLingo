@@ -18,7 +18,12 @@ public partial class MainWindow
     {
         if(!ready)return;
         bool enabled=AutoTile.IsChecked==true;
-        FastTile.IsEnabled=enabled;StableTile.IsEnabled=enabled;CompareSimilar.IsEnabled=enabled;
+        FastTile.IsEnabled=enabled;BalancedTile.IsEnabled=enabled;StableTile.IsEnabled=enabled;CompareSimilar.IsEnabled=enabled;
+        FallbackOcr.IsChecked=!enabled;
+        FixedDropout.IsChecked=enabled;FixedBackground.IsChecked=enabled;FixedPlacement.IsChecked=enabled;
+        Automatic.IsEnabled=!enabled;History.IsEnabled=!enabled;
+        ForegroundChoice.IsEnabled=!enabled;BackgroundChoice.IsEnabled=!enabled;
+        SyncZoneControls();
         // Keep the stored automatic speed when temporarily using standard mode.
     }
 
