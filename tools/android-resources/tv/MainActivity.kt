@@ -98,6 +98,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         GameLingoPSLoginPIN.resume(this)
         super.onResume()
+        GameLingoTVUpdater.resumePending(this)
         // telefon/tablet: když běží spojení s konzolí, nenechat displej zhasnout ani tady
         // (zhasnutý displej = za minutu konec spojení, Wi-Fi usne)
         if (Rezim.jeTelefon(this) && RemotePlayService.aktivni)
@@ -110,6 +111,17 @@ class MainActivity : Activity() {
             else {
                 ui.removeCallbacks(kontrolaNavratuPovoleni)
                 ui.postDelayed(kontrolaNavratuPovoleni, 1000)
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            GameLingoTVUpdater.resumePending(this)
+            if (!telefon && Settings.canDrawOverlays(this)) {
+                potvrdPovoleni()
+                if (obrazovka == "hlavni" && vykreslenePovoleni != true) ukazHlavni()
             }
         }
     }
@@ -1539,6 +1551,7 @@ class MainActivity : Activity() {
             if (obrazovka != "hlavni" || isFinishing || isDestroyed) return
             // Zachytí i změnu z průhledného systémového okna, které nevyvolá onResume.
             if (!telefon && vykreslenePovoleni != Settings.canDrawOverlays(this@MainActivity)) {
+                if (Settings.canDrawOverlays(this@MainActivity)) potvrdPovoleni()
                 ukazHlavni()
                 return // ukazHlavni již naplánuje další kontrolu
             }
@@ -2247,7 +2260,7 @@ class MainActivity : Activity() {
         runCatching {
             navodPovoleni = android.app.AlertDialog.Builder(this, R.style.GameLingoTVAlert)
                 .setTitle(t("povoleniNavodNadpis"))
-                .setMessage(if (GameLingoLanguages.app(this) == "cs") "Titulky přes hru potřebují povolení\n\n" + "Nastavení TV → Aplikace → Zvláštní přístup → " + "Zobrazovat přes jiné aplikace → GameLingo → Povolit.\n\n" + "Pokud TV tuto volbu skrývá, použij ADB z počítače:\n" + "adb connect $ip:5555\n" + "adb shell appops set $packageName SYSTEM_ALERT_WINDOW allow\n\n" + "Po změně se vrať do GameLingo. Stav oprávnění se obnoví automaticky." else t("povoleniNavod").replace("%IP%", ip).replace("cz.titulky.tv", packageName).replace("GameLingo", "GameLingo"))
+                .setMessage(if (GameLingoLanguages.app(this) == "cs") "Titulky přes hru potřebují povolení\n\n" + "Nastavení TV → Aplikace → Zvláštní přístup → " + "Zobrazovat přes jiné aplikace → GameLingo → Povolit.\n\n" + "Pokud TV tuto volbu skrývá, použij ADB z počítače:\n" + "adb connect $ip:5555\n" + "adb shell appops set --user 0 $packageName SYSTEM_ALERT_WINDOW allow\n\n" + "Po změně se vrať do GameLingo. Stav oprávnění se obnoví automaticky." else t("povoleniNavod").replace("%IP%", ip).replace("cz.titulky.tv", packageName).replace("appops set ", "appops set --user 0 "))
                 .setPositiveButton("OK", null)
                 .show()
         }

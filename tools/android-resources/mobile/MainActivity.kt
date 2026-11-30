@@ -98,6 +98,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         GameLingoPSLoginPIN.resume(this)
         super.onResume()
+        GameLingoTVUpdater.resumePending(this)
         // telefon/tablet: když běží spojení s konzolí, nenechat displej zhasnout ani tady
         // (zhasnutý displej = za minutu konec spojení, Wi-Fi usne)
         if (Rezim.jeTelefon(this) && RemotePlayService.aktivni)
@@ -106,6 +107,13 @@ class MainActivity : Activity() {
         if (obrazovka == "hlavni") ukazHlavni()
         // vrátil se z nastavení a povolení pořád nemá → televize ho asi schovává, ukázat návod
         if (zkouselPovoleni && !Rezim.jeTelefon(this) && !Settings.canDrawOverlays(this)) ukazNavodPovoleni()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            GameLingoTVUpdater.resumePending(this)
+        }
     }
 
     override fun onPause() {

@@ -2254,13 +2254,25 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             install = source.split("private fun install(a:", 1)[1].split("private fun requestInstallPermission", 1)[0]
             self.assertLess(install.index("canRequestPackageInstalls()"), install.index("confirmInstall(a, apk)"))
             permission = source.split("private fun requestInstallPermission", 1)[1].split("private fun confirmInstall", 1)[0]
-            self.assertIn("onActivityResumed", permission)
             self.assertIn("ACTION_MANAGE_UNKNOWN_APP_SOURCES", permission)
-            self.assertIn('setPositiveButton(tr(a, "Pokračovat")) { _, _ -> install(a, apk) }', permission)
-            self.assertIn("a.hasWindowFocus()", permission)
-            self.assertIn("unregisterActivityLifecycleCallbacks", permission)
+            self.assertIn('putString(PENDING, apk.name).commit()', permission)
+            pending = source.split("private fun pendingPrefs", 1)[1].split("private fun confirmInstall", 1)[0]
+            for marker in ("pendingApk", "canonicalFile.parentFile == root.canonicalFile",
+                           "hashPattern.matches(hash)", "apk.lastModified()", "clearPending(a, apk)",
+                           "a.hasWindowFocus()", "canRequestPackageInstalls()", "fun resumePending"):
+                self.assertIn(marker, pending)
+            self.assertIn('setPositiveButton(tr(a, "Pokračovat"))', pending)
+            self.assertIn("if (clearPending(a, apk)) install(a, apk)", pending)
+            self.assertNotIn("registerActivityLifecycleCallbacks", permission)
             self.assertIn("hex(digest.digest()) == expectedHash", source)
             self.assertIn("cancelled.get()", source)
+
+    def test_update_resume_and_tv_owner_permission_hint(self):
+        for platform in ("mobile", "tv"):
+            activity = code(TOOLS/"android-resources"/platform/"MainActivity.kt")
+            self.assertIn("GameLingoTVUpdater.resumePending(this)", activity)
+            self.assertIn("override fun onWindowFocusChanged(hasFocus: Boolean)", activity)
+        self.assertIn("appops set --user 0", TV_HOME)
 
     def test_tv_updater_requires_signed_newer_apk_and_system_consent(self):
         updater = code(TOOLS/"GameLingoTVUpdater.kt")
