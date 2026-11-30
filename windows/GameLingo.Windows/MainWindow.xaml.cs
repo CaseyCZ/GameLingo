@@ -530,7 +530,7 @@ public partial class MainWindow : Window
             if(automatic&&!p.GpuCapture)throw new UiError(T("Automatický režim vyžaduje GPU snímání.","Automatic mode requires GPU capture.","Automatický režim vyžaduje GPU snímanie."));
             if(!automatic&&!RegionLayout.Compatible(p.Zones,p.GpuCapture))throw new UiError(T("Zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU snímání.","Zones must not overlap. Replacing original text requires GPU capture.","Zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU snímanie."));
         }catch(Exception ex){Status.Text=LocalError(ex);return;}
-        if(automatic&&MessageBox.Show(T("Automatický režim čte celý vybraný zdroj. Rozpoznaný text může být odeslán Googlu, Microsoftu nebo MyMemory. Nezobrazuj citlivý obsah. Pokračovat?","Automatic mode reads the entire selected source. Recognized text may be sent to Google, Microsoft or MyMemory. Do not show sensitive content. Continue?","Automatický režim číta celý vybraný zdroj. Rozpoznaný text môže byť odoslaný Googlu, Microsoftu alebo MyMemory. Nezobrazuj citlivý obsah. Pokračovať?"),"GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(automatic&&!liveRuntimeTest&&MessageBox.Show(T("Automatický režim čte celý vybraný zdroj. Rozpoznaný text může být odeslán Googlu, Microsoftu nebo MyMemory. Nezobrazuj citlivý obsah. Pokračovat?","Automatic mode reads the entire selected source. Recognized text may be sent to Google, Microsoft or MyMemory. Do not show sensitive content. Continue?","Automatický režim číta celý vybraný zdroj. Rozpoznaný text môže byť odoslaný Googlu, Microsoftu alebo MyMemory. Nezobrazuj citlivý obsah. Pokračovať?"),"GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         if(!p.Cache)memory.Clear();
         diagnosticObservations=diagnosticOcrCalls=diagnosticTranslationErrors=diagnosticElapsedMs=0;
         diagnosticMeasured=true;
@@ -643,7 +643,7 @@ public partial class MainWindow : Window
                     var key=profile.Source+"|"+profile.Target+"|"+candidate;
                     if((profile.Cache&&memory.TryGet(key,out var cached))||translator.TryCached(candidate,profile.Source,profile.Target,out cached)){
                         if(state.Accept(candidate)){text[i]=history[i].Add(profile.ApplyGlossary(candidate,cached),profile.History);last[i]=Stopwatch.GetTimestamp();}
-                    }else if(translator.CanRequest){
+                    }else if(translator.CanRequest&&(!liveRuntimeTest||IsLiveFixtureText(candidate))){
                         pendingZone=i;pendingSource=candidate;pendingEpoch=epoch;pendingRevision=state.Revision;requestedAt=Stopwatch.GetTimestamp();
                         pending=translator.TranslateAsync(candidate,profile.Source,profile.Target,token);
                     }

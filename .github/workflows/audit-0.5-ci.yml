@@ -758,8 +758,17 @@ jobs:
         if: github.event_name != 'pull_request'
         shell: pwsh
         run: ./windows/package-native-test.ps1
+      - name: Exercise actual translation in the Windows VM
+        if: github.ref == 'refs/heads/test/windows-runtime-0.5.14'
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path native-test-dist/GameLingo/GameLingo.Windows.exe).Path
+          $process = Start-Process $exe -ArgumentList '--live-runtime-test' -WorkingDirectory $PWD -PassThru
+          if (!$process.WaitForExit(220000)) { $process.Kill(); throw 'Live runtime timeout' }
+          if (Test-Path GameLingo-live-runtime.txt) { Get-Content GameLingo-live-runtime.txt }
+          if ($process.ExitCode -ne 0) { throw "Live runtime test exit: $($process.ExitCode)" }
       - name: Upload tested development package
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/test/windows-runtime-0.5.14'
         uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Windows-x64-TEST
@@ -778,6 +787,7 @@ jobs:
             GameLingo-UI-error.txt
             native-test-smoke/*.png
             native-test-smoke/*error.txt
+            GameLingo-live-runtime.txt
           if-no-files-found: warn
           retention-days: 14
 

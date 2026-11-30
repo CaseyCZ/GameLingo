@@ -15,6 +15,7 @@ internal sealed class Overlay : Window
     private Rectangle lastBounds;
     private BackgroundPatch? lastPatch;
     public bool ExcludedFromCapture {get;private set;}
+    internal string LiveTestVisibleText=>panel.Visibility==Visibility.Visible?text.Text:"";
     public Overlay(Profile profile,bool replaceOriginal,bool automatic=false)
     {
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize; AllowsTransparency=true;

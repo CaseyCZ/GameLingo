@@ -18,6 +18,17 @@ public partial class App : Application
             catch(Exception ex){File.WriteAllText("GameLingo-OCR-error.txt",ex.ToString());Shutdown(1);}
             return;
         }
+        if(e.Args.Length==1&&e.Args[0]=="--live-runtime-test"){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            try{
+                var live=new MainWindow(false,true);
+                MainWindow=live;live.Show();
+                await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+                var result=await live.RunLiveRuntimeTest();
+                live.Close();Shutdown(result);
+            }catch(Exception ex){File.AppendAllText("GameLingo-live-runtime.txt","HARNESS FAIL: "+ex+"\n");Shutdown(1);}
+            return;
+        }
         try{
             if(candidate&&(smoke||e.Args.Length!=2||e.Args[0]!="--update-handoff")){Shutdown(1);return;}
             using var handoff=candidate?new UpdateHandoff(e.Args[1]):null;

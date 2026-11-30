@@ -105,6 +105,7 @@ public partial class MainWindow
                     var priorBackend=engine.Backend;
                     detected=engine.ReadPositioned(frame,screen);ocrReads++;ocrMilliseconds+=clock.ElapsedMilliseconds-ocrStart;
                     if(priorBackend!=engine.Backend)Dispatcher.Invoke(()=>{OcrState.Text=engine.Backend.Split('·')[1].Trim();});
+                    if(liveRuntimeTest)detected=detected.Where(line=>IsLiveFixtureText(line.Text)).ToArray();
                     frameMemo.Put(screen,fingerprint,detected);
                 }
                 token.ThrowIfCancellationRequested();
