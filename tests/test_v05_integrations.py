@@ -2128,6 +2128,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn("+error.Message", shell)
         self.assertIn("error.HResult", shell)
 
+    def test_android_diagnostics_drop_raw_exception_messages_and_bound_phase_names(self):
+        for capture in (code(TOOLS/"GameLingoScreenTranslationService.kt"),
+                        code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoScreenTranslationService.kt")):
+            receive = capture.split("private fun receive(images: ImageReader)", 1)[1].split("private fun followsSource", 1)[0]
+            self.assertIn('frameError = "—"', receive)
+            self.assertIn("frameError = when (e)", receive)
+            self.assertNotIn("e.message", receive)
+            self.assertIn('else -> "Exception"', receive)
+        perf = code(TOOLS/"GameLingoPerformance.kt")
+        self.assertIn("name !in names || ms < 0", perf)
+        self.assertIn("generation != token", perf)
+        self.assertIn('private val names = listOf("Dialog OCR"', perf)
+
     def test_p1_8_modes_use_independent_adaptive_game_text_cadence(self):
         pipeline = code(IOS/"CaptionPipeline.swift")
         model = code(IOS/"GameLingoIOSApp.swift")

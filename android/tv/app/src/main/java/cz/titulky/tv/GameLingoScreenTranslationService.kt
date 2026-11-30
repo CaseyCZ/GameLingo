@@ -680,6 +680,7 @@ class GameLingoScreenTranslationService : Service() {
                 Bitmap.createBitmap(pixels,cw,ch,Bitmap.Config.ARGB_8888)
             } finally { image.close() }
             decoded.incrementAndGet()
+            frameError = "—"
             val postedAt = SystemClock.elapsedRealtime()
             phases.record("Kopie výřezu", postedAt - cropStarted)
             ui.post {
@@ -688,7 +689,16 @@ class GameLingoScreenTranslationService : Service() {
                 if (!active || paused || blockedHome || ocrBusy || RemotePlayService.aktivni || PrijemService.bezi) bitmap.recycle()
                 else if (yellow) processYellow(bitmap, fingerprint) else process(bitmap, fingerprint)
             }
-        } catch (e: Exception) { frameError = e.javaClass.simpleName + ": " + (e.message ?: "").take(120) }
+        } catch (e: Exception) {
+            // Only a fixed error category; exception messages can contain source details.
+            frameError = when (e) {
+                is SecurityException -> "SecurityException"
+                is IllegalStateException -> "IllegalStateException"
+                is IllegalArgumentException -> "IllegalArgumentException"
+                is IndexOutOfBoundsException -> "IndexOutOfBoundsException"
+                else -> "Exception"
+            }
+        }
     }
 
     private fun followsSource() = GameLingoSourceLifetime.followsSource(

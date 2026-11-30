@@ -124,6 +124,8 @@ internal object GameLingoXboxDiagnostics {
 }
 
 internal class GameLingoPerformance {
+    private val names = listOf("Dialog OCR", "Dialog překlad", "Dialog celkem k výstupu",
+        "Herní text OCR", "Herní text překlad", "Herní text celkem k výstupu", "Story překlad")
     private val windows = linkedMapOf<String, GameLingoPerformanceWindow>()
     private var generation = 0L
     private var running = false
@@ -149,13 +151,11 @@ internal class GameLingoPerformance {
     }
     @Synchronized fun token() = generation
     @Synchronized fun record(token: Long, name: String, ms: Long) {
-        if (!running || generation != token) return
+        if (!running || generation != token || name !in names || ms < 0) return
         windows.getOrPut(name) { GameLingoPerformanceWindow() }.record(ms)
     }
     @Synchronized fun failure(token: Long) { if (running && generation == token) failures++ }
     @Synchronized fun summary(): String {
-        val names = listOf("Dialog OCR", "Dialog překlad", "Dialog celkem k výstupu",
-            "Herní text OCR", "Herní text překlad", "Herní text celkem k výstupu", "Story překlad")
         return "[Diagnostika průměr/P95: " + names.joinToString("; ") {
             "$it=${windows[it]?.summary() ?: "–"}"
         } + "; chyby=$failures] " + GameLingoNetworkPerformance.summary() + " · " + GameLingoXboxDiagnostics.summary()
