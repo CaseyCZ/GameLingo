@@ -102,7 +102,9 @@ public partial class MainWindow
                 if(!frameMemo.TryGet(screen,fingerprint,out var detected)){
                     long ocrStart=clock.ElapsedMilliseconds;
                     diagnosticOcrCalls++;
+                    var priorBackend=engine.Backend;
                     detected=engine.ReadPositioned(frame,screen);ocrReads++;ocrMilliseconds+=clock.ElapsedMilliseconds-ocrStart;
+                    if(priorBackend!=engine.Backend)Dispatcher.Invoke(()=>{OcrState.Text=engine.Backend.Split('·')[1].Trim();});
                     frameMemo.Put(screen,fingerprint,detected);
                 }
                 token.ThrowIfCancellationRequested();

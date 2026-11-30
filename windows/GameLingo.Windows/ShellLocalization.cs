@@ -52,7 +52,7 @@ public partial class MainWindow
         ("OcrHint","Vyber OCR modul pro oba režimy.","Choose the OCR engine for both modes.","Vyber OCR modul pre oba režimy."),
         ("OcrRecommended","Windows OCR (doporučeno)","Windows OCR (recommended)","Windows OCR (odporúčané)"),
         ("Fallback","Záložní OCR (Tesseract)  ⓘ","Fallback OCR (Tesseract)  ⓘ","Záložné OCR (Tesseract)  ⓘ"),
-        ("FallbackHint","Při selhání inicializace Windows OCR použije Tesseract v obou režimech.","Use Tesseract in both modes if Windows OCR initialization fails.","Pri zlyhaní inicializácie Windows OCR použije Tesseract v oboch režimoch."),
+        ("FallbackHint","Při nedostupnosti Windows OCR použije Tesseract v obou režimech.","Use Tesseract in both modes if Windows OCR is unavailable.","Pri nedostupnosti Windows OCR použije Tesseract v oboch režimoch."),
         ("Advanced","Pokročilé možnosti","Advanced options","Pokročilé možnosti"),
         ("Compare","Porovnávat podobnost textu  ⓘ","Compare text similarity  ⓘ","Porovnávať podobnosť textu  ⓘ"),
         ("CompareHint","Automatický režim: podobný text vyžaduje další potvrzení.","Automatic mode: similar text requires extra confirmation.","Automatický režim: podobný text vyžaduje ďalšie potvrdenie."),

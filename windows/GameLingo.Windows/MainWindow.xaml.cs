@@ -600,8 +600,10 @@ public partial class MainWindow : Window
                 var rect=Native.Pixels(bounds,zone.Input);
                 if(!Forms.SystemInformation.VirtualScreen.Contains(rect))throw new UiError(T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný."));
                 diagnosticOcrCalls++;
+                var priorBackend=capture.Backend;
                 string? raw=capture.Read(rect,profile.Automatic);
                 token.ThrowIfCancellationRequested();
+                if(priorBackend!=capture.Backend)Dispatcher.Invoke(()=>{OcrState.Text=capture.Backend.Split('·')[1].Trim();Status.Text=capture.Backend;});
                 if(raw==null||!SourceValid(bounds)){
                     Reset();previous=Rectangle.Empty;Render(Rectangle.Empty);
                     await Task.Delay(180,token);continue;

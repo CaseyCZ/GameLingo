@@ -12,8 +12,10 @@ internal sealed class CaptureStartupException(string phase, Exception inner) : E
 }
 internal sealed class Capture : IDisposable
 {
-    private readonly TesseractEngine? engine;
-    private readonly WindowsOcr? windowsOcr;
+    private TesseractEngine? engine;
+    private WindowsOcr? windowsOcr;
+    private readonly string tessLanguage;
+    private readonly bool allowFallback;
     private readonly DesktopGpuCapture? gpu;
     private readonly GameLingo.Core.FrameMemo<(Rectangle Region,bool Automatic)> memo=new(10);
     private readonly System.Collections.Generic.Dictionary<(Rectangle Region,bool Automatic),(long Version,string Text)> gpuMemo=new();
@@ -40,6 +42,7 @@ internal sealed class Capture : IDisposable
     private Capture(string source, Rectangle bounds, bool useGpu, Func<string,WindowsOcr?> createWindowsOcr,bool preferTesseract=false,bool allowFallback=true)
     {
         var language=source switch{"en"=>"eng","de"=>"deu","fr"=>"fra","es"=>"spa","it"=>"ita","pt"=>"por",_=>throw new ArgumentException()};
+        tessLanguage=language;this.allowFallback=allowFallback;
         // WinRT OCR can throw during activation on unpackaged desktop systems,
         // not just return null when a recognition language is unavailable.
         try { if(!preferTesseract)windowsOcr=createWindowsOcr(source); }
@@ -49,11 +52,28 @@ internal sealed class Capture : IDisposable
         catch(Exception ex) { throw new CaptureStartupException("Windows OCR",ex); }
         if(windowsOcr==null){
             if(!preferTesseract&&!allowFallback)throw new CaptureStartupException("Windows OCR",new NotSupportedException("OCR language unavailable."));
-            try { engine=new TesseractEngine(Path.Combine(AppContext.BaseDirectory,"tessdata"),language,EngineMode.LstmOnly); }
-            catch(Exception ex) { throw new CaptureStartupException("Tesseract",ex); }
+            OpenTesseract();
         }
         try { if(useGpu) gpu=new DesktopGpuCapture(bounds); }
         catch(Exception ex) { engine?.Dispose(); throw new CaptureStartupException("DXGI",ex); }
+    }
+    private void OpenTesseract()
+    {
+        try{engine=new TesseractEngine(Path.Combine(AppContext.BaseDirectory,"tessdata"),tessLanguage,EngineMode.LstmOnly);}
+        catch(Exception ex){throw new CaptureStartupException("Tesseract",ex);}
+    }
+    private static bool CanRecoverOcr(Exception ex)=>ex is InvalidOperationException or System.Runtime.InteropServices.COMException
+        or NotSupportedException or UnauthorizedAccessException or TypeLoadException or DllNotFoundException;
+    private void RecoverOcr(Exception ex)
+    {
+        if(!allowFallback||!CanRecoverOcr(ex))throw new CaptureStartupException("Windows OCR",ex);
+        OpenTesseract();windowsOcr=null;
+    }
+    private global::Windows.Media.Ocr.OcrResult? ReadWindows(Bitmap bitmap)
+    {
+        if(windowsOcr==null)return null;
+        try{return windowsOcr.Read(bitmap);}
+        catch(Exception ex){RecoverOcr(ex);return null;}
     }
     // Package smoke: test both the real activation path and injected failures
     // using synthetic local pixels, without desktop capture or online translation.
@@ -66,8 +86,9 @@ internal sealed class Capture : IDisposable
             graphics.DrawString("TEST GAME",font,Brushes.Black,12,24);
         }
         using(var capture=new Capture("en",Rectangle.Empty,false)){
-            if(capture.windowsOcr!=null) _=capture.windowsOcr.Read(bitmap);
-            else _=capture.Recognize(bitmap,PageSegMode.SingleBlock);
+            var read=capture.ReadWindows(bitmap);
+            var value=read?.Text??capture.Recognize(bitmap,PageSegMode.SingleBlock).Text;
+            if(!value.Contains("TEST",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Real OCR startup smoke did not recognize synthetic text.");
         }
         foreach(var factory in new Func<string,WindowsOcr?>[]{
             _=>null,
@@ -88,7 +109,11 @@ internal sealed class Capture : IDisposable
     // Shared OCR geometry path for full-source automatic mode, including Tesseract fallback.
     internal System.Collections.Generic.IReadOnlyList<PositionedText> ReadPositioned(Bitmap original,ScreenRect screen)
     {
-        int limit=windowsOcr!=null?(int)global::Windows.Media.Ocr.OcrEngine.MaxImageDimension:1920;
+        int limit=1920;
+        if(windowsOcr!=null){
+            try{limit=(int)global::Windows.Media.Ocr.OcrEngine.MaxImageDimension;}
+            catch(Exception ex){RecoverOcr(ex);}
+        }
         double scale=Math.Min(1.0,(double)limit/Math.Max(original.Width,original.Height));
         using var resized=scale<1?new Bitmap(original,Math.Max(1,(int)(original.Width*scale)),Math.Max(1,(int)(original.Height*scale))):null;
         var image=resized??original;
@@ -101,15 +126,16 @@ internal sealed class Capture : IDisposable
             if(r-l>=8&&b-t>=8)result.Add(new(new ScreenRect(screen.X+l,screen.Y+t,r-l,b-t),
                 System.Text.RegularExpressions.Regex.Replace(value.Trim(),@"\s+"," ")));
         }
-        if(windowsOcr!=null){
-            foreach(var line in windowsOcr.Read(image).Lines){
+        var recognized=ReadWindows(image);
+        if(recognized!=null){
+            foreach(var line in recognized.Lines){
                 if(line.Words.Count==0)continue;
                 double left=image.Width,top=image.Height,right=0,bottom=0;
                 foreach(var word in line.Words){var box=word.BoundingRect;left=Math.Min(left,box.X);top=Math.Min(top,box.Y);right=Math.Max(right,box.X+box.Width);bottom=Math.Max(bottom,box.Y+box.Height);}
                 Add(line.Text,left,top,right,bottom);
             }
         }else{
-            using var stream=new MemoryStream();image.Save(stream,ImageFormat.Png);
+            using var stream=new MemoryStream();image.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
             using var pix=Pix.LoadFromMemory(stream.ToArray());
             using var page=engine!.Process(pix,PageSegMode.SparseText);
             using var iter=page.GetIterator();iter.Begin();
@@ -117,7 +143,7 @@ internal sealed class Capture : IDisposable
             do{
                 var value=iter.GetText(PageIteratorLevel.TextLine);
                 if(!string.IsNullOrWhiteSpace(value)&&iter.TryGetBoundingBox(PageIteratorLevel.TextLine,out var box))
-                    Add(value,box.X1,box.Y1,box.X2,box.Y2);
+                    Add(value,box.X1,box.Y1,box.X1+box.Width,box.Y1+box.Height);
             }while(++scanned<200&&iter.Next(PageIteratorLevel.TextLine));
         }
         return TextPlacement.Select(result,screen);
@@ -144,8 +170,9 @@ internal sealed class Capture : IDisposable
         var scaled=resized??bitmap;
         var fingerprint=Fingerprint(scaled);
         if(memo.TryGet(key,fingerprint,out var previous))return Remember(previous);
-        if(windowsOcr!=null){
-            var recognized=windowsOcr.Read(scaled).Text.Trim();
+        var read=ReadWindows(scaled);
+        if(read!=null){
+            var recognized=read.Text.Trim();
             memo.Put(key,fingerprint,recognized);return Remember(recognized);
         }
         var mode=automatic?PageSegMode.SparseText:PageSegMode.SingleBlock;
@@ -207,8 +234,8 @@ internal sealed class Capture : IDisposable
         if(bitmap==null)return null;
         double scale=Math.Min(1.0,Math.Min(1920.0/rect.Width,1080.0/rect.Height));
         using var scaled=new Bitmap(bitmap,Math.Max(1,(int)(rect.Width*scale)),Math.Max(1,(int)(rect.Height*scale)));
-        if(windowsOcr!=null){
-            var recognized=windowsOcr.Read(scaled);
+        var recognized=ReadWindows(scaled);
+        if(recognized!=null){
             var result=new System.Collections.Generic.List<TextLine>();
             foreach(var line in recognized.Lines){
                 if(line.Words.Count==0||string.IsNullOrWhiteSpace(line.Text))continue;
