@@ -1036,6 +1036,7 @@
 "Vyber si konzoli a připoj Remote Play." = "Choose your console and connect Remote Play.";
 "Vyber svůj mobilní telefon." = "Choose your phone.";
 "Vyber uloženou konzoli nebo přidej novou." = "Select a saved console or add a new one.";
+"Vyber uloženou televizi. Po změně IP se GameLingo pokusí obnovit ověřené spojení. Pokud se to nepodaří, vyhledej TV a spáruj ji znovu. Samotné uložení TV nepotvrzuje spojení." = "Select a saved TV. If its IP address changes, GameLingo attempts to restore the authenticated connection. If that fails, find and pair the TV again. Saving a TV does not confirm a connection.";
 "Vyber uloženou televizi. Pokud se změnila její IP adresa, přidej ji znovu. Samotné uložení TV není potvrzením spojení – připojení se ověřuje párováním a odpovědí přijímače." = "Choose a saved TV. If its IP changed, add it again. Saving is not confirmation of pairing; the receiver must answer the connection check.";
 "Vyber zařízení" = "Choose devices";
 "Vyber zdroj obrazu a výstup titulků." = "Choose the image source and subtitle output.";

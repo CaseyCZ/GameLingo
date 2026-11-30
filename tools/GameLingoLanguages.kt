@@ -28,7 +28,7 @@ object GameLingoLanguages {
         Language("fr", "Français"), Language("es", "Español"),
         Language("it", "Italiano"), Language("pt", "Português"))
     val targetLanguages = listOf(
-        Language("cs", "Čeština"), Language("sk", "Slovenština"),
+        Language("cs", "Čeština"), Language("sk", "Slovenčina"),
         Language("en", "English"), Language("de", "Deutsch"),
         Language("pl", "Polski"), Language("fr", "Français"),
         Language("es", "Español"), Language("it", "Italiano"),
@@ -1107,6 +1107,7 @@ object GameLingoLanguages {
         out["Vyber si konzoli a připoj Remote Play."] = "Choose your console and connect Remote Play."
         out["Vyber svůj mobilní telefon."] = "Choose your phone."
         out["Vyber uloženou konzoli nebo přidej novou."] = "Select a saved console or add a new one."
+        out["Vyber uloženou televizi. Po změně IP se GameLingo pokusí obnovit ověřené spojení. Pokud se to nepodaří, vyhledej TV a spáruj ji znovu. Samotné uložení TV nepotvrzuje spojení."] = "Select a saved TV. If its IP address changes, GameLingo attempts to restore the authenticated connection. If that fails, find and pair the TV again. Saving a TV does not confirm a connection."
         out["Vyber uloženou televizi. Pokud se změnila její IP adresa, přidej ji znovu. Samotné uložení TV není potvrzením spojení – připojení se ověřuje párováním a odpovědí přijímače."] = "Choose a saved TV. If its IP changed, add it again. Saving is not confirmation of pairing; the receiver must answer the connection check."
         out["Vyber zařízení"] = "Choose devices"
         out["Vyber zdroj obrazu a výstup titulků."] = "Choose the image source and subtitle output."
@@ -1149,10 +1150,10 @@ object GameLingoLanguages {
         out["Vypnout"] = "Disable"
         out["Vypnout paměť"] = "Disable cache"
         out["Vypnout test překryvu"] = "Stop overlay test"
-        out["Vypnuto"] = "Off"
     }
 
     private fun fill_en_6(out: MutableMap<String, String>) {
+        out["Vypnuto"] = "Off"
         out["Vypnutá"] = "Disabled"
         out["Vypnutím se použije neprůhledné černé pozadí."] = "Turning this off uses an opaque black background."
         out["Vypršel čas testu."] = "Test timed out."
@@ -1332,10 +1333,10 @@ object GameLingoLanguages {
         out["překlad:"] = "translation:"
         out["serious"] = "serious"
         out["teplotní stav"] = "thermal state"
-        out["testovací sestavení"] = "test build"
     }
 
     private fun fill_en_7(out: MutableMap<String, String>) {
+        out["testovací sestavení"] = "test build"
         out["unknown"] = "unknown"
         out["vybráno"] = "selected"
         out["vypnuto"] = "off"
@@ -2479,6 +2480,7 @@ object GameLingoLanguages {
         out["Vyber si konzoli a připoj Remote Play."] = "Vyber si konzolu a pripoj Remote Play."
         out["Vyber svůj mobilní telefon."] = "Vyber svoj mobilný telefón."
         out["Vyber uloženou konzoli nebo přidej novou."] = "Vyber uloženú konzolu alebo pridaj novú."
+        out["Vyber uloženou televizi. Po změně IP se GameLingo pokusí obnovit ověřené spojení. Pokud se to nepodaří, vyhledej TV a spáruj ji znovu. Samotné uložení TV nepotvrzuje spojení."] = "Vyber uložený televízor. Po zmene IP adresy sa GameLingo pokúsi obnoviť overené spojenie. Ak sa to nepodarí, vyhľadaj TV a spáruj ju znova. Samotné uloženie TV nepotvrdzuje spojenie."
         out["Vyber uloženou televizi. Pokud se změnila její IP adresa, přidej ji znovu. Samotné uložení TV není potvrzením spojení – připojení se ověřuje párováním a odpovědí přijímače."] = "Vyber uložený televízor. Ak sa jeho IP zmenila, pridaj ho znova. Uloženie nepotvrdzuje párovanie; prijímač musí odpovedať na kontrolu spojenia."
         out["Vyber zařízení"] = "Vyber zariadenia"
         out["Vyber zdroj obrazu a výstup titulků."] = "Vyber zdroj obrazu a výstup titulkov."
@@ -2521,10 +2523,10 @@ object GameLingoLanguages {
         out["Vypnout"] = "Vypnúť"
         out["Vypnout paměť"] = "Vypnúť pamäť"
         out["Vypnout test překryvu"] = "Vypnúť test prekrytia"
-        out["Vypnuto"] = "Vypnuté"
     }
 
     private fun fill_sk_6(out: MutableMap<String, String>) {
+        out["Vypnuto"] = "Vypnuté"
         out["Vypnutá"] = "Vypnutá"
         out["Vypnutím se použije neprůhledné černé pozadí."] = "Vypnutím sa použije nepriehľadné čierne pozadie."
         out["Vypršel čas testu."] = "Vypršal čas testu."
@@ -2704,10 +2706,10 @@ object GameLingoLanguages {
         out["překlad:"] = "preklad:"
         out["serious"] = "vážny"
         out["teplotní stav"] = "teplotný stav"
-        out["testovací sestavení"] = "testovacie zostavenie"
     }
 
     private fun fill_sk_7(out: MutableMap<String, String>) {
+        out["testovací sestavení"] = "testovacie zostavenie"
         out["unknown"] = "neznámy"
         out["vybráno"] = "vybrané"
         out["vypnuto"] = "vypnuté"

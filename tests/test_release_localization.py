@@ -101,6 +101,26 @@ class ReleaseLocalizationTests(unittest.TestCase):
                 }
                 self.assertEqual(untranslated, set(), "Missing common UI translations")
 
+    def test_current_tv_recovery_help_and_windows_shell_localization(self):
+        catalogs = {lang: json.loads(text(ROOT / "shared" / "locales" / f"{lang}.json"))
+                    for lang in ("cs", "en", "sk")}
+        key = "Vyber uloženou televizi. Po změně IP se GameLingo pokusí obnovit ověřené spojení. Pokud se to nepodaří, vyhledej TV a spáruj ji znovu. Samotné uložení TV nepotvrzuje spojení."
+        self.assertIn(key, text(IOS / "GameLingoTVSetupScreen.swift"))
+        self.assertEqual(catalogs["cs"][key], key)
+        for lang in ("en", "sk"):
+            self.assertNotEqual(catalogs[lang][key], key)
+        android = text(TOOLS / "GameLingoLanguages.kt")
+        self.assertNotIn('Language("sk", "Slovenština")', android)
+        xaml = text(ROOT / "windows/GameLingo.Windows/MainWindow.xaml")
+        shell = text(ROOT / "windows/GameLingo.Windows/ShellLocalization.cs")
+        table = shell.split("ShellStrings =", 1)[1].split("];", 1)[0]
+        rows = re.findall(r'\("([^"]+)","([^"]+)","([^"]+)","([^"]+)"\)', table)
+        keys = [row[0] for row in rows]
+        self.assert_unique(keys)
+        self.assertEqual(set(re.findall(r"\{DynamicResource L\.([^}]+)\}", xaml)), set(keys))
+        self.assertNotIn("funkce se připravuje", table)
+        self.assertIn("Rychlost a stabilita zpracování v automatickém režimu.", table)
+
     def test_phone_output_title_and_license_view(self):
         home = text(IOS / "GameLingoHome.swift")
         self.assertIn("name: GLInterfaceText.localized(devices.subtitleOutput.rawValue)", home)

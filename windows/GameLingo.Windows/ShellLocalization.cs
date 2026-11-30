@@ -30,7 +30,7 @@ public partial class MainWindow
         ("Auto","Automatický režim","Automatic mode","Automatický režim"),
         ("AutoDetail","Celý obraz · překlad na místě","Full image · in-place translation","Celý obraz · preklad na mieste"),
         ("Processing","Režim zpracování","Processing mode","Režim spracovania"),
-        ("ProcessingHint","Rychlost a stabilita zpracování; funkce se připravuje.","Processing speed and stability in automatic mode.","Rýchlosť a stabilita spracovania v automatickom režime."),
+        ("ProcessingHint","Rychlost a stabilita zpracování v automatickém režimu.","Processing speed and stability in automatic mode.","Rýchlosť a stabilita spracovania v automatickom režime."),
         ("SpeedHint","Nastavení automatického režimu.","Automatic mode setting.","Nastavenie automatického režimu."),
         ("Fast","Rychlá","Fast","Rýchla"),
         ("FastDetail","Méně čekání","Less waiting","Menej čakania"),

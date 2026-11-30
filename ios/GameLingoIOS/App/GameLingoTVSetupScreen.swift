@@ -51,7 +51,7 @@ struct GameLingoTVSetupScreen: View {
                     if !devices.televisions.isEmpty {
                         GLCard {
                             GLHeader(title: "Moje televize", help:
-                                "Vyber uloženou televizi. Pokud se změnila její IP adresa, přidej ji znovu. Samotné uložení TV není potvrzením spojení – připojení se ověřuje párováním a odpovědí přijímače.")
+                                "Vyber uloženou televizi. Po změně IP se GameLingo pokusí obnovit ověřené spojení. Pokud se to nepodaří, vyhledej TV a spáruj ji znovu. Samotné uložení TV nepotvrzuje spojení.")
                             ForEach(devices.televisions) { record in
                                 let connected = tv.receiverConnected && enteredIP == record.ipAddress
                                 Button {
