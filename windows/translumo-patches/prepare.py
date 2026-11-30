@@ -60,12 +60,9 @@ def app(s):
             {
                 try
                 {
-                    var rect = new global::GameLingo.Core.ScreenRect(10, 10, 300, 80);
-                    foreach (bool replaceOriginal in new[] { true, false })
-                    {
-                        var overlay = new Translumo.GameLingo.ZoneOverlay(new global::GameLingo.Core.ScreenZone(rect, rect, replaceOriginal), ChatWindowConfiguration.Default);
-                        overlay.Close();
-                    }
+                    ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
+                    Translumo.GameLingo.WindowsUpdatePanel.ValidateBuildIdentity();
+                    Translumo.GameLingo.OverlaySmoke.Run();
                     LocalizationManager.ChangeAppCulture(new CultureInfo("cs-CZ"));
                     if (LocalizationManager.GetValue("Str.Navigation.Languages") != "Jazyky") throw new InvalidOperationException("Czech resources failed");
                     Shutdown(0);

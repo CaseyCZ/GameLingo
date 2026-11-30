@@ -28,6 +28,7 @@ internal static class WindowsUpdatePanel
             (b.channel!="test"&&b.channel!="stable"))throw new InvalidDataException("Invalid Windows build identity.");
         return b;
     }
+    internal static void ValidateBuildIdentity()=>_ = Build();
     private static bool AllowTest(BuildInfo build)
     {
         try{

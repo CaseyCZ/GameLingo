@@ -21,6 +21,7 @@ internal sealed class ZoneOverlay : Window
     private readonly ScreenRect textBounds;
     public ScreenRect PixelBounds=>bounds;
     public bool Excluded {get;private set;}
+    internal bool HasVisibleCaption=>panel.Visibility==Visibility.Visible&&!string.IsNullOrWhiteSpace(caption.Text);
     [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd,uint affinity);
     [DllImport("user32.dll")] private static extern bool GetWindowDisplayAffinity(IntPtr hwnd,out uint affinity);
     [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] private static extern IntPtr GetStyle(IntPtr hwnd,int index);

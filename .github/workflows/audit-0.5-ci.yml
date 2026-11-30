@@ -668,17 +668,38 @@ jobs:
           New-Item -ItemType Directory -Force windows/publish/models | Out-Null
           Copy-Item windows/prediction windows/publish/models/Prediction -Recurse
           if (!(Test-Path windows/publish/models/Prediction/eng)) { throw "Original prediction model missing" }
-      - name: Smoke test WPF overlay and Czech resources
-        shell: pwsh
-        run: |
-          $p = Start-Process -FilePath (Resolve-Path windows/publish/Translumo.exe) -ArgumentList '--overlay-smoke-test' -PassThru
-          if (!$p.WaitForExit(30000)) { $p.Kill(); throw "WPF smoke test timed out" }
-          if ($p.ExitCode -ne 0) { throw "WPF overlay or Czech resource initialization failed" }
       - name: Stage Windows build identity
         shell: pwsh
         run: |
           $version = (Get-Content shared/version.json | ConvertFrom-Json).version
           @{version=$version;runId=[long]$env:GITHUB_RUN_ID;channel='test'} | ConvertTo-Json -Compress | Set-Content windows/publish/WindowsBuild.json -Encoding utf8
+      - name: Smoke test WPF overlay lifecycle, build identity and Czech resources
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path windows/publish/Translumo.exe) -ArgumentList '--overlay-smoke-test' -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw "WPF smoke test timed out" }
+          if ($p.ExitCode -ne 0) { throw "WPF overlay, build identity or Czech resource initialization failed" }
+      - name: Inventory transitive dependencies and NuGet advisories
+        if: github.ref == 'refs/heads/feature/windows-release'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force windows/quality | Out-Null
+          $project = 'windows/translumo-source/src/Translumo/Translumo.csproj'
+          dotnet list $project package --include-transitive --format json --no-restore | Set-Content windows/quality/packages.json
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency inventory failed' }
+          dotnet list $project package --vulnerable --include-transitive --format json --no-restore | Set-Content windows/quality/advisories.json
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency advisory query failed' }
+          Get-Content windows/quality/packages.json -Raw | ConvertFrom-Json | Out-Null
+          Get-Content windows/quality/advisories.json -Raw | ConvertFrom-Json | Out-Null
+      - name: Retain dependency audit evidence
+        if: github.ref == 'refs/heads/feature/windows-release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Windows-quality-${{ github.run_id }}
+          path: windows/quality/*.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Stage canonical Windows release notes
         shell: pwsh
         run: |

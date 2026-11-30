@@ -285,6 +285,28 @@ Check(WindowsUpdater.SelectWindows(WindowsRelease(101,true,true),new Version(0,5
 Check(WindowsUpdater.SelectWindows(json,new Version(0,5,12),0,true)==null,"Shared release leaked into Windows channel");
 Check(WindowsUpdater.SelectWindows(WindowsRelease(101,version:"0.5.12"),new Version(0,5,13),100,true)==null,"Windows semantic downgrade accepted");
 Check(WindowsUpdater.SelectWindows(WindowsRelease(99,version:"0.5.14"),new Version(0,5,13),100,true)==null,"Older Windows build offered");
+// Deterministic long-session simulation: no sleeping, real capture, or FPS claim.
+var sessionTracker=new AutomaticPlacementTracker();
+var sessionBook=new AutomaticTranslationBook(true);
+var oldRequests=new Queue<PositionedText>();
+for(int tick=0;tick<14400;tick++){
+    long time=tick*250L;
+    var lines=Enumerable.Range(0,8).Select(i=>new PositionedText(new ScreenRect(20,20+i*40,240,24),
+        "Quest "+(tick/8)+" block "+i)).ToArray();
+    IReadOnlyList<PositionedText> current=sessionTracker.Observe(tick%47==0?[]:lines,time);
+    sessionBook.Update(current,sessionTracker.Observed);
+    Check(current.Count<=80,"Long session track bound exceeded");
+    var request=sessionBook.Next();
+    if(request!=null)oldRequests.Enqueue(request);
+    if(oldRequests.Count>6){
+        var delayed=oldRequests.Dequeue();
+        bool observedNow=sessionTracker.Observed.Any(x=>ReferenceEquals(x,delayed));
+        Check(sessionBook.Complete(delayed,"Translated "+delayed.Text)==observedNow,"Late result accepted outside live observation");
+    }
+}
+sessionBook.ClearLive();
+Check(sessionBook.Next()==null,"Session clear left pending work");
+foreach(var old in oldRequests)Check(!sessionBook.Complete(old,"Late reply"),"Cleared session accepted reply");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler
