@@ -51,7 +51,7 @@ public sealed class PersistentTranslationCache
                     !ValidText(item.Value)||!values.TryAdd(item.Key,item.Value))throw new InvalidDataException("Invalid cache entry.");
                 Touch(item.Key);
             }
-        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){
+        }catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException or JsonException){
             values.Clear();nodes.Clear();order.Clear();
         }
     }
@@ -89,7 +89,7 @@ public sealed class PersistentTranslationCache
                     output.Write(data);output.Flush(true);
                 }
                 File.Move(temp,path,true);dirty=false;LastWriteFailed=false;
-            }catch(Exception e) when(e is IOException or UnauthorizedAccessException){
+            }catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException){
                 LastWriteFailed=true;
             }finally{
                 writes=0;
@@ -101,7 +101,7 @@ public sealed class PersistentTranslationCache
     {
         lock(gate){
             // Report deletion failure; do not claim the on-disk data were erased.
-            File.Delete(path);
+            try{File.Delete(path);}catch(DirectoryNotFoundException){}
             values.Clear();order.Clear();nodes.Clear();loaded=true;dirty=false;writes=0;LastWriteFailed=false;
         }
     }

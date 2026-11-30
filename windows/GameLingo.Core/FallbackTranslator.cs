@@ -79,7 +79,7 @@ public sealed class FallbackTranslator : IDisposable
         }
         throw new InvalidOperationException("Translation services unavailable.");
     }
-    private static bool ProviderFailure(Exception e)=>e is HttpRequestException or IOException or JsonException or
+    private static bool ProviderFailure(Exception e)=>e is HttpRequestException or IOException or InvalidDataException or JsonException or
         InvalidOperationException or ArgumentException or FormatException or KeyNotFoundException or OperationCanceledException;
     private static (string Input,List<string> Parts) Shield(string text)
     {
@@ -104,7 +104,7 @@ public sealed class FallbackTranslator : IDisposable
     private async Task<byte[]> Read(HttpRequestMessage request,TranslationRetryPolicy policy,int limit,CancellationToken token)
     {
         using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
-        if(response.StatusCode is (HttpStatusCode)429 or HttpStatusCode.ServiceUnavailable)
+        if(response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
             policy.Limited(response.Headers.RetryAfter?.Delta??(response.Headers.RetryAfter?.Date-DateTimeOffset.UtcNow));
         response.EnsureSuccessStatusCode();
         if(response.Content.Headers.ContentLength>limit)throw new InvalidDataException("Oversized response.");

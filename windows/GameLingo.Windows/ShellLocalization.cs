@@ -80,8 +80,8 @@ public partial class MainWindow
     private void RefreshCacheCaption()
     {
         int n=memory.Count;
-        int persisted=diskCache.Count;
-        CacheValue.Text=n.ToString(CultureInfo.GetCultureInfo(ui))+" "+T(n==1?"záznam":n>=2&&n<=4?"záznamy":"záznamů",n==1?"entry":"entries",n==1?"záznam":n>=2&&n<=4?"záznamy":"záznamov")+T(" · disk: "," · disk: "," · disk: ")+persisted.ToString(CultureInfo.GetCultureInfo(ui));
+        int persisted=diskCache.Count; // Loaded only when explicitly used; do not read disk in the UI thread.
+        CacheValue.Text=n.ToString(CultureInfo.GetCultureInfo(ui))+" "+T(n==1?"záznam":n>=2&&n<=4?"záznamy":"záznamů",n==1?"entry":"entries",n==1?"záznam":n>=2&&n<=4?"záznamy":"záznamov")+T(" · disk (načtené): "," · disk (loaded): "," · disk (načítané): ")+persisted.ToString(CultureInfo.GetCultureInfo(ui));
     }
     private sealed class UiError(string message):Exception(message) {}
     private string LocalError(Exception error)
