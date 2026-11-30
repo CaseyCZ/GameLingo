@@ -19,7 +19,7 @@ public partial class MainWindow
         if(!ready)return;
         bool enabled=AutoTile.IsChecked==true;
         FastTile.IsEnabled=enabled;StableTile.IsEnabled=enabled;CompareSimilar.IsEnabled=enabled;
-        if(!enabled)BalancedTile.IsChecked=true;
+        // Keep the stored automatic speed when temporarily using standard mode.
     }
 
     private static ScreenRect ScreenBounds(Rectangle r)=>new(r.X,r.Y,r.Width,r.Height);

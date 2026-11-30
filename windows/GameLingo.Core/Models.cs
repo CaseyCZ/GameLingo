@@ -54,6 +54,10 @@ public class Profile
     public string Ui { get; set; } = "cs";
     public bool GpuCapture { get; set; } = true;
     public bool Automatic { get; set; } = true;
+    // Separate from the legacy per-zone OCR stabilization flag.
+    public bool FullScreenAutomatic { get; set; } = false;
+    public AutomaticOcrStability Stability { get; set; } = AutomaticOcrStability.Balanced;
+    public bool CompareSimilarText { get; set; } = true;
     public bool Cache { get; set; } = true;
     public bool History { get; set; } = false;
     public double FontSize { get; set; } = 36;
@@ -64,7 +68,7 @@ public class Profile
     public static readonly string[] Sources = ["en","de","fr","es","it","pt"];
     public static readonly string[] Targets = ["cs","sk","en","de","pl","fr","es","it","pt"];
     public bool Valid => Name is { Length: > 0 and <= 80 } && Sources.Contains(Source) && Targets.Contains(Target)
-        && new[]{"cs","sk","en"}.Contains(Ui) && double.IsFinite(FontSize) && FontSize is >= 12 and <= 100
+        && new[]{"cs","sk","en"}.Contains(Ui) && Enum.IsDefined(Stability) && double.IsFinite(FontSize) && FontSize is >= 12 and <= 100
         && Regex.IsMatch(Foreground ?? "", "^#[0-9A-Fa-f]{6}$") && Regex.IsMatch(Background ?? "", "^#[0-9A-Fa-f]{8}$")
         && Zones is {Count: >= 1 and <= 10} && Zones.All(z => z?.Input?.Valid == true && z.Output?.Valid == true)
         && Glossary is {Count: <= 500} && Glossary.All(r=>r is not null && r.Original is {Length: >0 and <=500}

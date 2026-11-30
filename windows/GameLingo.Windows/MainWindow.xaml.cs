@@ -129,6 +129,20 @@ public partial class MainWindow : Window
         if(!FastTile.IsEnabled||!StableTile.IsEnabled||!CompareSimilar.IsEnabled)throw new InvalidOperationException("Automatic mode options disabled");
         StandardTile.IsChecked=true;UpdateLayout();
         if(FastTile.IsEnabled||StableTile.IsEnabled||CompareSimilar.IsEnabled||StandardTile.IsChecked!=true)throw new InvalidOperationException("Automatic options leaked into standard mode");
+        // Isolated UI fixture: verify separate profiles restore their own values.
+        var originalProfiles=profiles;
+        profiles=[new Profile{Name="Výchozí",Ui="cs",FullScreenAutomatic=true,Stability=AutomaticOcrStability.Stable,CompareSimilarText=false},new Profile{Name="Ruční",Ui="cs",Stability=AutomaticOcrStability.Fast}];
+        RefreshProfiles(0);UpdateLayout();
+        if(!AutoTile.IsChecked.GetValueOrDefault()||!StableTile.IsChecked.GetValueOrDefault()||CompareSimilar.IsChecked!=false)throw new InvalidOperationException("Automatic profile not restored");
+        var snapshot=Current();
+        if(!snapshot.FullScreenAutomatic||snapshot.Stability!=AutomaticOcrStability.Stable||snapshot.CompareSimilarText)throw new InvalidOperationException("Automatic UI snapshot incorrect");
+        ProfileList.SelectedIndex=1;UpdateLayout();
+        if(StandardTile.IsChecked!=true||FastTile.IsChecked!=true||FastTile.IsEnabled||CompareSimilar.IsChecked!=true)throw new InvalidOperationException("Standard profile not restored");
+        AutoTile.IsChecked=true;StandardTile.IsChecked=true;
+        if(FastTile.IsChecked!=true)throw new InvalidOperationException("Mode switch discarded automatic speed");
+        ProfileList.SelectedIndex=0;UpdateLayout();
+        if(StableTile.IsChecked!=true||CompareSimilar.IsChecked!=false)throw new InvalidOperationException("Profile settings leaked");
+        profiles=originalProfiles;RefreshProfiles(0);
         AutoTile.IsChecked=true;BalancedTile.IsChecked=true;UpdateLayout();
         if(LaunchCaption.Text!="Spustit překlad"||GameLabel.Text!="Rozpoznávat")throw new InvalidOperationException("Czech preview label regression");
         if(DesignSurface.ActualWidth!=1648||DesignSurface.ActualHeight!=928||StartButton.ActualWidth<400)
@@ -192,6 +206,9 @@ public partial class MainWindow : Window
         active=p;ProfileName.Text=p.Name;GameLanguage.SelectedItem=p.Source;TargetLanguage.SelectedItem=p.Target;
         Ui.SelectedItem=p.Ui;GpuCapture.IsChecked=p.GpuCapture;Automatic.IsChecked=p.Automatic;Cache.IsChecked=p.Cache;History.IsChecked=p.History;FontSizeSlider.Value=p.FontSize;
         ForegroundChoice.SelectedItem=p.Foreground;BackgroundChoice.SelectedItem=p.Background;
+        AutoTile.IsChecked=p.FullScreenAutomatic;StandardTile.IsChecked=!p.FullScreenAutomatic;
+        switch(p.Stability){case AutomaticOcrStability.Fast:FastTile.IsChecked=true;break;case AutomaticOcrStability.Stable:StableTile.IsChecked=true;break;default:BalancedTile.IsChecked=true;break;}
+        CompareSimilar.IsChecked=p.CompareSimilarText;ModeChanged(this,new RoutedEventArgs());
         Glossary.Text=string.Join(Environment.NewLine,p.Glossary.Select(g=>$"{g.Original} | {g.Incorrect} | {g.Correct}"));
         zones=[..p.Zones];RefreshZones(0);
     }
@@ -206,7 +223,8 @@ public partial class MainWindow : Window
         }
         var p=new Profile{Name=ProfileName.Text.Trim(),Source=(string)GameLanguage.SelectedItem,Target=(string)TargetLanguage.SelectedItem,
             Ui=ui,GpuCapture=GpuCapture.IsChecked==true,Automatic=Automatic.IsChecked==true,Cache=Cache.IsChecked==true,History=History.IsChecked==true,FontSize=FontSizeSlider.Value,
-            Foreground=(string)ForegroundChoice.SelectedItem,Background=(string)BackgroundChoice.SelectedItem,Zones=[..zones],Glossary=rules};
+            FullScreenAutomatic=AutoTile.IsChecked==true,Stability=FastTile.IsChecked==true?AutomaticOcrStability.Fast:StableTile.IsChecked==true?AutomaticOcrStability.Stable:AutomaticOcrStability.Balanced,
+            CompareSimilarText=CompareSimilar.IsChecked==true,Foreground=(string)ForegroundChoice.SelectedItem,Background=(string)BackgroundChoice.SelectedItem,Zones=[..zones],Glossary=rules};
         if(!p.Valid)throw new InvalidDataException("Invalid profile.");
         return p;
     }
@@ -337,15 +355,13 @@ public partial class MainWindow : Window
     private async void StartClicked(object s,RoutedEventArgs e)
     {
         if(previewSmoke||session!=null||updateSession!=null)return;
-        bool automatic=AutoTile.IsChecked==true;
-        var stability=FastTile.IsChecked==true?AutomaticOcrStability.Fast:StableTile.IsChecked==true?AutomaticOcrStability.Stable:AutomaticOcrStability.Balanced;
-        bool compare=CompareSimilar.IsChecked==true;
+        bool automatic;
         if(!hotkey){Status.Text=T("Klávesová zkratka je obsazená.","Stop hotkey unavailable.","Klávesová skratka je obsadená.");return;}
         if(Consent.IsChecked!=true){Status.Text=T("Povol online překlad v Nastavení.","Allow online translation in Settings.","Povoľ online preklad v Nastaveniach.");return;}
         if(Display.SelectedItem is not CaptureSource source){Status.Text=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach.");return;}
         Profile p;
         try{
-            p=Current();
+            p=Current();automatic=p.FullScreenAutomatic;
             if(source.Bounds().IsEmpty)throw new InvalidOperationException("Capture source unavailable.");
             if(automatic&&!p.GpuCapture)throw new InvalidOperationException(T("Automatický režim vyžaduje GPU snímání.","Automatic mode requires GPU capture.","Automatický režim vyžaduje GPU snímanie."));
             if(!automatic&&!RegionLayout.Compatible(p.Zones,p.GpuCapture))throw new InvalidOperationException(T("Zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU snímání.","Zones must not overlap. Replacing original text requires GPU capture.","Zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU snímanie."));
@@ -360,7 +376,7 @@ public partial class MainWindow : Window
             if(!automatic)foreach(var zone in p.Zones){var overlay=new Overlay(p,zone.ReplaceOriginal);overlay.Width=1;overlay.Height=1;overlays.Add(overlay);overlay.Show();if(zone.ReplaceOriginal&&!overlay.ExcludedFromCapture)throw new InvalidOperationException(T("Windows nedokáže vyloučit překryv ze snímání. Použij samostatný výstup.","Windows cannot exclude the overlay from capture. Use separate output.","Windows nedokáže vylúčiť prekrytie zo snímania. Použi samostatný výstup."));}
             Hide();
             await Task.Delay(200,cts.Token);
-            if(automatic)await Task.Run(()=>RunAutomatic(source,p,stability,compare,cts.Token),cts.Token);
+            if(automatic)await Task.Run(()=>RunAutomatic(source,p,p.Stability,p.CompareSimilarText,cts.Token),cts.Token);
             else await Task.Run(()=>Run(source,p,cts.Token),cts.Token);
             if(!closing)Status.Text=T("Překlad ukončen.","Translation ended.","Preklad ukončený.");
         }catch(OperationCanceledException){if(!closing)Status.Text=T("Překlad zastaven.","Translation stopped.","Preklad zastavený.");}catch(Exception ex){Status.Text=T("Překlad zastaven: ","Translation stopped: ","Preklad zastavený: ")+ex.GetType().Name+" · "+ex.Message;}

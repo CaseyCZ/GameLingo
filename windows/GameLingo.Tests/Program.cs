@@ -37,6 +37,21 @@ try{
     Check(store.Load().Count==1,"Default profile not created");
     store.Save([profile]);
     Check(store.Load()[0].Glossary[0].Correct=="mise","Profile roundtrip failed");
+    // Old JSON lacks all new fields. Never silently enable whole-screen capture.
+    File.WriteAllText(path,"[{\"Name\":\"Legacy\",\"Automatic\":false}]");
+    var legacy=store.Load().Single();
+    Check(!legacy.FullScreenAutomatic&&!legacy.Automatic&&legacy.Stability==AutomaticOcrStability.Balanced&&legacy.CompareSimilarText,"Legacy defaults changed");
+    var automaticProfiles=Enum.GetValues<AutomaticOcrStability>().Select((speed,i)=>new Profile{Name="Game "+i,FullScreenAutomatic=true,Stability=speed,CompareSimilarText=i%2==0}).ToList();
+    automaticProfiles.Add(new Profile{Name="Manual",FullScreenAutomatic=false,Stability=AutomaticOcrStability.Stable,CompareSimilarText=false});
+    store.Save(automaticProfiles);
+    var loadedProfiles=store.Load();
+    Check(loadedProfiles.Count==automaticProfiles.Count&&loadedProfiles.Zip(automaticProfiles).All(pair=>pair.First.Name==pair.Second.Name&&pair.First.FullScreenAutomatic==pair.Second.FullScreenAutomatic&&pair.First.Stability==pair.Second.Stability&&pair.First.CompareSimilarText==pair.Second.CompareSimilarText),"Automatic profile roundtrip failed");
+    var saved=File.ReadAllText(path);
+    try{store.Save([new Profile{Stability=(AutomaticOcrStability)999}]);throw new Exception("Invalid stability saved");}catch(InvalidDataException){}
+    Check(File.ReadAllText(path)==saved,"Invalid save damaged profiles");
+    File.WriteAllText(path,"[{\"Stability\":999}]");
+    try{store.Load();throw new Exception("Invalid stability loaded");}catch(InvalidDataException){}
+    Check(File.ReadAllText(path)=="[{\"Stability\":999}]","Invalid original overwritten");
     File.WriteAllText(path,"{bad json");
     try{store.Load();throw new Exception("Corrupt profile accepted");}catch(InvalidDataException){}
     Check(File.ReadAllText(path)=="{bad json","Corrupt file overwritten");
