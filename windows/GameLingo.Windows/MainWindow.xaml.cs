@@ -40,7 +40,7 @@ public partial class MainWindow : Window
     {
         this.previewSmoke=previewSmoke;
         InitializeComponent();
-        VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · návrh";
+        VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · DEV";
         CacheValue.Text=memory.Count+" záznamů";
         try{profiles=store.Load();}catch(Exception){profiles=[new()];storageOk=false;}
         if(!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","profiles.json"))){
@@ -55,7 +55,7 @@ public partial class MainWindow : Window
         RefreshSourcesList(); RefreshProfiles(0);
         ApplyLanguage();ShowPage(0);
         LocalizeLanguageChoices();
-        Status.Text=T("Rozhraní · překladové jádro zatím nenapojeno","UI preview · engine not connected","Rozhranie · jadro zatiaľ nepripojené");
+        Status.Text=T("Vyber zdroj a povol překlad v Nastavení.","Choose a source and allow translation in Settings.","Vyber zdroj a povoľ preklad v Nastaveniach.");
         if(!storageOk)Status.Text=T("Poškozený soubor profilů – ukládání blokováno.","Invalid profile file – saving blocked.","Poškodený súbor profilov – ukladanie blokované.");
         SourceInitialized+=(_,_)=>{
             if(previewSmoke)return;
@@ -87,11 +87,6 @@ public partial class MainWindow : Window
     private void MinimizeClicked(object s,RoutedEventArgs e)=>WindowState=WindowState.Minimized;
     private void MaximizeClicked(object s,RoutedEventArgs e)=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
     private void CloseClicked(object s,RoutedEventArgs e)=>Close();
-    private void PreviewStartClicked(object s,RoutedEventArgs e)
-    {
-        Status.Text=T("Jádro bude napojeno ve fázi 2.","Engine integration is phase 2.","Jadro bude pripojené vo fáze 2.");
-        Nav0.IsChecked=true;
-    }
     private void LocalizeLanguageChoices()
     {
         foreach(var box in new[]{GameLanguage,TargetLanguage}){
@@ -117,7 +112,7 @@ public partial class MainWindow : Window
         if(!IsLoaded)throw new InvalidOperationException("Window not loaded");
         for(int i=0;i<8;i++){ShowPage(i);UpdateLayout();}
         ShowPage(0);
-        AutoTile.IsChecked=true;BalancedTile.IsChecked=true;
+        StandardTile.IsChecked=true;BalancedTile.IsChecked=true;
         UpdateLayout();
         if(RightCard3.TranslatePoint(new System.Windows.Point(0,RightCard3.ActualHeight),DesignSurface).Y>900||RightCard3.ActualHeight<250)throw new InvalidOperationException("Right panel clipped");
         foreach(var card in new FrameworkElement[]{RightCard0,RightCard1,RightCard2,RightCard3,StatusTiles})
@@ -129,6 +124,8 @@ public partial class MainWindow : Window
         }
         if(StatusTiles.Children.Count!=4||RightPanel.Children.Count!=4)
             throw new InvalidOperationException("Dashboard must contain four status and four settings cards");
+        if(StandardTile.IsChecked!=true||AutoTile.IsEnabled||FastTile.IsEnabled||StableTile.IsEnabled)
+            throw new InvalidOperationException("Unimplemented dashboard mode or speed enabled");
         if(LaunchCaption.Text!="Spustit překlad"||GameLabel.Text!="Rozpoznávat")throw new InvalidOperationException("Czech preview label regression");
         if(DesignSurface.ActualWidth!=1648||DesignSurface.ActualHeight!=928||StartButton.ActualWidth<400)
             throw new InvalidOperationException("Unexpected dashboard layout");
@@ -169,6 +166,7 @@ public partial class MainWindow : Window
         ForegroundLabel.Text=T("Barva textu","Text color","Farba textu");BackgroundLabel.Text=T("Pozadí","Background","Pozadie");
         GlossaryLabel.Text=T("Slovník: originál | chybný překlad | správný překlad","Glossary: original | wrong translation | corrected translation","Slovník: originál | chybný preklad | správny preklad");
         ConsentText.Text=T("Povolím odesílat OCR text a jazyky službě Google přes HTTPS. Nesnímej citlivý obsah.","Allow OCR text and language codes to be sent to Google over HTTPS. Avoid sensitive content.","Povolím odosielať OCR text a jazyky službe Google cez HTTPS. Nesnímaj citlivý obsah.");
+        CaptureState.Text=T("Zastaveno","Stopped","Zastavené");OcrState.Text=T("Neaktivní","Inactive","Neaktívne");TranslationState.Text=T("Zastaveno","Stopped","Zastavené");StatusHeading.Text=T("Stav","Status","Stav");
         LaunchCaption.Text=T("Spustit překlad","Start translation","Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");
         ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");Updates.Content=T("Zkontrolovat aktualizace","Check for updates","Skontrolovať aktualizácie");
         WhatsNew.Content=T("Co je nového","What’s new","Čo je nové");
@@ -334,10 +332,11 @@ public partial class MainWindow : Window
     private static bool Overlap(Region a,Region b)=>RegionLayout.Overlap(a,b);
     private async void StartClicked(object s,RoutedEventArgs e)
     {
-        if(session!=null||updateSession!=null)return;
+        if(previewSmoke||session!=null||updateSession!=null)return;
+        if(StandardTile.IsChecked!=true){Status.Text=T("Zvol standardní režim.","Choose standard mode.","Zvoľ štandardný režim.");return;}
         if(!hotkey){Status.Text=T("Klávesová zkratka je obsazená.","Stop hotkey unavailable.","Klávesová skratka je obsadená.");return;}
-        if(Consent.IsChecked!=true){Status.Text=T("Nejprve povol online překlad.","Allow online translation first.","Najprv povoľ online preklad.");return;}
-        if(Display.SelectedItem is not CaptureSource source)return;
+        if(Consent.IsChecked!=true){Status.Text=T("Povol online překlad v Nastavení.","Allow online translation in Settings.","Povoľ online preklad v Nastaveniach.");return;}
+        if(Display.SelectedItem is not CaptureSource source){Status.Text=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach.");return;}
         Profile p;
         try{
             p=Current();
@@ -345,6 +344,8 @@ public partial class MainWindow : Window
             if(!RegionLayout.Compatible(p.Zones,p.GpuCapture))throw new InvalidOperationException(T("Zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU snímání.","Zones must not overlap. Replacing original text requires GPU capture.","Zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU snímanie."));
         }catch(Exception ex){Status.Text=ex.Message;return;}
         if(!p.Cache)memory.Clear();
+        CaptureState.Text=T("Spouští se","Starting","Spúšťa sa");OcrState.Text=T("Spouští se","Starting","Spúšťa sa");TranslationState.Text=T("Spouští se","Starting","Spúšťa sa");
+        Status.Text=T("Spouštím standardní režim…","Starting standard mode…","Spúšťam štandardný režim…");
         var cts=new CancellationTokenSource();session=cts;
         Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;
         try{
@@ -352,18 +353,19 @@ public partial class MainWindow : Window
             Hide();
             await Task.Delay(200,cts.Token);
             await Task.Run(()=>Run(source,p,cts.Token),cts.Token);
-        }catch(OperationCanceledException){}catch(Exception ex){Status.Text=T("Překlad zastaven: ","Translation stopped: ","Preklad zastavený: ")+ex.GetType().Name+" · "+ex.Message;}
+            if(!closing)Status.Text=T("Překlad ukončen.","Translation ended.","Preklad ukončený.");
+        }catch(OperationCanceledException){if(!closing)Status.Text=T("Překlad zastaven.","Translation stopped.","Preklad zastavený.");}catch(Exception ex){Status.Text=T("Překlad zastaven: ","Translation stopped: ","Preklad zastavený: ")+ex.GetType().Name+" · "+ex.Message;}
         finally{
             foreach(var overlay in overlays)overlay.Close();overlays.Clear();
             session=null;cts.Dispose();
-            if(!closing){if(tray!=null)tray.Text="GameLingo";Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}
+            if(!closing){CaptureState.Text=T("Zastaveno","Stopped","Zastavené");OcrState.Text=T("Neaktivní","Inactive","Neaktívne");TranslationState.Text=T("Zastaveno","Stopped","Zastavené");CacheValue.Text=memory.Count+" "+T("záznamů","entries","záznamov");if(tray!=null)tray.Text="GameLingo";Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}
         }
     }
     private async Task Run(CaptureSource source,Profile profile,CancellationToken token)
     {
         using var capture=new Capture(profile.Source,source.Bounds(),profile.GpuCapture);
-        Dispatcher.Invoke(()=>{Status.Text="Capture: "+capture.Backend;if(tray!=null)tray.Text="GameLingo · "+capture.Backend;});
         using var translator=new GoogleTranslator();
+        Dispatcher.Invoke(()=>{CaptureState.Text=capture.Backend.Split('·')[0].Trim();OcrState.Text=capture.Backend.Contains("Windows OCR")?"Windows OCR":"Tesseract";TranslationState.Text=T("Spuštěno","Running","Spustené");Status.Text="Capture: "+capture.Backend;if(tray!=null)tray.Text="GameLingo · "+capture.Backend;});
         var states=profile.Zones.Select(_=>new ZoneState()).ToArray();
         var text=new string[states.Length];Array.Fill(text,"");
         var history=profile.Zones.Select(_=>new CaptionHistory()).ToArray();
