@@ -490,6 +490,12 @@ object GameLingoDeviceCenter {
                 AlertDialog.Builder(c).setMessage(GameLingoLanguages.ui(c, "Nejdřív zastav probíhající překlad."))
                     .setPositiveButton("OK", null).show()
             } else GameLingoQRScanner.scan(c) { qr ->
+                if (c.isFinishing || c.isDestroyed) return@scan
+                if (RemotePlayService.aktivni) {
+                    AlertDialog.Builder(c).setMessage(GameLingoLanguages.ui(c, "Nejdřív zastav probíhající překlad."))
+                        .setPositiveButton("OK", null).show()
+                    return@scan
+                }
                 val existing = tvStore.seznam().firstOrNull { it.ip == qr.ip && !it.platforma.jenZobrazovac }
                 val candidate = existing ?: TvProfil("qr:" + qr.ip, "Google TV", qr.ip, TvPlatforma.ANDROID_TV)
                 GameLingoTVPairing.show(c, candidate, initialPin = qr.pin) {
@@ -558,6 +564,11 @@ object GameLingoDeviceCenter {
                                 .setMessage(GameLingoLanguages.ui(c, "Odebrat") + " " + tv.jmeno + " " + GameLingoLanguages.ui(c, "z tohoto zařízení?") +
                                     if (pinSupported) "\n\n" + GameLingoLanguages.ui(c, "Přístup telefonu odvolej také na TV. Místní odebrání neodvolá klíč v přijímači.") else "")
                                 .setPositiveButton(GameLingoLanguages.ui(c, "Odebrat")) { _, _ ->
+                                    if (RemotePlayService.aktivni) {
+                                        AlertDialog.Builder(c).setMessage(GameLingoLanguages.ui(c, "Nejdřív zastav probíhající překlad."))
+                                            .setPositiveButton("OK", null).show()
+                                        return@setPositiveButton
+                                    }
                                     tvStore.odeber(tv.id)
                                     if (mobile) GameLingoTVPairing.forget(c, tv.ip)
                                     onDismiss()
