@@ -2742,6 +2742,13 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("readable(saved.all[name]) == null", mobile)
         self.assertIn("GameSubtitleProfile.decodeStore(data)", model)
         self.assertIn("validGeometry(latest.getJSONObject(name))", tv)
+        for config in (code(TOOLS/"GameLingoAutomaticConfig.kt"), code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoAutomaticConfig.kt")):
+            self.assertIn("decode(raw.toString())?.size == raw.length()", config)
+            self.assertIn("if (!validProfile(data)) return false", config)
+        for platform in ("mobile", "tv"):
+            ui = code(ROOT/"android"/platform/"app/src/main/java/cz/titulky/tv/GameLingoTVUi.kt")
+            self.assertIn("value: Int): Boolean {", ui)
+            self.assertIn(".putInt(MENU_PERCENT, value).commit()", ui)
         glossary = code(TOOLS/"GameLingoGlossaryStore.kt")
         self.assertIn("return ok", glossary)
         self.assertNotIn(".toString()).apply()", glossary)

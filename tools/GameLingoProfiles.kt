@@ -47,7 +47,7 @@ object GameLingoProfiles {
                 val a = data.getJSONArray("orangeOutput")
                 require(a.length() == 5 && GameLingoOrangeOutput.valid(FloatArray(5) { a.optDouble(it, Double.NaN).toFloat() }))
             }
-            if (data.has("automatic")) require(data.optJSONObject("automatic") != null)
+            if (data.has("automatic")) require(data.optJSONObject("automatic") != null && GameLingoAutomaticConfig.validProfile(data.optJSONObject("automatic")))
         }
     }.getOrNull()
     private fun profileError(a: Activity) {
@@ -159,7 +159,7 @@ object GameLingoProfiles {
     }
 
     private fun restore(c: Context, settings: Nastaveni, data: JSONObject): Boolean {
-        GameLingoAutomaticConfig.restore(c,data.optJSONObject("automatic"))
+        if (!GameLingoAutomaticConfig.restore(c,data.optJSONObject("automatic"))) return false
         settings.dialogy = data.optBoolean("dialogy", settings.dialogy)
         GameLingoOCRConfig.setShowPreviousDialogue(c, data.optBoolean("showPreviousDialogue", false))
         GameLingoOCRConfig.setPreviousDialogueCount(c, data.optInt("previousDialogueCount", 1))
@@ -177,8 +177,8 @@ object GameLingoProfiles {
         settings.prekryvat = data.optBoolean("prekryvat", settings.prekryvat)
         settings.napovedy = data.optBoolean("napovedy", settings.napovedy)
         val phoneSize = data.optInt("phoneTextSize", -1)
-        if (phoneSize in 0..2) c.getSharedPreferences("gamelingo", Context.MODE_PRIVATE)
-            .edit().putInt("telefonPismo", phoneSize).apply()
+        if (phoneSize in 0..2 && !c.getSharedPreferences("gamelingo", Context.MODE_PRIVATE)
+            .edit().putInt("telefonPismo", phoneSize).commit()) return false
         // Old profiles omit these keys: retain the current setting in that case.
         GameLingoLanguages.restoreProfile(c, data.optString("gameLanguage", ""), data.optString("targetLanguage", ""))
         val mode = data.optString("ocrMode", "")

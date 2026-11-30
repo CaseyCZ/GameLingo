@@ -74,13 +74,13 @@ object GameLingoTVProfiles {
         val greenEnabled = p.optBoolean("greenEnabled")
         val green = read("green", 4)?.takeIf { it[0] in 0f..1f && it[1] in 0f..1f && it[2] in 0.2f..1f && it[3] in 0.1f..2f }
         if (greenEnabled && green == null) return null
-        if (p.has("automatic") && p.optJSONObject("automatic") == null) return null
+        if (p.has("automatic") && (p.optJSONObject("automatic") == null || !GameLingoAutomaticConfig.validProfile(p.optJSONObject("automatic")))) return null
         return Geometry(blue,yellow,orange,greenEnabled,green)
     }
     private fun restore(a: Activity, p: JSONObject): Boolean {
         if (busy()) return false
         val (blue,yellow,orange,greenEnabled,green) = geometry(p) ?: return false
-        GameLingoAutomaticConfig.restore(a,p.optJSONObject("automatic"))
+        if (!GameLingoAutomaticConfig.restore(a,p.optJSONObject("automatic"))) return false
         GameLingoLanguages.restoreProfile(a, p.optString("source"), p.optString("target"))
         val mode = p.optString("ocr")
         if (mode in setOf("classic", "automatic", "street")) GameLingoOCRConfig.setMode(a, mode)
@@ -108,7 +108,7 @@ object GameLingoTVProfiles {
         green?.forEachIndexed { i, v -> editor.putFloat("directGreen"+i, v) }
         if (!editor.commit()) return false
         val color = p.optString("color", "white").takeIf { it in setOf("white", "yellow", "cyan", "green", "purple") } ?: "white"
-        a.getSharedPreferences("gamelingo_tv_local_style", Context.MODE_PRIVATE).edit().putString("color", color).putInt("opacity", p.optInt("opacity",230).coerceIn(0,255)).let { return it.commit() }
+        return a.getSharedPreferences("gamelingo_tv_local_style", Context.MODE_PRIVATE).edit().putString("color", color).putInt("opacity", p.optInt("opacity",230).coerceIn(0,255)).commit()
     }
     /** Same stored TV profiles for console and MediaProjection sessions. */
     fun chooseForStart(a: Activity, onChosen: () -> Unit) {

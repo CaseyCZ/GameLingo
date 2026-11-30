@@ -51,12 +51,18 @@ internal object GameLingoAutomaticConfig {
     private fun save(c: Context,zones: List<AutoZone>) { prefs(c).edit().putString("zones",encode(zones).toString()).apply() }
     fun profile(c: Context): JSONObject = JSONObject().put("enabled",enabled(c)).put("zones",encode(zones(c)))
         .put("stability",stability(c).key).put("matchBackground",matchBackground(c))
-    fun restore(c: Context,data: JSONObject?) {
+    fun validProfile(data: JSONObject?): Boolean {
+        if (data == null || !data.has("zones")) return true // Legacy profiles have no automatic zones.
+        val raw=data.optJSONArray("zones") ?: return false
+        return raw.length() <= 10 && decode(raw.toString())?.size == raw.length()
+    }
+    fun restore(c: Context,data: JSONObject?): Boolean {
+        if (!validProfile(data)) return false
         val editor=prefs(c).edit().putBoolean("enabled",data?.optBoolean("enabled",false)==true)
             .putString("stability",GameLingoAutomaticTracker.Stability.from(data?.optString("stability")).key)
             .putBoolean("matchBackground",data?.optBoolean("matchBackground",true) ?: true)
         data?.optJSONArray("zones")?.let { decode(it.toString()) }?.let { editor.putString("zones",encode(it).toString()) }
-        editor.apply()
+        return editor.commit()
     }
     fun label(c: Context)=GameLingoLanguages.ui(c, if(enabled(c)) "Automatický" else "Standardní")
     private fun editable(a: Activity): Boolean {
