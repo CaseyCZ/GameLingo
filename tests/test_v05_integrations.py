@@ -6,6 +6,7 @@ iPhone, Android or Google TV integration tests.
 """
 from pathlib import Path
 import json
+import re
 import subprocess
 import sys
 import unittest
