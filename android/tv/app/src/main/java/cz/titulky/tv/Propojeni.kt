@@ -600,6 +600,16 @@ object Propojeni {
             }.apply { isDaemon = true }.start()
         }
 
+        /** Same authenticated TV, new network address; retain current source-driven caption state. */
+        fun obnovOverenyCil(old: String, new: String, expected: Long): Boolean = synchronized(zamek) {
+            if (cilIp != old || generace != expected || old == new || !RemotePlayService.aktivni) return@synchronized false
+            generace++
+            prenos.reset(generace)
+            cilIp = new
+            spustOpakovani(generace)
+            true
+        }
+
         fun stopGameData() = synchronized(zamek) {
             if (cilIp == null) return@synchronized
             automaticPacket=null;automaticAt=0L
