@@ -515,7 +515,7 @@ object GameLingoDeviceCenter {
             } else GameLingoQRScanner.scan(c) { qr ->
                 if (c.isFinishing || c.isDestroyed) return@scan
                 if (RemotePlayService.aktivni) {
-                    AlertDialog.Builder(c).setMessage(GameLingoLanguages.ui(c, "Nejdřív zastav probíhající překlad."))
+                    AlertDialog.Builder(c, R.style.GameLingoTVAlert).setMessage(GameLingoLanguages.ui(c, "Nejdřív zastav probíhající překlad."))
                         .setPositiveButton("OK", null).show()
                     return@scan
                 }
@@ -588,7 +588,7 @@ object GameLingoDeviceCenter {
                                     if (pinSupported) "\n\n" + GameLingoLanguages.ui(c, "Přístup telefonu odvolej také na TV. Místní odebrání neodvolá klíč v přijímači.") else "")
                                 .setPositiveButton(GameLingoLanguages.ui(c, "Odebrat")) { _, _ ->
                                     if (RemotePlayService.aktivni) {
-                                        AlertDialog.Builder(c).setMessage(GameLingoLanguages.ui(c, "Nejdřív zastav probíhající překlad."))
+                                        AlertDialog.Builder(c, R.style.GameLingoTVAlert).setMessage(GameLingoLanguages.ui(c, "Nejdřív zastav probíhající překlad."))
                                             .setPositiveButton("OK", null).show()
                                         return@setPositiveButton
                                     }

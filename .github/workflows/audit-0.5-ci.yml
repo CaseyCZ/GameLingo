@@ -121,6 +121,11 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_package_license_notices.py' -v
           python3 -m unittest discover -s tests -p 'test_stage_ps_native.py' -v
           python3 -m unittest discover -s tests -p 'test_ps_native_candidate.py' -v
+      - name: Audit staged Google TV UI before native builds
+        if: needs.scope.outputs.tv == 'true'
+        run: |
+          python3 tools/prepare_android_project.py tv "$RUNNER_TEMP/tv-ui-preflight"
+          python3 tools/audit_tv_ui.py "$RUNNER_TEMP/tv-ui-preflight" --output "$RUNNER_TEMP/tv-ui-preflight.md"
       - name: Python tooling syntax
         run: python3 -m compileall -q tools tests
       - name: Run latest-frame mailbox tests
