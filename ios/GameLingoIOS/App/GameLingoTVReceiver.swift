@@ -483,7 +483,8 @@ final class GameLingoTVReceiver: ObservableObject {
                                           completion: .contentProcessed { _ in })
                             }
                             try? await Task.sleep(for: .seconds(3))
-                            guard !Task.isCancelled else { break }
+                            guard !Task.isCancelled, self.liveReceiver === conn,
+                                  self.ip == target, ReceiverSecretStore.load(target) == token else { break }
                             if let last = self.lastPong, (ProcessInfo.processInfo.systemUptime - last) < 9 {
                                 self.receiverConnected = true
                                 self.receiverStatus = "TV spárovaná · spojení aktivní"
@@ -506,6 +507,8 @@ final class GameLingoTVReceiver: ObservableObject {
                 Task { @MainActor in
                     guard let self, self.liveReceiver === conn else { return }
                     self.liveReceiverReady = false
+                    self.lastPong = nil
+                    self.pendingPingNonce = nil
                     self.receiverConnected = false
                     self.receiverStatus = "TV neodpovídá: \(error.localizedDescription)"
                     self.receiverHeartbeatTask?.cancel()
@@ -514,6 +517,10 @@ final class GameLingoTVReceiver: ObservableObject {
             case .waiting:
                 Task { @MainActor in
                     guard let self, self.liveReceiver === conn else { return }
+                    // A previous PONG cannot prove liveness after the transport stalls.
+                    // Keep the existing receive loop until the connection recovers or is replaced.
+                    self.lastPong = nil
+                    self.pendingPingNonce = nil
                     self.receiverConnected = false
                     self.receiverStatus = "Čekám na síť TV"
                     self.scheduleReceiverReconnect(conn, target: target)
@@ -558,6 +565,8 @@ final class GameLingoTVReceiver: ObservableObject {
                 else {
                     self.receiverConnected = false
                     self.liveReceiverReady = false
+                    self.lastPong = nil
+                    self.pendingPingNonce = nil
                     self.receiverHeartbeatTask?.cancel()
                     self.scheduleReceiverReconnect(conn, target: target)
                 }
