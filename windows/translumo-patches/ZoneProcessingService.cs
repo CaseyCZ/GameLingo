@@ -221,7 +221,7 @@ public sealed class ZoneProcessingService : IProcessingService
         bool newObservation=false;
         var clock=Stopwatch.StartNew();
         health.Start(0);
-        void Publish(string phase)=>settings.PublishDiagnostics(new AutomaticDiagnostics(phase,frames,ocrReads,captureFailures,overlayFailures,translationFailures,visible.Count,delayMs,workMs,clock.ElapsedMilliseconds/1000));
+        void Publish(string phase)=>settings.PublishDiagnostics(new AutomaticDiagnostics(phase,frames,ocrReads,captureFailures,overlayFailures,translationFailures,visible.Count,delayMs,workMs,clock.ElapsedMilliseconds/1000,translator.RetrySeconds,translator.RateLimited));
         Publish("running");
         long nextOpen=0;
         bool fresh=false;
@@ -316,7 +316,8 @@ public sealed class ZoneProcessingService : IProcessingService
                         translationFailures++;
                         logger.LogWarning(ex,"Automatic translation request failed; respecting provider cooldown");
                         if(!failure){
-                            mediator.SendText(UiText.T("Translation temporarily unavailable; will retry.","Překlad je dočasně nedostupný; pokus zopakuji."),false);
+                            // Do not put provider failures into a capturable chat overlay.
+                            // The dashboard and diagnostics display the live provider state.
                             failure=true;
                         }
                     }
@@ -390,7 +391,7 @@ public sealed class ZoneProcessingService : IProcessingService
                 }
                 workMs=clock.ElapsedMilliseconds-now;
                 delayMs=pacing.DelayMs(workMs,surfaceDirty);
-                Publish("running");
+                Publish(translator.RateLimited?"provider-limited":failure?"provider-error":"running");
                 await Task.Delay(delayMs,token);
             }
         }finally{

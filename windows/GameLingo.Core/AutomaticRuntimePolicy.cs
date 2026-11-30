@@ -22,7 +22,7 @@ public sealed class AutomaticRuntimePolicy(AutomaticOcrStability stability)
     public void Recovered()=>failures=0;
 }
 public sealed record AutomaticDiagnostics(string Phase,long Frames,long OcrReads,long CaptureFailures,long OverlayFailures,long TranslationFailures,
-    int Visible,int DelayMs,long WorkMs,long ElapsedSeconds)
+    int Visible,int DelayMs,long WorkMs,long ElapsedSeconds,long ProviderRetrySeconds=0,bool ProviderLimited=false)
 {
     public static AutomaticDiagnostics Empty=>new("idle",0,0,0,0,0,0,0,0,0);
 }

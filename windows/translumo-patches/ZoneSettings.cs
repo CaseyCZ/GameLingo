@@ -181,6 +181,8 @@ public sealed class ZoneSettings
                 "running"=>UiText.T("Running","Aktivní"),
                 "paused"=>UiText.T("Waiting for selected game window","Čeká na vybrané herní okno"),
                 "recovering"=>UiText.T("Recovering capture/OCR","Obnovuje snímání/OCR"),
+                "provider-limited"=>UiText.T("Google temporarily limited requests","Google dočasně omezil požadavky"),
+                "provider-error"=>UiText.T("Translation provider unavailable","Překladač je nedostupný"),
                 "stopped"=>UiText.T("Stopped","Zastaveno"),
                 _=>UiText.T("Idle","Neaktivní")
             };
@@ -188,7 +190,8 @@ public sealed class ZoneSettings
                 "\n"+UiText.T("Frames / OCR reads","Snímky / OCR čtení")+": "+d.Frames+" / "+d.OcrReads+
                 "\n"+UiText.T("Capture/OCR / overlay / translation failures","Chyby snímání/OCR / překryvu / překladu")+": "+d.CaptureFailures+" / "+d.OverlayFailures+" / "+d.TranslationFailures+
                 "\n"+UiText.T("Visible blocks / processing / delay","Viditelné bloky / zpracování / prodleva")+": "+d.Visible+" / "+d.WorkMs+" ms / "+d.DelayMs+" ms"+
-                "\n"+UiText.T("Session duration","Délka relace")+": "+d.ElapsedSeconds+" s";
+                "\n"+UiText.T("Session duration","Délka relace")+": "+d.ElapsedSeconds+" s"+
+                (d.ProviderLimited?"\n"+UiText.T("Google retry in (seconds): ","Další pokus Google za (sekundy): ")+d.ProviderRetrySeconds:"");
         }
         AddButton(diagnosticPanel,UiText.T("Refresh diagnostics","Obnovit diagnostiku"),RefreshDiagnostics);
         AddButton(diagnosticPanel,UiText.T("Open local logs","Otevřít lokální protokoly"),()=>{

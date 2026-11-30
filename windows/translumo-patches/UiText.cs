@@ -5,6 +5,10 @@ internal static class UiText
 {
     private static readonly Dictionary<string,string> Slovak=new()
     {
+        ["Google temporarily limited requests"]="Google dočasne obmedzil požiadavky",
+        ["Translation provider unavailable"]="Prekladač je nedostupný",
+        ["Google retry in (seconds): "]="Ďalší pokus Google o (sekundy): ",
+        ["Waiting for game"]="Čaká na hru",
         ["Windows OCR is ready: "]="Windows OCR je pripravené: ",
         ["No known Windows OCR capability for this language. Choose another game language."]="Pre tento jazyk nie je známy balík Windows OCR. Vyberte iný jazyk hry.",
         ["Windows OCR is missing for "]="Chýba Windows OCR pre ",

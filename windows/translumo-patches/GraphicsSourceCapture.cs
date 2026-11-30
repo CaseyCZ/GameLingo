@@ -45,7 +45,13 @@ internal static class CaptureSources
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h,int attribute,out Rect value,int size);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     private static ScreenRect Convert(Rect r)=>new(r.L,r.T,r.R-r.L,r.B-r.T);
-    internal static bool Foreground(CaptureTarget target)=>target.Monitor||GetForegroundWindow()==target.Handle;
+    internal static bool Foreground(CaptureTarget target)
+    {
+        var foreground=GetForegroundWindow();
+        if(!target.Monitor)return foreground==target.Handle;
+        // Do not OCR our own control center when the user is configuring GameLingo.
+        return foreground!=IntPtr.Zero&&GetWindowThreadProcessId(foreground,out uint pid)!=0&&pid!=Environment.ProcessId;
+    }
     internal static string Executable(CaptureTarget target)
     {
         if(target==null||target.Monitor||target.Bounds()==null)return null;

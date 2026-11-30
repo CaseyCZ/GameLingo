@@ -52,6 +52,25 @@ using(var failing=new GoogleTranslator(new RateLimitedStub())){
     Check(!failing.CanRequest,"Rate limit cooldown not exposed");
     try{await failing.TranslateAsync("Hello","en","cs",CancellationToken.None);throw new Exception("Cooldown bypassed");}catch(InvalidOperationException ex) when(ex.Message=="Translation service cooling down."){}
 }
+var retryClock=new RetryTestClock();
+var retryPolicy=new TranslationRetryPolicy(retryClock);
+Check(retryPolicy.TryBegin()&&!retryPolicy.TryBegin(),"Request pacing not enforced");
+retryPolicy.Limited(null);
+Check(retryPolicy.RateLimited&&retryPolicy.RemainingSeconds==60,"Initial provider backoff wrong");
+retryClock.Advance(60);
+Check(retryPolicy.TryBegin(),"Provider did not reopen");
+retryPolicy.Limited(null);
+Check(retryPolicy.RemainingSeconds==120,"Provider backoff did not grow");
+retryClock.Advance(120);
+Check(retryPolicy.TryBegin(),"Second provider retry unavailable");
+retryPolicy.Limited(TimeSpan.FromHours(3));
+Check(retryPolicy.RemainingSeconds==10800,"Retry-After shortened");
+retryClock.Advance(10800);
+Check(retryPolicy.TryBegin(),"Provider retry after explicit duration unavailable");
+retryPolicy.Succeeded();
+Check(!retryPolicy.RateLimited,"Provider state not reset");
+retryPolicy.Limited(null);
+Check(retryPolicy.RemainingSeconds==60,"Backoff not reset after success");
 var hud=new TextLine(new(.01,.80,.12,.035),"HEALTH 100",95);
 var dialogA=new TextLine(new(.28,.73,.44,.045),"We need to leave now.",90);
 var dialogB=new TextLine(new(.31,.74,.38,.045),"Come with me.",91);
@@ -328,4 +347,11 @@ sealed class RateLimitedStub:HttpMessageHandler
         response.Headers.RetryAfter=new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(60));
         return Task.FromResult(response);
     }
+}
+
+sealed class RetryTestClock:TimeProvider
+{
+    private DateTimeOffset now=DateTimeOffset.UnixEpoch;
+    public override DateTimeOffset GetUtcNow()=>now;
+    public void Advance(int seconds)=>now=now.AddSeconds(seconds);
 }

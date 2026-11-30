@@ -135,6 +135,17 @@ internal static class GameLingoDashboard
             stabilityLabel.Visibility=stability.Visibility=sourceLabel.Visibility=source.Visibility=refreshSources.Visibility=backgroundLabel.Visibility=background.Visibility=auto;
             var d=settings.Diagnostics;
             metrics.Text=running&&settings.SessionOptions().Mode==1?UiText.T("Visible blocks: ","Viditelné bloky: ")+d.Visible+"  ·  OCR: "+d.OcrReads+"  ·  "+d.WorkMs+" ms":"";
+            if(running&&settings.SessionOptions().Mode==1){
+                if(d.ProviderLimited){
+                    state.Text=UiText.T("Google temporarily limited requests","Google dočasně omezil požadavky");
+                    state.Foreground=Brush("#F7C56A");
+                    metrics.Text+="\n"+UiText.T("Google retry in (seconds): ","Další pokus Google za (sekundy): ")+d.ProviderRetrySeconds;
+                }else if(d.Phase=="provider-error"){
+                    state.Text=UiText.T("Translation provider unavailable","Překladač je nedostupný");state.Foreground=Brush("#F7C56A");
+                }else if(d.Phase=="paused"){
+                    state.Text=UiText.T("Waiting for game","Čeká na hru");state.Foreground=Brush("#B6C4E3");
+                }
+            }
             zones.Text=UiText.T("Saved regions: ","Uložené oblasti: ")+p.Zones.Count+" / 10";
             if(running&&settings.SessionProfile!=null)zones.Text+="\n"+settings.SessionProfile.Name;
         }
