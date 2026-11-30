@@ -929,7 +929,7 @@ private struct GameLingoGlossaryEditor: View {
                         message = "Neplatný formát, duplicita originálu nebo překročený limit."
                         return
                     }
-                    model.setGameGlossary(profileID: profileID, glossary: glossary)
+                    guard model.setGameGlossary(profileID: profileID, glossary: glossary) else { message = "Neznámá chyba."; return }
                     message = "Slovník uložen. Použij tento profil před hraním."
                 }.disabled(model.isRunning || !loaded)
                 Text(LocalizedStringKey(message)).font(.caption)
@@ -1137,6 +1137,20 @@ struct GameSubtitleProfile: Codable, Identifiable {
     var automaticZones: [AutomaticOCRZone]? = nil
     var automaticStability: String? = nil
     var automaticMatchBackground: Bool? = nil
+
+    // Older optional fields remain optional. Invalid identity or non-finite geometry must not be rewritten as an empty store.
+    static func decodeStore(_ data: Data) -> [GameSubtitleProfile]? {
+        guard data.count <= 32 * 1024 * 1024,
+              let profiles = try? JSONDecoder().decode([GameSubtitleProfile].self, from: data),
+              Set(profiles.map(\.id)).count == profiles.count else { return nil }
+        for p in profiles {
+            let rects = [p.manualOCRBox, p.choicesArea] + [p.choicesOutputArea].compactMap { $0 }
+            guard !p.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  [p.outputX,p.outputBottom,p.outputWidth,p.outputFont,p.subtitleDuration,p.maxTranslationAge].allSatisfy({ $0.isFinite }),
+                  rects.allSatisfy({ [$0.origin.x,$0.origin.y,$0.size.width,$0.size.height].allSatisfy { $0.isFinite } }) else { return nil }
+        }
+        return profiles
+    }
 }
 
 struct GameLingoPrivacyView: View {

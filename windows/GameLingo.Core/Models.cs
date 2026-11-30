@@ -69,7 +69,7 @@ public class Profile
     public List<GlossaryRule> Glossary { get; set; } = [];
     public static readonly string[] Sources = ["en","de","fr","es","it","pt"];
     public static readonly string[] Targets = ["cs","sk","en","de","pl","fr","es","it","pt"];
-    public bool Valid => Name is { Length: > 0 and <= 80 } && Sources.Contains(Source) && Targets.Contains(Target)
+    public bool Valid => Name is { Length: > 0 and <= 80 } && !string.IsNullOrWhiteSpace(Name) && !Name.Any(char.IsControl) && Sources.Contains(Source) && Targets.Contains(Target)
         && new[]{"cs","sk","en"}.Contains(Ui) && Enum.IsDefined(Stability) && double.IsFinite(FontSize) && FontSize is >= 12 and <= 100
         && Regex.IsMatch(Foreground ?? "", "^#[0-9A-Fa-f]{6}$") && Regex.IsMatch(Background ?? "", "^#[0-9A-Fa-f]{8}$")
         && Zones is {Count: >= 1 and <= 10} && Zones.All(z => z?.Input?.Valid == true && z.Output?.Valid == true)
@@ -90,20 +90,26 @@ public sealed class Profiles(string path)
         if(!File.Exists(path)) return [new()];
         try {
             if(new FileInfo(path).Length>32*1024*1024)throw new InvalidDataException("Profile file too large.");
-            var result = JsonSerializer.Deserialize<List<Profile>>(File.ReadAllText(path));
+            using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+            using var doc=JsonDocument.Parse(input);
+            // Legacy pixel-zone stores require explicit conversion with original screen dimensions.
+            // Never silently deserialize them as normalized default profiles.
+            if(doc.RootElement.ValueKind!=JsonValueKind.Array||doc.RootElement.EnumerateArray().Any(p=>p.ValueKind!=JsonValueKind.Object||p.TryGetProperty("Options",out _)))
+                throw new InvalidDataException("Invalid profile file. Original file has not been changed.");
+            var result = doc.RootElement.Deserialize<List<Profile>>();
             if(result is {Count: >0 and <=100} && result.All(p=>p?.Valid==true)) return result;
         } catch(JsonException) { }
         throw new InvalidDataException("Invalid profile file. Original file has not been changed.");
     }
     public void Save(List<Profile> profiles)
     {
-        if(profiles.Count is <1 or >100 || profiles.Any(p=>!p.Valid)) throw new InvalidDataException("Invalid profiles.");
+        if(profiles.Count is <1 or >100 || profiles.Any(p=>p?.Valid!=true) || profiles.Select(p=>p.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=profiles.Count) throw new InvalidDataException("Invalid profiles.");
         // Protect the original even when called outside the UI.
         _=Load();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var temp=path+".tmp";
-        File.WriteAllText(temp,JsonSerializer.Serialize(profiles,new JsonSerializerOptions{WriteIndented=true}));
-        File.Move(temp,path,true);
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(profiles,new JsonSerializerOptions{WriteIndented=true});
+        if(bytes.Length>32*1024*1024)throw new InvalidDataException("Profile file too large.");
+        AtomicWrite(path,bytes);
     }
     public int LastIndex(IReadOnlyList<Profile> profiles)
     {
@@ -119,8 +125,15 @@ public sealed class Profiles(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var selection=path+".selected";
-        File.WriteAllText(selection+".tmp",name);
-        File.Move(selection+".tmp",selection,true);
+        AtomicWrite(selection,System.Text.Encoding.UTF8.GetBytes(name));
+    }
+    private static void AtomicWrite(string destination,byte[] bytes)
+    {
+        var temp=destination+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){output.Write(bytes);output.Flush(true);}
+            File.Move(temp,destination,true);
+        }finally{try{File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }
 }
 public sealed class TranslationMemory(int capacity=1000)

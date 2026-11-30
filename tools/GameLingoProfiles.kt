@@ -30,6 +30,30 @@ object GameLingoProfiles {
     private fun prefs(c: Context) =
         c.getSharedPreferences("gamelingo_game_profiles", Context.MODE_PRIVATE)
 
+    // Do not replace malformed entries, including unexpected SharedPreferences types.
+    private fun readable(raw: Any?): JSONObject? = runCatching {
+        require(raw is String && raw.length in 2..524288)
+        JSONObject(raw).also { data ->
+            require(data.length() > 0)
+            for (key in listOf("volbyOblast", "dialogOblast")) {
+                if (data.has(key)) {
+                    val a = data.getJSONArray(key)
+                    require(a.length() == 4)
+                    val r = FloatArray(4) { a.optDouble(it, Double.NaN).toFloat() }
+                    require(r.all { it.isFinite() && it in 0f..1f } && r[2] >= r[0]+0.10f && r[3] >= r[1]+0.05f)
+                }
+            }
+            if (data.has("orangeOutput")) {
+                val a = data.getJSONArray("orangeOutput")
+                require(a.length() == 5 && GameLingoOrangeOutput.valid(FloatArray(5) { a.optDouble(it, Double.NaN).toFloat() }))
+            }
+            if (data.has("automatic")) require(data.optJSONObject("automatic") != null)
+        }
+    }.getOrNull()
+    private fun profileError(a: Activity) {
+        android.widget.Toast.makeText(a, GameLingoLanguages.ui(a, "Profil nelze načíst"), android.widget.Toast.LENGTH_LONG).show()
+    }
+
     private fun box(fill: Int = card, outline: Int? = null, radius: Float = 18f) =
         GradientDrawable().apply {
             setColor(fill)
@@ -134,7 +158,7 @@ object GameLingoProfiles {
         put("orangeLocked", GameLingoOrangeOutput.lockedFrom(p))
     }
 
-    private fun restore(c: Context, settings: Nastaveni, data: JSONObject) {
+    private fun restore(c: Context, settings: Nastaveni, data: JSONObject): Boolean {
         GameLingoAutomaticConfig.restore(c,data.optJSONObject("automatic"))
         settings.dialogy = data.optBoolean("dialogy", settings.dialogy)
         GameLingoOCRConfig.setShowPreviousDialogue(c, data.optBoolean("showPreviousDialogue", false))
@@ -203,7 +227,7 @@ object GameLingoProfiles {
             val v = data.optDouble(key, Double.NaN).toFloat()
             if (v.isFinite() && v in min..max) output.putFloat(key, v)
         }
-        output.apply()
+        if (!output.commit()) return false
         val currentOrange = GameLingoOrangeOutput.readFrom(p)
         val orange = data.optJSONArray("orangeOutput")?.takeIf { it.length() == 5 }
             ?.let { a -> FloatArray(5) { a.optDouble(it, Double.NaN).toFloat() } }
@@ -212,6 +236,7 @@ object GameLingoProfiles {
         // Reload only the actual active layout; a later receiver selection loads its own prefs.
         Volby.nacti(c)
         OblastTitulku.nacti(c)
+        return true
     }
 
     private fun canChangeProfile(activity: Activity): Boolean {
@@ -245,10 +270,13 @@ object GameLingoProfiles {
         val save=GameLingoVisualKit.cta(activity,GameLingoLanguages.ui(activity, "Uložit profil")) {
             run {
                 val entered=input.text.toString().trim()
-                val name=saved.all.keys.firstOrNull { it.equals(entered, ignoreCase=true) } ?: entered
-                if(name.isEmpty()||name.length>64)input.error=GameLingoLanguages.ui(activity, "Zadej název hry (max. 64 znaků)")
+                val matches=saved.all.keys.filter { it.equals(entered, ignoreCase=true) }
+                if (matches.size > 1) { profileError(activity); return@cta }
+                val name=matches.firstOrNull() ?: entered
+                if(name.isEmpty()||name.length>64||name.any { it.isISOControl() })input.error=GameLingoLanguages.ui(activity, "Zadej název hry (max. 64 znaků)")
                 else {
                     fun persist() {
+                        if (saved.contains(name) && readable(saved.all[name]) == null) { profileError(activity); return }
                         if (!saved.edit().putString(name,snapshot(activity,settings).toString()).commit()) {
                             android.widget.Toast.makeText(activity, GameLingoLanguages.ui(activity, "Neznámá chyba."), android.widget.Toast.LENGTH_LONG).show()
                             return
@@ -289,11 +317,10 @@ object GameLingoProfiles {
             val actions=LinearLayout(activity).apply{orientation=LinearLayout.HORIZONTAL}
             actions.addView(button(activity, GameLingoLanguages.ui(activity, "Použít")) {
                 if (!canChangeProfile(activity)) return@button
-                val encoded = saved.getString(name, null)
-                val data = runCatching { JSONObject(encoded ?: "") }.getOrNull()
+                val data = readable(saved.all[name])
                 if (data != null) {
-                    restore(activity, settings, data)
-                    GameLingoGlossaryStore.activate(activity, name)
+                    if (!restore(activity, settings, data)) { profileError(activity); return@button }
+                    if (!GameLingoGlossaryStore.activate(activity, name)) { profileError(activity); return@button }
                     dialog.dismiss()
                     onApplied()
                 } else {

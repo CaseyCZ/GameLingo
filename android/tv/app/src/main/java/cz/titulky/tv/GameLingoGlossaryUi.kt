@@ -68,8 +68,10 @@ internal object GameLingoGlossaryUi {
             GameLingoTVUi.controlFocus(a,input)
             body.addView(GameLingoTVUi.action(a,GameLingoLanguages.ui(a, "Uložit slovník"),primary=true) {
                 if(stopped(a)) {
-                    if(!GameLingoGlossaryStore.save(a,name,source,target,input.text.toString()))
+                    if(GameLingoGlossary.parse(input.text.toString(),source,target)==null)
                         error.text=GameLingoLanguages.ui(a, "Neplatný formát, duplicita originálu nebo překročený limit.")
+                    else if(!GameLingoGlossaryStore.save(a,name,source,target,input.text.toString()))
+                        error.text=GameLingoLanguages.ui(a, "Neznámá chyba.")
                     else {
                         android.widget.Toast.makeText(a, GameLingoLanguages.ui(a, "Slovník uložen. Použij tento profil před hraním."), android.widget.Toast.LENGTH_LONG).show()
                         page?.dismiss();onSaved()

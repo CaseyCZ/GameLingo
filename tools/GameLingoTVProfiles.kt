@@ -14,6 +14,7 @@ object GameLingoTVProfiles {
         val raw = store(a).getString("profiles", null)
         val items = if (raw == null) JSONObject() else JSONObject(raw)
         require(items.keys().asSequence().all { items.optJSONObject(it) != null })
+        require(raw == null || raw.length <= 8 * 1024 * 1024)
         items
     }.getOrNull()
     private fun profileError(a: Activity) {
@@ -58,20 +59,27 @@ object GameLingoTVProfiles {
             put("color", style.getString("color", "white")); put("opacity", style.getInt("opacity", 230))
         }
     }
-    private fun restore(a: Activity, p: JSONObject): Boolean {
-        if (busy()) return false
+    private fun validGeometry(p: JSONObject): Boolean = geometry(p) != null
+    private data class Geometry(val blue: FloatArray, val yellow: FloatArray, val orange: FloatArray, val greenEnabled: Boolean, val green: FloatArray?)
+    private fun geometry(p: JSONObject): Geometry? {
         fun read(key: String, size: Int): FloatArray? {
             val v = p.optJSONArray(key) ?: return null
             if (v.length() != size) return null
             return FloatArray(size) { v.optDouble(it, Double.NaN).toFloat() }.takeIf { r -> r.all { it.isFinite() } }
         }
         fun rect(r: FloatArray) = r.take(4).all { it in 0f..1f } && r[2] > r[0]+0.1f && r[3] > r[1]+0.05f
-        val blue = read("blue", 4)?.takeIf(::rect) ?: return false
-        val yellow = read("yellow", 4)?.takeIf(::rect) ?: return false
-        val orange = read("orange", 5)?.takeIf { rect(it) && it[4] in 0.1f..2f } ?: return false
+        val blue = read("blue", 4)?.takeIf(::rect) ?: return null
+        val yellow = read("yellow", 4)?.takeIf(::rect) ?: return null
+        val orange = read("orange", 5)?.takeIf { rect(it) && it[4] in 0.1f..2f } ?: return null
         val greenEnabled = p.optBoolean("greenEnabled")
         val green = read("green", 4)?.takeIf { it[0] in 0f..1f && it[1] in 0f..1f && it[2] in 0.2f..1f && it[3] in 0.1f..2f }
-        if (greenEnabled && green == null) return false
+        if (greenEnabled && green == null) return null
+        if (p.has("automatic") && p.optJSONObject("automatic") == null) return null
+        return Geometry(blue,yellow,orange,greenEnabled,green)
+    }
+    private fun restore(a: Activity, p: JSONObject): Boolean {
+        if (busy()) return false
+        val (blue,yellow,orange,greenEnabled,green) = geometry(p) ?: return false
         GameLingoAutomaticConfig.restore(a,p.optJSONObject("automatic"))
         GameLingoLanguages.restoreProfile(a, p.optString("source"), p.optString("target"))
         val mode = p.optString("ocr")
@@ -98,10 +106,9 @@ object GameLingoTVProfiles {
         editor.putBoolean("directLockGreen", p.optBoolean("greenLocked")).putBoolean("directLockOrange", p.optBoolean("orangeLocked"))
         orange.forEachIndexed { i, v -> editor.putFloat("directOrange"+i, v) }
         green?.forEachIndexed { i, v -> editor.putFloat("directGreen"+i, v) }
-        editor.apply()
+        if (!editor.commit()) return false
         val color = p.optString("color", "white").takeIf { it in setOf("white", "yellow", "cyan", "green", "purple") } ?: "white"
-        a.getSharedPreferences("gamelingo_tv_local_style", Context.MODE_PRIVATE).edit().putString("color", color).putInt("opacity", p.optInt("opacity",230).coerceIn(0,255)).apply()
-        return true
+        a.getSharedPreferences("gamelingo_tv_local_style", Context.MODE_PRIVATE).edit().putString("color", color).putInt("opacity", p.optInt("opacity",230).coerceIn(0,255)).let { return it.commit() }
     }
     /** Same stored TV profiles for console and MediaProjection sessions. */
     fun chooseForStart(a: Activity, onChosen: () -> Unit) {
@@ -118,8 +125,7 @@ object GameLingoTVProfiles {
                 val name = names.getOrNull(index - 1)
                 val profile = name?.let { all(a)?.optJSONObject(it) }
                 if (name != null && profile != null && restore(a, profile)) {
-                    store(a).edit().putString("activeProfile", name).apply()
-                    activateGlossary(a, name)
+                    if (!store(a).edit().putString("activeProfile", name).commit() || !activateGlossary(a, name)) { writeError(a); return@select }
                     onChosen()
                 } else android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Profil nelze načíst"),android.widget.Toast.LENGTH_LONG).show()
             }
@@ -136,6 +142,7 @@ object GameLingoTVProfiles {
         fun persist(name: String) {
             if (receiving()) return
             val latest=all(a) ?: run { profileError(a); return }
+            if (latest.has(name) && !validGeometry(latest.getJSONObject(name))) { profileError(a); return }
             latest.put(name,snapshot(a))
             // Saving does not apply a profile or switch the active glossary mid-session.
             if (!store(a).edit().putString("profiles",latest.toString()).commit()) { writeError(a); return }
@@ -146,8 +153,10 @@ object GameLingoTVProfiles {
             .setPositiveButton(GameLingoLanguages.ui(a, "Uložit")) { _,_ ->
                 val entered=input.text.toString().trim()
                 val items = all(a) ?: run { profileError(a); return@setPositiveButton }
-                val name=items.keys().asSequence().firstOrNull { it.equals(entered, ignoreCase=true) } ?: entered
-                if (name.isEmpty() || name.length > 64) {
+                val matches=items.keys().asSequence().filter { it.equals(entered, ignoreCase=true) }.toList()
+                if(matches.size>1) { profileError(a); return@setPositiveButton }
+                val name=matches.firstOrNull() ?: entered
+                if (name.isEmpty() || name.length > 64 || name.any { it.isISOControl() }) {
                     android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Zadej název hry (max. 64 znaků)"),android.widget.Toast.LENGTH_SHORT).show()
                 } else if (items.has(name)) {
                     AlertDialog.Builder(a).setMessage(GameLingoLanguages.ui(a, "Přepsat profil") + " " + name + "?")
@@ -155,9 +164,8 @@ object GameLingoTVProfiles {
                 } else persist(name)
             }.show()
     }
-    private fun activateGlossary(a: Activity,name: String) {
+    private fun activateGlossary(a: Activity,name: String): Boolean =
         GameLingoGlossaryStore.activate(a,name.takeIf { GameLingoGlossaryStore.read(a,it)!=null })
-    }
     private fun editSettings(a: Activity, name: String, openLayout: Boolean = false, onApplied: () -> Unit = {}) {
         if(busy()) return
         val body=android.widget.LinearLayout(a).apply { orientation=android.widget.LinearLayout.VERTICAL }
@@ -180,7 +188,9 @@ object GameLingoTVProfiles {
         var page:android.app.Dialog?=null
         add(GameLingoLanguages.ui(a, "Uložit změny do profilu")){
             if(!busy()) {
-                val items=all(a) ?: run { profileError(a); return@add }; items.put(name,snapshot(a))
+                val items=all(a) ?: run { profileError(a); return@add }
+                if (!validGeometry(items.optJSONObject(name) ?: run { profileError(a); return@add })) { profileError(a); return@add }
+                items.put(name,snapshot(a))
                 if (!store(a).edit().putString("profiles",items.toString()).putString("activeProfile",name).commit()) { writeError(a); return@add }
                 android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Profil uložen") + ": " + name,android.widget.Toast.LENGTH_SHORT).show()
                 page?.dismiss()
@@ -210,9 +220,8 @@ object GameLingoTVProfiles {
                         0,1 -> {
                             val saved = all(a)?.optJSONObject(name)
                             if(saved != null && restore(a,saved)) {
+                                if (!store(a).edit().putString("activeProfile",name).commit() || !activateGlossary(a,name)) { writeError(a); return@select }
                                 page?.dismiss()
-                                store(a).edit().putString("activeProfile",name).apply()
-                                activateGlossary(a,name)
                                 onApplied()
                                 if(action==1) editSettings(a,name,openLayout=true,onApplied=onApplied)
                                 else {android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Profil načten"),android.widget.Toast.LENGTH_SHORT).show();show(a, onApplied)}
@@ -221,9 +230,8 @@ object GameLingoTVProfiles {
                         3 -> {
                             val saved = all(a)?.optJSONObject(name)
                             if(saved != null && restore(a,saved)) {
+                                if (!store(a).edit().putString("activeProfile",name).commit() || !activateGlossary(a,name)) { writeError(a); return@select }
                                 page?.dismiss()
-                                store(a).edit().putString("activeProfile",name).apply()
-                                activateGlossary(a,name)
                                 onApplied()
                                 editSettings(a,name,onApplied=onApplied)
                             } else android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Profil nelze načíst"),android.widget.Toast.LENGTH_SHORT).show()

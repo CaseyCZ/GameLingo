@@ -450,9 +450,10 @@ final class CaptionAppModel: ObservableObject {
         if let id { UserDefaults.standard.set(id.uuidString, forKey: "activeGlossaryProfileID") }
         else { UserDefaults.standard.removeObject(forKey: "activeGlossaryProfileID") }
     }
-    func setGameGlossary(profileID: UUID, glossary: GameGlossary) {
-        guard gameProfileStorageValid, !isRunning, let index = gameProfiles.firstIndex(where: { $0.id == profileID }) else { return }
+    @discardableResult func setGameGlossary(profileID: UUID, glossary: GameGlossary) -> Bool {
+        guard gameProfileStorageValid, !isRunning, let index = gameProfiles.firstIndex(where: { $0.id == profileID }) else { return false }
         gameProfiles[index].glossary = glossary
+        return true
     }
     func disableGameGlossary() {
         guard !isRunning else { return }
@@ -471,11 +472,11 @@ final class CaptionAppModel: ObservableObject {
     var gameProfileStorageValid: Bool {
         guard let raw = UserDefaults.standard.object(forKey: "gameProfiles") else { return true }
         guard let data = raw as? Data else { return false }
-        return (try? JSONDecoder().decode([GameSubtitleProfile].self, from: data)) != nil
+        return GameSubtitleProfile.decodeStore(data) != nil
     }
     @Published private(set) var gameProfiles: [GameSubtitleProfile] = {
         guard let data = UserDefaults.standard.data(forKey: "gameProfiles"),
-              let saved = try? JSONDecoder().decode([GameSubtitleProfile].self, from: data)
+              let saved = GameSubtitleProfile.decodeStore(data)
         else { return [] }
         return saved
     }() {
@@ -549,10 +550,10 @@ final class CaptionAppModel: ObservableObject {
     @discardableResult func saveGameProfile(named rawName: String) -> Bool {
         guard gameProfileStorageValid else { return false }
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name.utf16.count <= 64 else { return false }
-        let existingIndex = gameProfiles.firstIndex {
-            $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
-        }
+        guard !name.isEmpty, name.utf16.count <= 64, name.rangeOfCharacter(from: .controlCharacters) == nil else { return false }
+        let matches = gameProfiles.indices.filter { gameProfiles[$0].name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+        guard matches.count <= 1 else { return false }
+        let existingIndex = matches.first
         var profile = GameSubtitleProfile(
             id: existingIndex.map { gameProfiles[$0].id } ?? UUID(),
             name: name,

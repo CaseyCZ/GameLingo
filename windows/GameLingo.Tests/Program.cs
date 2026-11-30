@@ -57,6 +57,14 @@ try{
     Check(store.Load().Count==1,"Default profile not created");
     store.Save([profile]);
     Check(store.Load()[0].Glossary[0].Correct=="mise","Profile roundtrip failed");
+    var originalProfileBytes=File.ReadAllText(path);
+    try{store.Save([new Profile{Name="Fortnite"},new Profile{Name=" fortnite "}]);throw new Exception("Duplicate normalized name saved");}catch(InvalidDataException){}
+    Check(File.ReadAllText(path)==originalProfileBytes,"Duplicate write changed original");
+    File.WriteAllText(path,"[{\"Name\":\"Old\",\"Options\":{}}]");
+    try{store.Save([new Profile()]);throw new Exception("Legacy pixel store overwritten");}catch(InvalidDataException){}
+    Check(File.ReadAllText(path)=="[{\"Name\":\"Old\",\"Options\":{}}]","Legacy data not preserved");
+    File.WriteAllText(path,originalProfileBytes);
+    Check(!System.Text.Json.JsonSerializer.Deserialize<Profile>("{}")!.PersistentCache,"Legacy profile opted into disk cache");
     store.Remember("Second");
     Check(store.LastIndex([new Profile{Name="First"},new Profile{Name="Second"}])==1,"Last selected profile not restored");
     Check(store.LastIndex([new Profile{Name="First"}])==0,"Missing selected profile did not fall back");

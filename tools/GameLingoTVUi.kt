@@ -44,10 +44,11 @@ object GameLingoTVUi {
         }.getOrDefault(100)
         return if (value in menuSizes) value else 100
     }
-    fun setMenuPercent(c: android.content.Context, value: Int) {
-        if (!isTV(c) || value !in menuSizes) return
-        c.getSharedPreferences(MENU_PREFS, android.content.Context.MODE_PRIVATE)
-            .edit().putInt(MENU_PERCENT, value).apply()
+    fun setMenuPercent(c: android.content.Context, value: Int): Boolean {
+        if (!isTV(c)) return true
+        if (value !in menuSizes) return false
+        return c.getSharedPreferences(MENU_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putInt(MENU_PERCENT, value).commit()
     }
     private fun tvScale(c: android.content.Context): Float =
         TV_SCALE * (if (isTV(c)) menuPercent(c) else 100) / 100f

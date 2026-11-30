@@ -575,7 +575,9 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                      "gamelingo_tv_local_style", "gamelingo_tv_parity"):
             self.assertIn(pref, android_reset)
         self.assertEqual(android_reset.count('getSharedPreferences("gamelingo_phone_subtitles"'), 1)
-        self.assertIn('.remove("color").remove("opacity").apply()', android_reset)
+        self.assertIn('.remove("color").remove("opacity")', android_reset)
+        self.assertIn("if (!editor.commit()) success = false", android_reset)
+        self.assertIn("return success", android_reset)
         self.assertIn('.remove("stability").remove("matchBackground")', android_reset)
         self.assertIn("GameLingoOCRConfig.reset(a)", android_reset)
         self.assertIn("Volby.nacti(a)", android_reset)
@@ -2737,6 +2739,12 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('putString("profiles",latest.toString()).commit()', tv)
         mobile = code(TOOLS/"GameLingoProfiles.kt")
         self.assertIn("snapshot(activity,settings).toString()).commit()", mobile)
+        self.assertIn("readable(saved.all[name]) == null", mobile)
+        self.assertIn("GameSubtitleProfile.decodeStore(data)", model)
+        self.assertIn("validGeometry(latest.getJSONObject(name))", tv)
+        glossary = code(TOOLS/"GameLingoGlossaryStore.kt")
+        self.assertIn("return ok", glossary)
+        self.assertNotIn(".toString()).apply()", glossary)
 
     def test_tv_profile_cancel_keeps_parent_and_editor_returns_to_list(self):
         source = code(TOOLS/"GameLingoTVProfiles.kt")

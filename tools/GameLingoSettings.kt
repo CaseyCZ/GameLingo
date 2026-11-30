@@ -26,6 +26,8 @@ object GameLingoSettings {
     fun restoreDefaultSettings(a: Activity, directTVBusy: () -> Boolean = { false }): Boolean {
         if (RemotePlayService.aktivni || directTVBusy() ||
             (PrijemService.bezi && PrijemService.telefonPripojen())) return false
+        var success = true
+        fun persist(editor: android.content.SharedPreferences.Editor) { if (!editor.commit()) success = false }
         val keys = listOf(
             "pribehovy", "casPribehuProcenta", "prekryvat", "dialogy", "napovedy",
             "tvX", "tvY", "tvSirka", "tvPismo", "rozvrhZamek", "remoteCaptionColor", "remoteCaptionBackground",
@@ -40,35 +42,35 @@ object GameLingoSettings {
         for (prefs in listOf(local, active).distinct()) {
             val editor = prefs.edit()
             keys.forEach { editor.remove(it) }
-            editor.apply()
+            persist(editor)
         }
-        a.getSharedPreferences("gamelingo_tv_parity",
+        persist(a.getSharedPreferences("gamelingo_tv_parity",
             android.content.Context.MODE_PRIVATE).edit().apply {
             listOf("region", "showPreviousDialogue", "previousDialogueCount",
                 "hideOnSourceGone", "sourceGoneDelay", "fixedTiming",
                 "seconds", "skipOld", "maxAge").forEach { remove(it) }
-        }.apply()
-        a.getSharedPreferences("gamelingo_automatic",
+        })
+        persist(a.getSharedPreferences("gamelingo_automatic",
             android.content.Context.MODE_PRIVATE).edit()
-            .remove("enabled").remove("zones").remove("stability").remove("matchBackground").apply()
-        a.getSharedPreferences("gamelingo_phone_subtitles",
+            .remove("enabled").remove("zones").remove("stability").remove("matchBackground").let { it })
+        persist(a.getSharedPreferences("gamelingo_phone_subtitles",
             android.content.Context.MODE_PRIVATE).edit()
-            .remove("scale").remove("color").remove("background").apply()
-        a.getSharedPreferences("gamelingo_tv_local_style",
+            .remove("scale").remove("color").remove("background").let { it })
+        persist(a.getSharedPreferences("gamelingo_tv_local_style",
             android.content.Context.MODE_PRIVATE).edit()
-            .remove("color").remove("opacity").apply()
-        a.getSharedPreferences("gamelingo_tv_caption_style",
+            .remove("color").remove("opacity").let { it })
+        persist(a.getSharedPreferences("gamelingo_tv_caption_style",
             android.content.Context.MODE_PRIVATE).edit()
-            .remove("color").remove("background").apply()
-        a.getSharedPreferences("gamelingo_languages",
+            .remove("color").remove("background").let { it })
+        persist(a.getSharedPreferences("gamelingo_languages",
             android.content.Context.MODE_PRIVATE).edit()
-            .remove("game").remove("target").apply()
+            .remove("game").remove("target"))
         // Keep the user's selected interface language when resetting OCR.
-        GameLingoTVUi.setMenuPercent(a, 100)
-        GameLingoOCRConfig.reset(a)
+        if (!GameLingoTVUi.setMenuPercent(a, 100)) success = false
+        if (!GameLingoOCRConfig.reset(a)) success = false
         Volby.nacti(a)
         OblastTitulku.nacti(a)
-        return true
+        return success
     }
 
     fun confirmRestoreDefaults(a: Activity, directTVBusy: () -> Boolean = { false },
@@ -88,7 +90,7 @@ object GameLingoSettings {
             .setPositiveButton(tr("Obnovit nastavení")) { _, _ ->
                 if (restoreDefaultSettings(a, directTVBusy)) onReset()
                 else GameLingoSettingsPlatform.alert(a)
-                    .setMessage(tr("Nejdřív zastav překlad a příjem."))
+                    .setMessage(tr(if (RemotePlayService.aktivni || directTVBusy() || (PrijemService.bezi && PrijemService.telefonPripojen())) "Nejdřív zastav překlad a příjem." else "Neznámá chyba."))
                     .setPositiveButton("OK", null).show()
             }.show()
     }

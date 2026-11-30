@@ -161,9 +161,9 @@ object GameLingoOCRConfig {
             .edit().putBoolean("expandSearch", selected).apply()
     }
 
-    fun reset(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().clear().apply()
+    fun reset(context: Context): Boolean {
+        val ok = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().clear().commit()
         mode = "classic"
         filterMenuText = true
         filterChoiceControls = false
@@ -173,5 +173,6 @@ object GameLingoOCRConfig {
         ignoredBlueLines = ""; ignoredYellowLines = ""
         ignoredBlueEntries = emptySet(); ignoredYellowEntries = emptySet()
         expandSearch = false
+        return ok
     }
 }
