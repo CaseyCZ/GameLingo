@@ -96,7 +96,7 @@ public partial class MainWindow
             "DXGI requires one display containing the entire source. Choose GDI if necessary."=>T("DXGI vyžaduje jeden monitor obsahující celý zdroj. Ve standardním režimu lze použít GDI.","DXGI requires one display containing the entire source. Standard mode can use GDI.","DXGI vyžaduje jeden monitor obsahujúci celý zdroj. V štandardnom režime možno použiť GDI."),
             "Source moved outside selected display."=>T("Zdroj se přesunul mimo vybraný monitor.","Source moved outside selected display.","Zdroj sa presunul mimo vybraného monitora."),
             "Display geometry or format changed."=>T("Rozměry nebo formát monitoru se změnily.","Display geometry or format changed.","Rozmery alebo formát monitora sa zmenili."),
-            _=>T("Operace selhala","Operation failed","Operácia zlyhala")+" ("+error.GetType().Name+"). "+T("Technický detail: ","Technical detail: ","Technický detail: ")+error.Message
+            _=>T("Operace selhala","Operation failed","Operácia zlyhala")+" ("+error.GetType().Name+"). "+T("Technický detail: ","Technical detail: ","Technický detail: ")+"0x"+error.HResult.ToString("X8",CultureInfo.InvariantCulture)
         };
     }
 }

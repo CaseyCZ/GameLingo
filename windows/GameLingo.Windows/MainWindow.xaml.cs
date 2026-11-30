@@ -34,6 +34,19 @@ public partial class MainWindow : Window
     private Forms.Form? regionDialog;
     private nint hwnd;
     private bool ready, hotkey, closing, storageOk=true, refreshingZones;
+    // Last translation session only. Numeric counters, never captured text or identifiers.
+    private long diagnosticObservations, diagnosticOcrCalls, diagnosticTranslationErrors, diagnosticElapsedMs;
+    private bool diagnosticMeasured;
+    private void RefreshSessionStatistics()
+    {
+        SessionStatistics.Text=diagnosticMeasured
+            ? T("Poslední relace","Last session","Posledná relácia")+"\n"+
+              T("Platná pozorování OCR","Valid OCR observations","Platné pozorovania OCR")+": "+diagnosticObservations+"\n"+
+              T("Volání OCR","OCR calls","Volania OCR")+": "+diagnosticOcrCalls+"\n"+
+              T("Chyby překladu","Translation errors","Chyby prekladu")+": "+diagnosticTranslationErrors+"\n"+
+              T("Délka relace","Session duration","Dĺžka relácie")+": "+TimeSpan.FromMilliseconds(diagnosticElapsedMs).ToString(@"hh\:mm\:ss")
+            : T("Zatím bez měření","No measurements yet","Zatiaľ bez merania");
+    }
     private string ui="cs";
     private string T(string cs,string en,string sk)=>ui=="en"?en:ui=="sk"?sk:cs;
     private static readonly string[] fg=["#FFFFFF","#FACC15","#67E8F9","#86EFAC"];
@@ -222,6 +235,7 @@ public partial class MainWindow : Window
     private void ApplyLanguage()
     {
         ApplyShellLanguage();
+        RefreshSessionStatistics();
         UiLabel.Text=T("Jazyk aplikace","App language","Jazyk aplikácie");
         ProfileLabel.Text=T("Herní profily","Game profiles","Herné profily");
         ResetDefaults.Content=T("Obnovit výchozí","Restore defaults","Obnoviť predvolené");
@@ -501,6 +515,9 @@ public partial class MainWindow : Window
         }catch(Exception ex){Status.Text=LocalError(ex);return;}
         if(automatic&&MessageBox.Show(T("Automatický režim čte celý vybraný zdroj. Rozpoznaný text může být odeslán Googlu, Microsoftu nebo MyMemory. Nezobrazuj citlivý obsah. Pokračovat?","Automatic mode reads the entire selected source. Recognized text may be sent to Google, Microsoft or MyMemory. Do not show sensitive content. Continue?","Automatický režim číta celý vybraný zdroj. Rozpoznaný text môže byť odoslaný Googlu, Microsoftu alebo MyMemory. Nezobrazuj citlivý obsah. Pokračovať?"),"GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         if(!p.Cache)memory.Clear();
+        diagnosticObservations=diagnosticOcrCalls=diagnosticTranslationErrors=diagnosticElapsedMs=0;
+        diagnosticMeasured=true;
+        var diagnosticClock=Stopwatch.StartNew();
         CaptureState.Text=T("Spouští se","Starting","Spúšťa sa");OcrState.Text=T("Spouští se","Starting","Spúšťa sa");TranslationState.Text=T("Spouští se","Starting","Spúšťa sa");
         Status.Text=automatic?T("Spouštím automatický režim…","Starting automatic mode…","Spúšťam automatický režim…"):T("Spouštím standardní režim…","Starting standard mode…","Spúšťam štandardný režim…");
         var cts=new CancellationTokenSource();session=cts;
@@ -516,7 +533,8 @@ public partial class MainWindow : Window
         finally{
             foreach(var overlay in overlays)overlay.Close();overlays.Clear();
             session=null;cts.Dispose();
-            if(!closing){CaptureState.Text=T("Zastaveno","Stopped","Zastavené");OcrState.Text=T("Neaktivní","Inactive","Neaktívne");TranslationState.Text=T("Zastaveno","Stopped","Zastavené");RefreshCacheCaption();if(tray!=null)tray.Text="GameLingo";Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}
+            diagnosticElapsedMs=diagnosticClock.ElapsedMilliseconds;
+            if(!closing){RefreshSessionStatistics();CaptureState.Text=T("Zastaveno","Stopped","Zastavené");OcrState.Text=T("Neaktivní","Inactive","Neaktívne");TranslationState.Text=T("Zastaveno","Stopped","Zastavené");RefreshCacheCaption();if(tray!=null)tray.Text="GameLingo";Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}
         }
     }
     private async Task Run(CaptureSource source,Profile profile,CancellationToken token)
@@ -555,7 +573,7 @@ public partial class MainWindow : Window
         }
         try{
             while(!token.IsCancellationRequested){
-                var bounds=source.Bounds();if(bounds.IsEmpty)break;
+                var bounds=source.Bounds();if(bounds.IsEmpty)throw new UiError(T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný."));
                 if(!SourceValid(bounds)){
                     if(previous!=Rectangle.Empty){Reset();previous=Rectangle.Empty;}
                     Render(Rectangle.Empty);await Task.Delay(250,token);continue;
@@ -563,13 +581,15 @@ public partial class MainWindow : Window
                 if(bounds!=previous){Reset();previous=bounds;}
                 int i=zoneIndex;zoneIndex=(zoneIndex+1)%states.Length;var zone=profile.Zones[i];
                 var rect=Native.Pixels(bounds,zone.Input);
-                if(!Forms.SystemInformation.VirtualScreen.Contains(rect))break;
+                if(!Forms.SystemInformation.VirtualScreen.Contains(rect))throw new UiError(T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný."));
+                diagnosticOcrCalls++;
                 string? raw=capture.Read(rect,profile.Automatic);
                 token.ThrowIfCancellationRequested();
                 if(raw==null||!SourceValid(bounds)){
                     Reset();previous=Rectangle.Empty;Render(Rectangle.Empty);
                     await Task.Delay(180,token);continue;
                 }
+                diagnosticObservations++;
                 var state=states[i];
                 bool changed=state.Observe(raw,profile.Automatic);
                 if(state.ShouldClearDisplay(profile.Automatic)){
@@ -584,8 +604,10 @@ public partial class MainWindow : Window
                         var z=pendingZone;var candidate=pendingSource;
                         if(pendingEpoch==epoch&&states[z].Matches(candidate,pendingRevision)&&Stopwatch.GetElapsedTime(requestedAt)<=FallbackTranslator.RequestBudget+TimeSpan.FromSeconds(1)&&SourceValid(bounds)){
                             // Recheck the exact OCR crop after the request, not just a stale observation.
+                            diagnosticOcrCalls++;
                             var confirmed=capture.Read(Native.Pixels(bounds,profile.Zones[z].Input),profile.Automatic);
                             if(confirmed!=null&&SourceValid(bounds)){
+                                diagnosticObservations++;
                                 states[z].Observe(confirmed,profile.Automatic);
                                 if(states[z].Matches(candidate,pendingRevision)&&states[z].CanTranslate(profile.Automatic)&&states[z].Accept(candidate)){
                                     if(profile.Cache)memory.Put(profile.Source+"|"+profile.Target+"|"+candidate,translated);
@@ -594,7 +616,7 @@ public partial class MainWindow : Window
                             }else{Reset();previous=Rectangle.Empty;}
                         }
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-                    catch(Exception){/* Leave accepted text intact; provider cooldown handles retries. */}
+                    catch(Exception){diagnosticTranslationErrors++;/* Leave accepted text intact; provider cooldown handles retries. */}
                     finally{pending=null;}
                 }
                 if(pending==null&&SourceValid(bounds)&&ReferenceEquals(state,states[i])&&state.CanTranslate(profile.Automatic)){

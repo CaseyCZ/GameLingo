@@ -1047,8 +1047,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_live_connection_state_is_backed_by_real_frames(self):
         model=code(IOS/"GameLingoIOSApp.swift")
         home=code(IOS/"GameLingoHome.swift")
-        self.assertIn("model.isRunning && model.frameCount > 0",home)
-        self.assertIn('model.frameCount > 0 ? GLInterfaceText.localized("Snímání aktivní") : GLInterfaceText.localized("Připojuji…")',home)
+        self.assertIn("model.isRunning && model.hasFreshFrame",home)
+        self.assertIn('model.hasFreshFrame ? GLInterfaceText.localized("Snímání aktivní") : GLInterfaceText.localized("Připojuji…")',home)
         xbox=model.split("func start(_ console: XboxConsole)",1)[1]
         xbox=xbox.split("private func processFrame",1)[0]
         self.assertIn("frameCount = 0",xbox)
@@ -2104,6 +2104,29 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("performance.begin(this)", wiring)
         self.assertIn("performance.end(this)", wiring)
         self.assertIn("performance.record(perfToken", wiring)
+
+    def test_diagnostics_use_fresh_frames_and_numeric_session_statistics(self):
+        ios = code(IOS/"GameLingoIOSApp.swift")
+        home = code(IOS/"GameLingoHome.swift")
+        settings = code(IOS/"SettingsHomeView.swift")
+        self.assertIn("var hasFreshFrame = false", ios)
+        self.assertIn("let fresh = age >= 0 && age < 2.0", ios)
+        self.assertIn("self.hasFreshFrame != fresh", ios)
+        self.assertIn("model.isRunning && model.hasFreshFrame", home)
+        self.assertIn("model.hasFreshFrame ?", settings)
+        self.assertIn("hasFreshFrame = false\\n        isRunning = false", ios)
+        windows = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
+        automatic = code(ROOT/"windows/GameLingo.Windows/AutomaticMode.cs")
+        shell = code(ROOT/"windows/GameLingo.Windows/ShellLocalization.cs")
+        for worker in (windows, automatic):
+            self.assertIn("diagnosticOcrCalls++", worker)
+            self.assertIn("diagnosticObservations++", worker)
+            self.assertIn("diagnosticTranslationErrors++", worker)
+            self.assertIn("Capture source unavailable.", worker)
+        self.assertIn("diagnosticElapsedMs=diagnosticClock.ElapsedMilliseconds", windows)
+        self.assertIn("RefreshSessionStatistics();", windows)
+        self.assertNotIn("+error.Message", shell)
+        self.assertIn("error.HResult", shell)
 
     def test_p1_8_modes_use_independent_adaptive_game_text_cadence(self):
         pipeline = code(IOS/"CaptionPipeline.swift")

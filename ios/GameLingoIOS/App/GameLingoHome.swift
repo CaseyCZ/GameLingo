@@ -334,7 +334,7 @@ struct GameLingoHome: View {
         }
         // Remote Play creation is asynchronous. No decoded video frame means
         // we are still connecting, not actively translating the game.
-        return model.frameCount > 0 ? GLInterfaceText.localized("Snímání aktivní") : GLInterfaceText.localized("Připojuji…")
+        return model.hasFreshFrame ? GLInterfaceText.localized("Snímání aktivní") : GLInterfaceText.localized("Připojuji…")
     }
 
     private var consoleActuallyReady: Bool {
@@ -486,7 +486,7 @@ struct GameLingoHome: View {
                     icon: cameraSource ? "camera.fill" : (devices.chosenConsole?.family.icon ?? "gamecontroller"),
                     name: activeConsoleName,
                     subtitle: cameraSource ? "" : (devices.chosenConsole?.family.rawValue ?? "Konzole"),
-                    connected: model.isRunning && model.frameCount > 0,
+                    connected: model.isRunning && model.hasFreshFrame,
                     status: activeConsoleStatus,
                     family: cameraSource ? nil : devices.chosenConsole?.family
                 )

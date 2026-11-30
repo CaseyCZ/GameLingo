@@ -137,6 +137,7 @@ final class CaptionAppModel: ObservableObject {
     @Published var lastEnglish = ""
     @Published var lastCzech = ""
     @Published var frameCount = 0
+    @Published private(set) var hasFreshFrame = false
     @Published var isRunning = false
     @Published var appLanguage: GLAppLanguage = GLAppLanguage(
         rawValue: UserDefaults.standard.string(forKey: "gamelingo.appLanguage") ?? ""
@@ -744,6 +745,7 @@ final class CaptionAppModel: ObservableObject {
     private func startXbox(_ console: XboxConsole) {
         guard !isRunning, !cacheChanging else { return }
         frameCount = 0
+        hasFreshFrame = false
         lastEnglish = ""
         lastCzech = ""
         lastChoices = ""
@@ -866,8 +868,9 @@ final class CaptionAppModel: ObservableObject {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 guard let self, self.isRunning, self.sessionRevision == currentSession else { return }
-                guard let at = dialogue.lastOfferAt else { continue }
-                let age = ProcessInfo.processInfo.systemUptime - at
+                let age = dialogue.lastOfferAt.map { ProcessInfo.processInfo.systemUptime - $0 } ?? .infinity
+                let fresh = age >= 0 && age < 2.0
+                if self.hasFreshFrame != fresh { self.hasFreshFrame = fresh }
                 if age >= 2.0 && !cleared {
                     cleared = true
                     self.invalidateDialogue()
@@ -1234,6 +1237,8 @@ final class CaptionAppModel: ObservableObject {
     private func processFrame(_ buffer: CVPixelBuffer, currentSession: Int, frameReceivedAt: TimeInterval) async {
         guard isRunning, sessionRevision == currentSession else { return }
         self.frameCount += 1
+        let age = ProcessInfo.processInfo.systemUptime - frameReceivedAt
+        if age >= 0 && age < 2.0 && !hasFreshFrame { hasFreshFrame = true }
         let activeGameLanguage = self.gameLanguage
         let activeTargetLanguage = self.targetLanguage
         let contextRevision = dialogueRevision.value
@@ -1364,6 +1369,7 @@ final class CaptionAppModel: ObservableObject {
     func start(_ console: RegisteredConsole) {
         guard !isRunning, !cacheChanging else { return }
         frameCount = 0
+        hasFreshFrame = false
         lastEnglish = ""
         lastCzech = ""
         lastChoices = ""
@@ -1453,6 +1459,7 @@ final class CaptionAppModel: ObservableObject {
         psStatusListener?.cancel()
         psStatusListener = nil
         phoneSubtitle = ""
+        hasFreshFrame = false
         isRunning = false
         UIApplication.shared.isIdleTimerDisabled = false
         tv.sendAutomaticZones([], aspect: automaticFrameAspect)

@@ -1024,7 +1024,7 @@ private struct GameLingoDiagnosticsView: View {
             "Tady najdeš stav překladu, počet zpracovaných snímků a poslední rozpoznané titulky. Zkušební titulek ověří propojení s TV. Technický log uchovává omezené kategorie událostí a metriky. Živý náhled níže obsahuje skutečné texty; není součástí sdíleného logu. Před sdílením log zkontroluj.") {
             GLCard {
                 GLHeader(title: "Stav")
-                status("Překladová relace", model.isRunning ? (model.frameCount > 0 ? "Přijímá snímky" : "Čeká na snímky") : "Neaktivní")
+                status("Překladová relace", model.isRunning ? (model.hasFreshFrame ? "Přijímá snímky" : "Čeká na snímky") : "Neaktivní")
                 status("Snímky", "\(model.frameCount)")
                 Text(verbatim: GLInterfaceText.localizedDiagnostics(model.performanceSummary))
                     .font(.caption2.monospaced()).foregroundStyle(GLStyle.muted)

@@ -93,7 +93,7 @@ public partial class MainWindow
             while(!token.IsCancellationRequested){
                 long started=clock.ElapsedMilliseconds;
                 var bounds=source.Bounds();
-                if(bounds.IsEmpty)break;
+                if(bounds.IsEmpty)throw new UiError(T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný."));
                 if(!IsValid(bounds)||!Forms.SystemInformation.VirtualScreen.Contains(bounds)){
                     if(previous!=Rectangle.Empty)Reset();
                     await Task.Delay(250,token);continue;
@@ -112,11 +112,13 @@ public partial class MainWindow
                 if(lastVersion!=gpu.FrameVersion){fingerprint=Capture.Fingerprint(frame);lastVersion=gpu.FrameVersion;}
                 if(!frameMemo.TryGet(screen,fingerprint,out var detected)){
                     long ocrStart=clock.ElapsedMilliseconds;
+                    diagnosticOcrCalls++;
                     detected=ReadPositioned(engine,frame,screen);ocrReads++;ocrMilliseconds+=clock.ElapsedMilliseconds-ocrStart;
                     frameMemo.Put(screen,fingerprint,detected);
                 }
                 token.ThrowIfCancellationRequested();
                 if(!IsValid(bounds)){Reset();continue;}
+                diagnosticObservations++;
                 // Fail closed if translated overlay text ever re-enters the OCR stream.
                 if(detected.Any(line=>visible.Any(v=>v.Key.Bounds.Overlaps(line.Bounds)&&
                     string.Equals(line.Text,Regex.Replace(v.Value.Value.Trim(),@"\s+"," "),StringComparison.OrdinalIgnoreCase)&&
@@ -132,7 +134,7 @@ public partial class MainWindow
                         var translated=await pending;
                         if(requested!=null)changed=book.Complete(requested,profile.ApplyGlossary(requested.Text,translated))||changed;
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-                    catch(Exception){/* Provider retry policy controls cooldown; never display an invalid result. */}
+                    catch(Exception){diagnosticTranslationErrors++;/* Provider retry policy controls cooldown; never display an invalid result. */}
                     finally{pending=null;requested=null;}
                 }
                 if(pending==null&&(requested=book.Next())!=null){
