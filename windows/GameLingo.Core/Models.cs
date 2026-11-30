@@ -111,6 +111,64 @@ public sealed class Profiles(string path)
         if(bytes.Length>32*1024*1024)throw new InvalidDataException("Profile file too large.");
         AtomicWrite(path,bytes);
     }
+    private static List<GameProfile>? ReadLegacy(byte[] bytes)
+    {
+        try{
+            using var doc=JsonDocument.Parse(bytes);
+            if(doc.RootElement.ValueKind!=JsonValueKind.Array||
+                !doc.RootElement.EnumerateArray().All(p=>p.ValueKind==JsonValueKind.Object&&p.TryGetProperty("Options",out _)))return null;
+            var old=doc.RootElement.Deserialize<List<GameProfile>>();
+            return old is {Count:>0 and <=100}&&old.All(p=>p?.Valid==true)&&
+                old.Select(p=>p.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()==old.Count?old:null;
+        }catch(JsonException){return null;}
+    }
+    public bool CanMigrateLegacyPixels()
+    {
+        try{return File.Exists(path)&&new FileInfo(path).Length<=2*1024*1024&&ReadLegacy(File.ReadAllBytes(path))!=null;}
+        catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+    }
+    // Pixel profiles do not contain the original capture bounds. Require an explicit
+    // common original source rectangle; reject out-of-bounds or unrepresentable zones.
+    // Preserve the entire old file, including settings the normalized UI cannot express.
+    public List<Profile> MigrateLegacyPixels(ScreenRect bounds,string ui,out string backup)
+    {
+        if(!bounds.ValidPositioned||!new[]{"cs","en","sk"}.Contains(ui)||
+           !File.Exists(path)||new FileInfo(path).Length>2*1024*1024)
+            throw new InvalidDataException("Invalid legacy migration source.");
+        var bytes=File.ReadAllBytes(path);
+        var old=ReadLegacy(bytes)??throw new InvalidDataException("Invalid legacy profiles.");
+        Region Normalize(ScreenRect rect)
+        {
+            var value=new Region((rect.X-(double)bounds.X)/bounds.Width,(rect.Y-(double)bounds.Y)/bounds.Height,
+                rect.Width/(double)bounds.Width,rect.Height/(double)bounds.Height);
+            if(!value.Valid)throw new InvalidDataException("Legacy region outside original source or too small.");
+            return value;
+        }
+        var result=new List<Profile>();
+        foreach(var p in old){
+            var o=p.Options;
+            var zones=o.Zones.Select(z=>new Zone(Normalize(z.Input),Normalize(z.Output),z.ReplaceOriginal)).ToList();
+            var migrated=new Profile{Name=p.Name,Source=p.Source,Target=p.Target,Ui=ui,
+                FullScreenAutomatic=o.Mode==1,GpuCapture=o.Gpu||o.Mode==1||zones.Any(z=>z.ReplaceOriginal),
+                Stability=o.Stability,CompareSimilarText=o.CompareSimilarText,Cache=o.UseTranslationCache,
+                History=o.History,FontSize=Math.Clamp(p.Style.FontSize,12,100),
+                Foreground="#"+p.Style.Ink.ToString("X6"),
+                Background="#"+((int)Math.Round(p.Style.Opacity*255)).ToString("X2")+p.Style.Background.ToString("X6")};
+            if(zones.Count>0)migrated.Zones=zones;
+            if(!migrated.Valid||!migrated.FullScreenAutomatic&&!RegionLayout.Compatible(migrated.Zones,migrated.GpuCapture))
+                throw new InvalidDataException("Legacy profile is incompatible with normalized regions.");
+            result.Add(migrated);
+        }
+        var converted=JsonSerializer.SerializeToUtf8Bytes(result,new JsonSerializerOptions{WriteIndented=true});
+        if(!File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))throw new IOException("Profile store changed during migration.");
+        backup=path+".legacy-"+Guid.NewGuid().ToString("N")+".bak";
+        // Never overwrite an existing backup; flush it before replacing the original.
+        using(var output=new FileStream(backup,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+            output.Write(bytes);output.Flush(true);
+        }
+        AtomicWrite(path,converted);
+        return result;
+    }
     public int LastIndex(IReadOnlyList<Profile> profiles)
     {
         try {

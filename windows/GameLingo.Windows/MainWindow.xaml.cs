@@ -39,7 +39,7 @@ public partial class MainWindow : Window
     private static readonly string[] fg=["#FFFFFF","#FACC15","#67E8F9","#86EFAC"];
     private static readonly string[] bg=["#D9000000","#F0000000","#B51E293B","#00000000"];
     private readonly bool previewSmoke;
-    private bool updateCandidate;
+    private bool updateCandidate, legacyPixels;
     public MainWindow():this(false){}
     internal MainWindow(bool previewSmoke,bool updateCandidate=false)
     {
@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · DEV";
         RefreshCacheCaption();
-        try{profiles=store.Load();}catch(Exception){profiles=[new()];storageOk=false;}
+        try{profiles=store.Load();}catch(Exception){profiles=[new()];storageOk=false;legacyPixels=!previewSmoke&&store.CanMigrateLegacyPixels();}
         if(!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","profiles.json"))){
             var language=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             profiles[0].Ui=language is "cs" or "sk"?language:"en";
@@ -63,7 +63,7 @@ public partial class MainWindow : Window
         RefreshSourcesList(); RefreshProfiles(previewSmoke||!storageOk?0:store.LastIndex(profiles));
         ApplyLanguage();ShowPage(0);
         Status.Text=T("Vyber zdroj a povol překlad v Nastavení.","Choose a source and allow translation in Settings.","Vyber zdroj a povoľ preklad v Nastaveniach.");
-        if(!storageOk)Status.Text=T("Poškozený soubor profilů – ukládání blokováno.","Invalid profile file – saving blocked.","Poškodený súbor profilov – ukladanie blokované.");
+        if(!storageOk)Status.Text=legacyPixels?T("Nalezeny starší pixelové profily. Převod je v Herních profilech.","Legacy pixel profiles detected. Convert them in Game profiles.","Našli sa staršie pixelové profily. Prevod je v Herných profiloch."):T("Poškozený soubor profilů – ukládání blokováno.","Invalid profile file – saving blocked.","Poškodený súbor profilov – ukladanie blokované.");
         SourceInitialized+=(_,_)=>{
             if(previewSmoke)return;
             hwnd=new WindowInteropHelper(this).Handle;
@@ -216,6 +216,10 @@ public partial class MainWindow : Window
         UiLabel.Text=T("Jazyk aplikace","App language","Jazyk aplikácie");
         ProfileLabel.Text=T("Herní profily","Game profiles","Herné profily");
         ResetDefaults.Content=T("Obnovit výchozí","Restore defaults","Obnoviť predvolené");
+        LegacyMigrationPanel.Visibility=legacyPixels?Visibility.Visible:Visibility.Collapsed;
+        LegacyMigrationHint.Text=T("Zadej původní polohu a rozměry společného zdroje všech starších profilů v pixelech. Originál se zálohuje. Nepřeváděj profily z různých zdrojů společně.","Enter the original pixel position and dimensions of the common source for all legacy profiles. The original will be backed up. Do not convert profiles from different sources together.","Zadaj pôvodnú polohu a rozmery spoločného zdroja všetkých starších profilov v pixeloch. Originál sa zálohuje. Neprevádzaj profily z rôznych zdrojov spoločne.");
+        LegacyWidthLabel.Text=T("Šířka","Width","Šírka");LegacyHeightLabel.Text=T("Výška","Height","Výška");
+        MigrateLegacy.Content=T("Převést starší profily","Convert legacy profiles","Previesť staršie profily");
         NewProfile.Content=T("Nový","New","Nový");SaveProfile.Content=T("Uložit","Save","Uložiť");DeleteProfile.Content=T("Smazat","Delete","Odstrániť");
         SourceLabel.Text=T("Zdroj obrazu · monitor nebo viditelné okno","Capture source · monitor or visible window","Zdroj obrazu · monitor alebo viditeľné okno");
         RefreshSources.Content=T("Obnovit seznam","Refresh sources","Obnoviť zoznam");
@@ -268,7 +272,9 @@ public partial class MainWindow : Window
     {
         ProfileName.Text=p.Name;GameLanguage.SelectedItem=p.Source;TargetLanguage.SelectedItem=p.Target;
         Ui.SelectedItem=p.Ui;GpuCapture.IsChecked=p.GpuCapture;Automatic.IsChecked=p.Automatic;Cache.IsChecked=p.Cache;PersistentCache.IsChecked=p.PersistentCache;History.IsChecked=p.History;FontSizeSlider.Value=p.FontSize;
-        ForegroundChoice.SelectedItem=p.Foreground;BackgroundChoice.SelectedItem=p.Background;
+        ForegroundChoice.ItemsSource=fg.Append(p.Foreground).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        BackgroundChoice.ItemsSource=bg.Append(p.Background).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        ForegroundChoice.SelectedItem=fg.FirstOrDefault(c=>string.Equals(c,p.Foreground,StringComparison.OrdinalIgnoreCase))??p.Foreground;BackgroundChoice.SelectedItem=bg.FirstOrDefault(c=>string.Equals(c,p.Background,StringComparison.OrdinalIgnoreCase))??p.Background;
         AutoTile.IsChecked=p.FullScreenAutomatic;StandardTile.IsChecked=!p.FullScreenAutomatic;
         switch(p.Stability){case AutomaticOcrStability.Fast:FastTile.IsChecked=true;break;case AutomaticOcrStability.Stable:StableTile.IsChecked=true;break;default:BalancedTile.IsChecked=true;break;}
         CompareSimilar.IsChecked=p.CompareSimilarText;ModeChanged(this,new RoutedEventArgs());
@@ -297,6 +303,24 @@ public partial class MainWindow : Window
         if(MessageBox.Show(T("Obnovit aktuální nastavení? Uložené profily zůstanou zachovány.","Reset current settings? Saved profiles will be preserved.","Obnoviť aktuálne nastavenia? Uložené profily zostanú zachované."),"GameLingo",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
         ApplyProfileSettings(new Profile{Name=p.Name,Ui=ui,Glossary=[..p.Glossary]});
         Status.Text=T("Výchozí nastavení obnoveno. Profil uložíš tlačítkem Uložit.","Defaults restored. Use Save to update the profile.","Predvolené nastavenia obnovené. Profil uložíš tlačidlom Uložiť.");
+    }
+    private void MigrateLegacyClicked(object s,RoutedEventArgs e)
+    {
+        if(previewSmoke||updateCandidate||!legacyPixels||storageOk||session!=null||updateSession!=null)return;
+        if(!int.TryParse(LegacyX.Text,out int x)||!int.TryParse(LegacyY.Text,out int y)||
+           !int.TryParse(LegacyWidth.Text,out int w)||!int.TryParse(LegacyHeight.Text,out int h)||
+           !new ScreenRect(x,y,w,h).ValidPositioned){
+            Status.Text=T("Zadej platné původní souřadnice a rozměry.","Enter valid original source coordinates and dimensions.","Zadaj platné pôvodné súradnice a rozmery.");return;
+        }
+        if(MessageBox.Show(T("Potvrď, že všechny starší profily používaly tento zdroj. Nepodporované volby (automatické přiřazení EXE, styl a rozsah písma) zůstanou v záloze.",
+            "Confirm that all legacy profiles used these source bounds. Unsupported options (automatic EXE association, style and font range) remain in the backup.",
+            "Potvrď, že všetky staršie profily používali tento zdroj. Nepodporované voľby (automatické priradenie EXE, štýl a rozsah písma) zostanú v zálohe."),
+            "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        try{
+            profiles=store.MigrateLegacyPixels(new ScreenRect(x,y,w,h),ui,out var backup);
+            storageOk=true;legacyPixels=false;LegacyMigrationPanel.Visibility=Visibility.Collapsed;RefreshProfiles(store.LastIndex(profiles));
+            Status.Text=T("Profily převedeny. Záloha: ","Profiles converted. Backup: ","Profily prevedené. Záloha: ")+Path.GetFileName(backup);
+        }catch(Exception){Status.Text=T("Převod se nezdařil. Zkontroluj původní souřadnice a velikost oblastí; původní data nebyla úmyslně odstraněna.","Conversion failed. Check original coordinates and region sizes; original data was not intentionally removed.","Prevod zlyhal. Skontroluj pôvodné súradnice a veľkosť oblastí; pôvodné údaje neboli úmyselne odstránené.");}
     }
     private void NewProfileClicked(object s,RoutedEventArgs e){if(!storageOk||profiles.Count>=100)return;var n=1;var prefix=T("Profil ","Profile ","Profil ");while(profiles.Any(p=>string.Equals(p.Name,prefix+n,StringComparison.OrdinalIgnoreCase)))n++;profiles.Add(new(){Name=prefix+n,Ui=ui});RefreshProfiles(profiles.Count-1);Status.Text=T("Nový profil. Změny potvrď tlačítkem Uložit.","New profile. Confirm changes with Save.","Nový profil. Zmeny potvrď tlačidlom Uložiť.");}
     private void SaveClicked(object s,RoutedEventArgs e)
@@ -659,10 +683,13 @@ public partial class MainWindow : Window
                         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(3));
                         await child.WaitForExitAsync(timeout.Token);
                     }catch(OperationCanceledException){
-                        try{if(!child.HasExited)child.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+                        try{if(!child.HasExited){child.Kill();using var exitTimeout=new CancellationTokenSource(TimeSpan.FromSeconds(3));await child.WaitForExitAsync(exitTimeout.Token);}}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}catch(OperationCanceledException){}
                     }catch(InvalidOperationException){}
                 }
-                if(hadHotkey&&!closing&&!hotkey)hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
+                for(int attempt=0;hadHotkey&&!closing&&!hotkey&&attempt<5;attempt++){
+                    hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
+                    if(!hotkey)await Task.Delay(150);
+                }
             }
             child?.Dispose();
         }

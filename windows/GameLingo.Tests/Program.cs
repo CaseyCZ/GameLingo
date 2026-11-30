@@ -63,6 +63,17 @@ try{
     File.WriteAllText(path,"[{\"Name\":\"Old\",\"Options\":{}}]");
     try{store.Save([new Profile()]);throw new Exception("Legacy pixel store overwritten");}catch(InvalidDataException){}
     Check(File.ReadAllText(path)=="[{\"Name\":\"Old\",\"Options\":{}}]","Legacy data not preserved");
+    var oldPixel=new GameProfile("Old game",new TranslumoZoneOptions(
+        [new ScreenZone(new ScreenRect(100,200,600,100),new ScreenRect(100,400,600,100),false)],Gpu:true,Mode:2),
+        "en","cs",new GameOverlayStyle());
+    var oldBytes=System.Text.Json.JsonSerializer.Serialize(new[]{oldPixel});
+    File.WriteAllText(path,oldBytes);
+    Check(store.CanMigrateLegacyPixels(),"Legacy pixel format not recognized");
+    try{store.MigrateLegacyPixels(new ScreenRect(0,0,500,500),"cs",out _);throw new Exception("Out-of-bounds migration accepted");}catch(InvalidDataException){}
+    Check(File.ReadAllText(path)==oldBytes,"Rejected migration changed old store");
+    var converted=store.MigrateLegacyPixels(new ScreenRect(0,0,1000,1000),"cs",out var backup);
+    Check(converted.Count==1&&converted[0].Zones[0].Input==new Region(.1,.2,.6,.1)&&
+        !converted[0].PersistentCache&&File.ReadAllText(backup)==oldBytes&&store.Load().Single().Name=="Old game","Pixel migration or backup failed");
     File.WriteAllText(path,originalProfileBytes);
     Check(!System.Text.Json.JsonSerializer.Deserialize<Profile>("{}")!.PersistentCache,"Legacy profile opted into disk cache");
     store.Remember("Second");
