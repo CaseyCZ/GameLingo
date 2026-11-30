@@ -99,6 +99,7 @@ final class GameLingoTVReceiver: ObservableObject {
     private var receiverReconnectTask: Task<Void, Never>?
     private var receiverRetrySeconds = 3
     private var addressRecovery: NWConnection?
+    private var addressRecoveryLookup = false
     private var addressRecoveryAttempts: [String: TimeInterval] = [:]
     var onVerifiedAddressChange: ((String, String) -> Bool)?
     private var receiverGeneration = 0
@@ -198,9 +199,13 @@ final class GameLingoTVReceiver: ObservableObject {
                 connection.start(queue: self.queue)
                 self.receive(on: connection)
             }
-            listening.stateUpdateHandler = { [weak self] state in
+            listening.stateUpdateHandler = { [weak self, weak listening] state in
                 if case .failed(let error) = state {
-                    Task { @MainActor in self?.message = "Hledání selhalo: \(error.localizedDescription). IP lze zadat ručně." }
+                    Task { @MainActor in
+                        guard let self, let listening, self.listener === listening else { return }
+                        self.listener = nil
+                        self.message = "Hledání selhalo: \(error.localizedDescription). IP lze zadat ručně."
+                    }
                 }
             }
             listener = listening
@@ -404,6 +409,7 @@ final class GameLingoTVReceiver: ObservableObject {
         receiverGeneration &+= 1
         addressRecovery?.cancel()
         addressRecovery = nil
+        addressRecoveryLookup = false
         let generation = receiverGeneration
         receiverHeartbeatTask?.cancel()
         liveReceiver?.cancel()
@@ -458,7 +464,7 @@ final class GameLingoTVReceiver: ObservableObject {
     private func tryRecoverAddress(_ candidate: String) {
         let old = ip.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !receiverConnected, !old.isEmpty, candidate != old,
-              addressRecovery == nil, pairingRequest == nil,
+              addressRecovery == nil, !addressRecoveryLookup, pairingRequest == nil,
               onVerifiedAddressChange != nil,
               let token = ReceiverSecretStore.load(old),
               ReceiverSecretStore.load(candidate) == nil else { return }
@@ -474,8 +480,11 @@ final class GameLingoTVReceiver: ObservableObject {
               let capability = signature(pong + "|PCZ2E", tokenHex: token) else { return }
         let expected = Data("PCPAIR1\tPONG\t\(nonce)\t\(proof)\tPCZ2E\t\(capability)".utf8)
         // Discover the port first. This lookup is not authentication.
+        addressRecoveryLookup = true
         discoverReceiverPort(candidate) { [weak self] port in
-            guard let self, self.receiverGeneration == generation, self.pairingGeneration == pairing,
+            guard let self, self.receiverGeneration == generation else { return }
+            self.addressRecoveryLookup = false
+            guard self.pairingGeneration == pairing,
                   self.ip == old, !self.receiverConnected, self.addressRecovery == nil,
                   ReceiverSecretStore.load(old) == token, ReceiverSecretStore.load(candidate) == nil else { return }
             let conn = NWConnection(host: .init(candidate), port: NWEndpoint.Port(rawValue: UInt16(port))!, using: .udp)
