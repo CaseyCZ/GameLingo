@@ -168,7 +168,8 @@
       "windows": [
         "Původní Translumo je výchozí režim, včetně původního Windows OCR, překladače a snímání.",
         "Volitelné úpravy v nastavení OCR: automatické překrytí více textů na hlavní obrazovce, ruční zóny a vypnutí historie.",
-        "Praktické testování her a ověření licencí modelů zbývá."
+        "Praktické testování her a ověření licencí modelů zbývá.",
+        "Samostatné testovací sestavení Windows: WGC, stabilizace OCR, lokální profily, přibližná rekonstrukce pozadí, diagnostika a ověřené stahování aktualizací."
       ]
     },
     "en": {
@@ -183,7 +184,8 @@
       "windows": [
         "Original Translumo is the default, including original Windows OCR, translator and capture.",
         "Optional OCR settings: automatic multiple text overlays on the primary screen, manual zones and history toggle.",
-        "Physical game testing and model-license verification remain."
+        "Physical game testing and model-license verification remain.",
+        "Separate Windows test build: WGC, OCR stabilization, local profiles, approximate background reconstruction, diagnostics and verified update downloads."
       ]
     },
     "sk": {
@@ -198,7 +200,8 @@
       "windows": [
         "Pôvodné Translumo je predvolený režim vrátane pôvodného Windows OCR, prekladača a snímania.",
         "Voliteľné úpravy v nastavení OCR: automatické prekrytie viacerých textov na hlavnej obrazovke, ručné zóny a vypnutie histórie.",
-        "Praktické testovanie hier a overenie licencií modelov zostáva."
+        "Praktické testovanie hier a overenie licencií modelov zostáva.",
+        "Samostatné testovacie zostavenie Windows: WGC, stabilizácia OCR, lokálne profily, približná rekonštrukcia pozadia, diagnostika a overené sťahovanie aktualizácií."
       ]
     }
   }

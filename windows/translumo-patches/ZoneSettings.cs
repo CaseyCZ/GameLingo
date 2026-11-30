@@ -254,6 +254,7 @@ public sealed class ZoneSettings
             status.Text=UiText.T("Default options loaded; save to apply. Profiles are preserved.","Výchozí úpravy načteny; potvrďte uložením. Profily zůstaly zachovány.");
         });
         root.Children.Add(profilePanel);
+        root.Children.Add(WindowsUpdatePanel.Create(service));
         root.Children.Add(status);
         AddButton(root,UiText.T("Save options","Uložit úpravy"),()=>{
             if(service.IsStarted){status.Text=UiText.T("Stop translation first.","Nejprve zastavte překlad.");return;}

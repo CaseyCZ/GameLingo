@@ -272,6 +272,19 @@ try{
     try{profileStore.Save([game]);throw new Exception("Corrupt profile overwritten");}catch(System.Text.Json.JsonException){}
     Check(File.ReadAllText(Path.Combine(profileFolder,"profiles.json"))=="not json","Corrupt original not preserved");
 }finally{if(Directory.Exists(profileFolder))Directory.Delete(profileFolder,true);}
+string WindowsRelease(long run,bool isTest=true,bool draft=false,bool pre=true,string version="0.5.13"){
+    string windowsTag="windows-v"+version+(isTest?"-test-r":"-stable-r")+run;
+    return System.Text.Json.JsonSerializer.Serialize(new[]{new{draft,prerelease=pre,tag_name=windowsTag,assets=new[]{new{name=WindowsUpdate.AssetName,state="uploaded",digest="sha256:"+hash,browser_download_url="https://github.com/CaseyCZ/GameLingo/releases/download/"+windowsTag+"/"+WindowsUpdate.AssetName,size=installer.Length}}}});
+}
+Check(WindowsUpdater.SelectWindows(WindowsRelease(101),new Version(0,5,13),100,true)?.RunId==101,"Same-version Windows build update rejected");
+Check(WindowsUpdater.SelectWindows(WindowsRelease(100),new Version(0,5,13),100,true)==null,"Current build offered again");
+Check(WindowsUpdater.SelectWindows(WindowsRelease(101),new Version(0,5,13),100,false)==null,"Test channel leaked into stable");
+Check(WindowsUpdater.SelectWindows(WindowsRelease(101,false,false,false),new Version(0,5,13),100,false)?.IsTest==false,"Stable Windows build rejected");
+Check(WindowsUpdater.SelectWindows(WindowsRelease(101,false),new Version(0,5,13),100,false)==null,"Mismatched prerelease metadata accepted");
+Check(WindowsUpdater.SelectWindows(WindowsRelease(101,true,true),new Version(0,5,13),100,true)==null,"Windows draft accepted");
+Check(WindowsUpdater.SelectWindows(json,new Version(0,5,12),0,true)==null,"Shared release leaked into Windows channel");
+Check(WindowsUpdater.SelectWindows(WindowsRelease(101,version:"0.5.12"),new Version(0,5,13),100,true)==null,"Windows semantic downgrade accepted");
+Check(WindowsUpdater.SelectWindows(WindowsRelease(99,version:"0.5.14"),new Version(0,5,13),100,true)==null,"Older Windows build offered");
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

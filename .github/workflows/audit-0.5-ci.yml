@@ -674,6 +674,11 @@ jobs:
           $p = Start-Process -FilePath (Resolve-Path windows/publish/Translumo.exe) -ArgumentList '--overlay-smoke-test' -PassThru
           if (!$p.WaitForExit(30000)) { $p.Kill(); throw "WPF smoke test timed out" }
           if ($p.ExitCode -ne 0) { throw "WPF overlay or Czech resource initialization failed" }
+      - name: Stage Windows build identity
+        shell: pwsh
+        run: |
+          $version = (Get-Content shared/version.json | ConvertFrom-Json).version
+          @{version=$version;runId=[long]$env:GITHUB_RUN_ID;channel='test'} | ConvertTo-Json -Compress | Set-Content windows/publish/WindowsBuild.json -Encoding utf8
       - name: Stage canonical Windows release notes
         shell: pwsh
         run: |
@@ -711,8 +716,35 @@ jobs:
             if ((Get-FileHash "windows/dist/$name" -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "Hash mismatch" }
           }
           Expand-Archive windows/dist/GameLingo-Windows-x64-Portable.zip windows/verified
-          foreach ($file in @('Translumo.exe','Translumo.dll','GameLingo.Core.dll','LICENSE','ATTRIBUTION.md','TranslumoSource.txt','licenses/Translumo-Apache-2.0.txt','models/Prediction/eng')) {
+          foreach ($file in @('Translumo.exe','Translumo.dll','GameLingo.Core.dll','WindowsBuild.json','LICENSE','ATTRIBUTION.md','TranslumoSource.txt','licenses/Translumo-Apache-2.0.txt','models/Prediction/eng')) {
             if (!(Test-Path "windows/verified/$file")) { throw "Missing portable file: $file" }
+          }
+      - name: Verify installer preserves local profiles on reinstall
+        if: github.ref == 'refs/heads/feature/windows-release'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP 'GameLingo-install-test'
+          $data = Join-Path $env:LOCALAPPDATA 'GameLingo/Translumo'
+          if (Test-Path $data) { throw 'Unexpected existing test data' }
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'zones.json') '{"Zones":[]}'
+          Set-Content (Join-Path $data 'profiles.json') '[]'
+          $before = @(Get-FileHash (Join-Path $data 'zones.json'),(Join-Path $data 'profiles.json') -Algorithm SHA256)
+          $setup = (Resolve-Path windows/dist/GameLingo-Windows-x64-Setup.exe).Path
+          try {
+            foreach ($i in 1,2) {
+              $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$app+'"')) -PassThru -Wait
+              if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
+              if (!(Test-Path (Join-Path $app 'Translumo.exe'))) { throw 'Installed executable missing' }
+              foreach ($record in $before) {
+                if ((Get-FileHash $record.Path -Algorithm SHA256).Hash -ne $record.Hash) { throw 'Installer changed user data' }
+              }
+            }
+          } finally {
+            $uninstall = Join-Path $app 'unins000.exe'
+            if (Test-Path $uninstall) { Start-Process $uninstall -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait }
+            Remove-Item $data -Recurse -Force
           }
       - uses: actions/upload-artifact@v4
         with:

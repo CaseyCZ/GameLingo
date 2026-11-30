@@ -80,10 +80,11 @@ edit("src/Translumo/Configuration/ConfigurationStorage.cs", lambda s: replace(s,
 edit("src/Translumo.Translation/Configuration/TranslationConfiguration.cs", lambda s: replace(s, "TranslateToLang = Languages.Russian", "TranslateToLang = Languages.Czech"))
 
 def chat_vm(s):
-    return section(s, "        private async void OnLoadedCommand()", "        private void SendHelpText()", """        private void OnLoadedCommand()
+    return section(s, "        private async void OnLoadedCommand()", "        private void SendHelpText()", """        private async void OnLoadedCommand()
         {
             SendHelpText();
-            // Never check the upstream updater for this derivative build.
+            // Only the separate GameLingo Windows channel, never upstream.
+            await Translumo.GameLingo.WindowsUpdatePanel.CheckAtStartup();
         }
 
 """)

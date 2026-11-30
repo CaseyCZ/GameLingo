@@ -5,14 +5,15 @@ using System.Text.RegularExpressions;
 
 namespace GameLingo.Core;
 
-public sealed record WindowsUpdate(Version Version,string Tag,Uri Download,long Size,string Sha256)
+public sealed record WindowsUpdate(Version Version,string Tag,Uri Download,long Size,string Sha256,long RunId=0,bool IsTest=true)
 {
     public const string AssetName="GameLingo-Windows-x64-Setup.exe";
     public const long MaxSize=512L*1024*1024;
     private const string RepoPath="/CaseyCZ/GameLingo/releases/download/";
     public bool Valid =>
         Version is { Major: >=0, Minor: >=0, Build: >=0, Revision: -1 } &&
-        Regex.IsMatch(Tag,@"^v"+Regex.Escape(Version.ToString(3))+@"-test-[a-f0-9]{8}-r[0-9]+$") &&
+        (RunId==0?IsTest&&Regex.IsMatch(Tag,@"^v"+Regex.Escape(Version.ToString(3))+@"-test-[a-f0-9]{8}-r[0-9]+$"):
+            RunId>0&&Tag=="windows-v"+Version.ToString(3)+(IsTest?"-test-r":"-stable-r")+RunId.ToString(System.Globalization.CultureInfo.InvariantCulture)) &&
         Download.IsAbsoluteUri && Download.Scheme=="https" && Download.Host=="github.com" &&
         Download.IsDefaultPort && Download.UserInfo=="" && Download.Query=="" && Download.Fragment=="" &&
         Download.AbsolutePath==RepoPath+Tag+"/"+AssetName &&
@@ -54,7 +55,34 @@ public sealed class WindowsUpdater : IDisposable
         }
         return best;
     }
-    public async Task<WindowsUpdate?> CheckAsync(Version current,CancellationToken cancellation)
+    public static WindowsUpdate? SelectWindows(string json,Version current,long currentRun,bool allowTest)
+    {
+        using var doc=JsonDocument.Parse(json);
+        WindowsUpdate? best=null;
+        foreach(var release in doc.RootElement.EnumerateArray()){
+            if(release.GetProperty("draft").GetBoolean())continue;
+            var tag=release.GetProperty("tag_name").GetString()??"";
+            var match=Regex.Match(tag,@"^windows-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-(test|stable)-r([1-9]\d*)$");
+            if(!match.Success||!Version.TryParse(string.Join(".",match.Groups[1].Value,match.Groups[2].Value,match.Groups[3].Value),out var version)
+                ||!long.TryParse(match.Groups[5].Value,out var run)||version<current||run<=currentRun)continue;
+            bool isTest=match.Groups[4].Value=="test";
+            if((isTest&&!allowTest)||!release.TryGetProperty("prerelease",out var pre)||pre.GetBoolean()!=isTest)continue;
+            var assets=release.GetProperty("assets").EnumerateArray().Where(a=>a.GetProperty("name").GetString()==WindowsUpdate.AssetName).ToArray();
+            if(assets.Length!=1)continue;
+            var asset=assets[0];
+            if(asset.GetProperty("state").GetString()!="uploaded"||!asset.TryGetProperty("digest",out var d)||d.ValueKind!=JsonValueKind.String)continue;
+            var digest=d.GetString()??"";
+            if(!digest.StartsWith("sha256:",StringComparison.Ordinal)||!Uri.TryCreate(asset.GetProperty("browser_download_url").GetString(),UriKind.Absolute,out var uri))continue;
+            var update=new WindowsUpdate(version,tag,uri,asset.GetProperty("size").GetInt64(),digest[7..],run,isTest);
+            if(update.Valid&&(best==null||update.Version>best.Version||update.Version==best.Version&&update.RunId>best.RunId))best=update;
+        }
+        return best;
+    }
+    public async Task<WindowsUpdate?> CheckAsync(Version current,CancellationToken cancellation)=>
+        Select(await ReadReleasesAsync(cancellation),current);
+    public async Task<WindowsUpdate?> CheckWindowsAsync(Version current,long runId,bool allowTest,CancellationToken cancellation)=>
+        SelectWindows(await ReadReleasesAsync(cancellation),current,runId,allowTest);
+    private async Task<string> ReadReleasesAsync(CancellationToken cancellation)
     {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
@@ -67,7 +95,7 @@ public sealed class WindowsUpdater : IDisposable
             if(buffer.Length+n>4*1024*1024)throw new InvalidDataException("Update metadata too large.");
             buffer.Write(bytes,0,n);
         }
-        return Select(System.Text.Encoding.UTF8.GetString(buffer.ToArray()),current);
+        return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
     }
     public static bool AllowedRedirect(Uri uri)=>uri.IsAbsoluteUri&&uri.Scheme=="https"&&uri.IsDefaultPort&&
         uri.UserInfo==""&&uri.Fragment==""&&
