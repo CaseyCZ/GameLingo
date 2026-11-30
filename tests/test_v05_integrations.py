@@ -735,6 +735,33 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         windows = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
         self.assertIn("ResetDefaults.IsEnabled=storageOk&&index>=0", windows)
 
+    def test_control_actions_revalidate_current_source_and_session(self):
+        windows = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
+        source = windows.split("private bool TryGetRegionSource", 1)[1].split("private void RefreshProfiles", 1)[0]
+        self.assertIn("AutoTile.IsChecked==true", source)
+        self.assertIn("ZoneList.SelectedIndex>=zones.Count", source)
+        self.assertIn("Display.SelectedItem is not CaptureSource selected", source)
+        self.assertIn("VirtualScreen.Contains(bounds)", source)
+        self.assertIn("ReportUnavailableSource();return false;", source)
+        self.assertEqual(windows.count("if(!TryGetRegionSource(out var source,out var "), 2)
+        self.assertIn("Missing capture source silently accepted", windows)
+        self.assertIn("Manual region command enabled in automatic mode", windows)
+        self.assertIn("if(source.Bounds()!=bounds){ReportUnavailableSource();return;}", windows)
+        self.assertIn("if(source.Bounds()!=initial){ReportUnavailableSource();return;}", windows)
+        ios = code(IOS/"GameLingoTVSetupScreen.swift")
+        self.assertIn("let connected = tv.receiverConnected && enteredIP == record.ipAddress", ios)
+        self.assertIn('LocalizedStringKey(connected ? "Připojeno" : "Vybraná")', ios)
+        self.assertIn("foregroundStyle(connected ? GLStyle.green : GLNeon.cyan)", ios)
+        for android in (code(TOOLS/"GameLingoDeviceCenter.kt"),
+                        code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoDeviceCenter.kt")):
+            qr = android.split("GameLingoQRScanner.scan(c) { qr ->", 1)[1].split("val existing", 1)[0]
+            self.assertIn("c.isFinishing || c.isDestroyed", qr)
+            self.assertIn("RemotePlayService.aktivni", qr)
+            self.assertIn("return@scan", qr)
+            remove = android.rsplit('.setPositiveButton(GameLingoLanguages.ui(c, "Odebrat"))', 1)[1].split("tvStore.odeber(tv.id)", 1)[0]
+            self.assertIn("RemotePlayService.aktivni", remove)
+            self.assertIn("return@setPositiveButton", remove)
+
     def test_settings_mode_updates_without_reopening(self):
         automatic = code(TOOLS/"GameLingoAutomaticConfig.kt")
         phone = code(TOOLS/"GameLingoSettings.kt")
