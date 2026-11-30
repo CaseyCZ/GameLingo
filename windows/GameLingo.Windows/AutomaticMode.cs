@@ -62,6 +62,11 @@ public partial class MainWindow
         var book=new AutomaticTranslationBook(profile.Cache);
         var pacing=new AutomaticRuntimePolicy(stability);
         var clock=Stopwatch.StartNew();
+        var frameMemo=new ExactFrameMemo<ScreenRect,IReadOnlyList<PositionedText>>();
+        var patches=new Dictionary<PositionedText,(ScreenRect Area,string Fingerprint,BackgroundPatch Patch)>(ReferenceEqualityComparer.Instance);
+        long lastVersion=-1,frames=0,ocrReads=0,ocrMilliseconds=0,patchReads=0;
+        string fingerprint="";
+        IReadOnlyList<PositionedText> priorStable=Array.Empty<PositionedText>();
         var visible=new Dictionary<PositionedText,(Overlay Window,string Value)>(ReferenceEqualityComparer.Instance);
         Task<string>? pending=null;
         PositionedText? requested=null;
@@ -75,6 +80,7 @@ public partial class MainWindow
         }
         void Reset(){
             ClearVisible();tracker=new(stability,compare);book.ClearLive();gpu.ResetFrame();previous=Rectangle.Empty;
+            frameMemo.Clear();patches.Clear();lastVersion=-1;fingerprint="";priorStable=Array.Empty<PositionedText>();
         }
         Dispatcher.Invoke(()=>{
             CaptureState.Text="DXGI / D3D11";OcrState.Text="Windows OCR";TranslationState.Text=T("Spuštěno","Running","Spustené");
@@ -96,8 +102,13 @@ public partial class MainWindow
                 if(frame==null||!IsValid(bounds)){
                     Reset();await Task.Delay(250,token);continue;
                 }
-                var screen=ScreenBounds(bounds);
-                var detected=ReadPositioned(engine,frame,screen);
+                var screen=ScreenBounds(bounds);frames++;
+                if(lastVersion!=gpu.FrameVersion){fingerprint=Capture.Fingerprint(frame);lastVersion=gpu.FrameVersion;}
+                if(!frameMemo.TryGet(screen,fingerprint,out var detected)){
+                    long ocrStart=clock.ElapsedMilliseconds;
+                    detected=ReadPositioned(engine,frame,screen);ocrReads++;ocrMilliseconds+=clock.ElapsedMilliseconds-ocrStart;
+                    frameMemo.Put(screen,fingerprint,detected);
+                }
                 token.ThrowIfCancellationRequested();
                 if(!IsValid(bounds)){Reset();continue;}
                 // Fail closed if translated overlay text ever re-enters the OCR stream.
@@ -108,11 +119,12 @@ public partial class MainWindow
                 var stable=tracker.Observe(detected,clock.ElapsedMilliseconds);
                 var observed=tracker.Observed;
                 book.Update(stable,observed);
-                bool changed=false;
+                bool changed=!priorStable.SequenceEqual(stable,ReferenceEqualityComparer.Instance);
+                priorStable=stable;
                 if(pending is {IsCompleted:true}){
                     try{
                         var translated=await pending;
-                        if(requested!=null)changed=book.Complete(requested,profile.ApplyGlossary(requested.Text,translated));
+                        if(requested!=null)changed=book.Complete(requested,profile.ApplyGlossary(requested.Text,translated))||changed;
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
                     catch(Exception){/* Provider retry policy controls cooldown; never display an invalid result. */}
                     finally{pending=null;requested=null;}
@@ -120,12 +132,16 @@ public partial class MainWindow
                 if(pending==null&&translator.CanRequest&&(requested=book.Next())!=null)
                     pending=translator.TranslateAsync(requested.Text,profile.Source,profile.Target,token);
                 var wanted=new HashSet<PositionedText>(stable.Where(x=>book.TryGet(x,out var value)&&value!=x.Text),ReferenceEqualityComparer.Instance);
+                foreach(var key in patches.Keys.Where(k=>!wanted.Contains(k)).ToArray())patches.Remove(key);
                 var updates=new Dictionary<PositionedText,(ScreenRect Bounds,BackgroundPatch Patch,string Value)>(ReferenceEqualityComparer.Instance);
                 foreach(var key in observed){
                     if(!wanted.Contains(key)||!book.TryGet(key,out var value))continue;
                     var area=BackgroundReconstruction.Expand(key.Bounds,screen,stable.Where(x=>!ReferenceEquals(x,key)).Select(x=>x.Bounds));
-                    var patch=BackgroundReconstruction.Build(area,key.Bounds,screen,(x,y)=>frame.GetPixel(x-screen.X,y-screen.Y).ToArgb(),true);
-                    updates[key]=(area,patch,value);
+                    if(!patches.TryGetValue(key,out var cachedPatch)||cachedPatch.Area!=area||cachedPatch.Fingerprint!=fingerprint){
+                        var patch=BackgroundReconstruction.Build(area,key.Bounds,screen,(x,y)=>frame.GetPixel(x-screen.X,y-screen.Y).ToArgb(),true);
+                        cachedPatch=(area,fingerprint,patch);patches[key]=cachedPatch;patchReads++;
+                    }
+                    updates[key]=(area,cachedPatch.Patch,value);
                 }
                 Dispatcher.Invoke(()=>{
                     if(token.IsCancellationRequested||closing)return;
@@ -148,6 +164,8 @@ public partial class MainWindow
         }finally{
             if(pending!=null){try{await pending;}catch(Exception){}}
             ClearVisible();
+            // No captured text or pixels in diagnostics. Useful for comparison on a real gaming PC.
+            Trace.WriteLine($"GameLingo automatic: frames={frames}; OCR={ocrReads}; OCR ms={ocrMilliseconds}; patches={patchReads}; elapsed ms={clock.ElapsedMilliseconds}");
         }
     }
 }

@@ -13,7 +13,7 @@ internal sealed class Capture : IDisposable
     private readonly DesktopGpuCapture? gpu;
     private readonly GameLingo.Core.FrameMemo<(Rectangle Region,bool Automatic)> memo=new(10);
     // Exact pixel digest: never accept approximate similarity for subtitle characters.
-    private static string Fingerprint(Bitmap bitmap)
+    internal static string Fingerprint(Bitmap bitmap)
     {
         using var hash=System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
         var rect=new Rectangle(0,0,bitmap.Width,bitmap.Height);

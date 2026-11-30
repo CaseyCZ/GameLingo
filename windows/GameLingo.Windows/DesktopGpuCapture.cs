@@ -19,6 +19,7 @@ internal sealed class DesktopGpuCapture : IDisposable
     private Rectangle outputBounds;
     private int stagingWidth,stagingHeight;
     private bool hasFrame;
+    public long FrameVersion {get;private set;}
     private const int WaitTimeout=unchecked((int)0x887A0027);
     public DesktopGpuCapture(Rectangle bounds)
     {
@@ -56,7 +57,7 @@ internal sealed class DesktopGpuCapture : IDisposable
                     if(d.Format!=Format.B8G8R8A8_UNorm||d.Width!=(uint)outputBounds.Width||d.Height!=(uint)outputBounds.Height)
                         throw new NotSupportedException("Display geometry or format changed.");
                     desktop??=device!.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm,d.Width,d.Height,mipLevels:1,bindFlags:BindFlags.None));
-                    context!.CopyResource(desktop,source);hasFrame=true;
+                    context!.CopyResource(desktop,source);hasFrame=true;FrameVersion++;
                 }
             }finally{duplication.ReleaseFrame().CheckError();}
         }else if(result.Code!=WaitTimeout){ResetFrame();result.CheckError();}
@@ -87,7 +88,7 @@ internal sealed class DesktopGpuCapture : IDisposable
             }catch{bitmap.Dispose();throw;}
         }finally{context.Unmap(staging,0);}
     }
-    public void ResetFrame(){hasFrame=false;}
+    public void ResetFrame(){hasFrame=false;FrameVersion++;}
     public void Dispose(){
         hasFrame=false;staging?.Dispose();staging=null;desktop?.Dispose();desktop=null;
         duplication?.Dispose();duplication=null;context?.Dispose();context=null;device?.Dispose();device=null;

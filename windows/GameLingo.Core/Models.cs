@@ -123,6 +123,8 @@ public sealed class ZoneState
     public long Revision {get;private set;}
     public bool CanTranslate(bool automatic)=>Candidate.Length>0 && Candidate!=Displayed && repeats>=(automatic?2:1);
     public bool Matches(string source,long revision)=>Revision==revision && Candidate==source;
+    // Keep accepted text through one uncertain OCR read, never through a confirmed change.
+    public bool ShouldClearDisplay(bool automatic)=>Displayed.Length>0&&Candidate!=Displayed&&repeats>=(automatic?2:1);
     public bool Observe(string value,bool automatic)
     {
         value=Regex.Replace(value.Trim(),@"\s+"," ");

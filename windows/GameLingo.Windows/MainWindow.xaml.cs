@@ -477,7 +477,7 @@ public partial class MainWindow : Window
                     Render(Rectangle.Empty);await Task.Delay(250,token);continue;
                 }
                 if(bounds!=previous){Reset();previous=bounds;}
-                int i=zoneIndex++%states.Length;var zone=profile.Zones[i];
+                int i=zoneIndex;zoneIndex=(zoneIndex+1)%states.Length;var zone=profile.Zones[i];
                 var rect=Native.Pixels(bounds,zone.Input);
                 if(!Forms.SystemInformation.VirtualScreen.Contains(rect))break;
                 string? raw=capture.Read(rect,profile.Automatic);
@@ -488,7 +488,7 @@ public partial class MainWindow : Window
                 }
                 var state=states[i];
                 bool changed=state.Observe(raw,profile.Automatic);
-                if(state.Candidate!=state.Displayed || state.Candidate.Length==0){
+                if(state.ShouldClearDisplay(profile.Automatic)){
                     text[i]="";last[i]=0;
                     state.InvalidateDisplay();
                 }
@@ -506,11 +506,11 @@ public partial class MainWindow : Window
                                 if(states[z].Matches(candidate,pendingRevision)&&states[z].CanTranslate(profile.Automatic)&&states[z].Accept(candidate)){
                                     if(profile.Cache)memory.Put(profile.Source+"|"+profile.Target+"|"+candidate,translated);
                                     text[z]=history[z].Add(profile.ApplyGlossary(candidate,translated),profile.History);last[z]=Stopwatch.GetTimestamp();
-                                }else{text[z]="";last[z]=0;states[z].InvalidateDisplay();}
+                                }else if(states[z].ShouldClearDisplay(profile.Automatic)){text[z]="";last[z]=0;states[z].InvalidateDisplay();}
                             }else{Reset();previous=Rectangle.Empty;}
                         }
                     }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-                    catch(Exception){if(pendingEpoch==epoch&&states[pendingZone].Matches(pendingSource,pendingRevision)){text[pendingZone]="";last[pendingZone]=0;states[pendingZone].InvalidateDisplay();}}
+                    catch(Exception){/* Leave accepted text intact; provider cooldown handles retries. */}
                     finally{pending=null;}
                 }
                 if(pending==null&&SourceValid(bounds)&&ReferenceEquals(state,states[i])&&state.CanTranslate(profile.Automatic)){
@@ -518,7 +518,7 @@ public partial class MainWindow : Window
                     var key=profile.Source+"|"+profile.Target+"|"+candidate;
                     if(profile.Cache&&memory.TryGet(key,out var cached)){
                         if(state.Accept(candidate)){text[i]=history[i].Add(profile.ApplyGlossary(candidate,cached),profile.History);last[i]=Stopwatch.GetTimestamp();}
-                    }else{
+                    }else if(translator.CanRequest){
                         pendingZone=i;pendingSource=candidate;pendingEpoch=epoch;pendingRevision=state.Revision;requestedAt=Stopwatch.GetTimestamp();
                         pending=translator.TranslateAsync(candidate,profile.Source,profile.Target,token);
                     }

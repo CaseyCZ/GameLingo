@@ -38,7 +38,7 @@ internal sealed class Overlay : Window
     }
     public void RenderAutomatic(string value,Rectangle r,BackgroundPatch patch)
     {
-        if(lastPatch==null||lastPatch.Width!=patch.Width||lastPatch.Height!=patch.Height||lastPatch.InkRgb!=patch.InkRgb||lastPatch.BackgroundRgb!=patch.BackgroundRgb||!System.Linq.Enumerable.SequenceEqual(lastPatch.Bgra,patch.Bgra)){
+        if(!ReferenceEquals(lastPatch,patch)&&(lastPatch==null||lastPatch.Width!=patch.Width||lastPatch.Height!=patch.Height||lastPatch.InkRgb!=patch.InkRgb||lastPatch.BackgroundRgb!=patch.BackgroundRgb||!System.Linq.Enumerable.SequenceEqual(lastPatch.Bgra,patch.Bgra))){
             var bitmap=System.Windows.Media.Imaging.BitmapSource.Create(patch.Width,patch.Height,96,96,PixelFormats.Bgra32,null,patch.Bgra,patch.Width*4);bitmap.Freeze();
             panel.Background=new ImageBrush(bitmap){Stretch=Stretch.Fill};
             int ink=patch.InkRgb;text.Foreground=new SolidColorBrush(System.Windows.Media.Color.FromRgb((byte)(ink>>16),(byte)(ink>>8),(byte)ink));
@@ -48,7 +48,7 @@ internal sealed class Overlay : Window
     }
     public void Render(string value,Rectangle r)
     {
-        if(string.IsNullOrWhiteSpace(value)){panel.Visibility=Visibility.Hidden;return;}
+        if(string.IsNullOrWhiteSpace(value)){if(panel.Visibility!=Visibility.Hidden)panel.Visibility=Visibility.Hidden;return;}
         if(text.Text!=value)text.Text=value;
         if(panel.Visibility!=Visibility.Visible)panel.Visibility=Visibility.Visible;
         if(lastBounds!=r){Native.Place(this,r);lastBounds=r;}
