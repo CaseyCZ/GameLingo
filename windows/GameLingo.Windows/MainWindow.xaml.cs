@@ -546,7 +546,7 @@ public partial class MainWindow : Window
             if(automatic)await Task.Run(()=>RunAutomatic(source,p,p.Stability,p.CompareSimilarText,cts.Token),cts.Token);
             else await Task.Run(()=>Run(source,p,cts.Token),cts.Token);
             if(!closing)Status.Text=T("Překlad ukončen.","Translation ended.","Preklad ukončený.");
-        }catch(OperationCanceledException){if(!closing)Status.Text=T("Překlad zastaven.","Translation stopped.","Preklad zastavený.");}catch(Exception ex){Status.Text=T("Překlad zastaven: ","Translation stopped: ","Preklad zastavený: ")+LocalError(ex);}
+        }catch(OperationCanceledException){if(!closing)Status.Text=T("Překlad zastaven.","Translation stopped.","Preklad zastavený.");}catch(Exception ex){if(liveRuntimeTest)File.AppendAllText("GameLingo-live-runtime.txt","SESSION EXCEPTION: "+ex+"\n");Status.Text=T("Překlad zastaven: ","Translation stopped: ","Preklad zastavený: ")+LocalError(ex);}
         finally{
             foreach(var overlay in overlays)overlay.Close();overlays.Clear();
             session=null;cts.Dispose();
