@@ -53,6 +53,7 @@ struct GameLingoTVSetupScreen: View {
                             GLHeader(title: "Moje televize", help:
                                 "Vyber uloženou televizi. Pokud se změnila její IP adresa, přidej ji znovu. Samotné uložení TV není potvrzením spojení – připojení se ověřuje párováním a odpovědí přijímače.")
                             ForEach(devices.televisions) { record in
+                                let connected = tv.receiverConnected && enteredIP == record.ipAddress
                                 Button {
                                     guard !model.isRunning else { return }
                                     tv.ip = record.ipAddress
@@ -70,9 +71,9 @@ struct GameLingoTVSetupScreen: View {
                                         }
                                         .frame(maxWidth: .infinity)
                                         .multilineTextAlignment(.center)
-                                        Text(LocalizedStringKey(tv.receiverConnected ? "Připojeno" : "Vybraná"))
+                                        Text(LocalizedStringKey(connected ? "Připojeno" : "Vybraná"))
                                             .font(.caption.weight(.semibold))
-                                            .foregroundStyle(tv.receiverConnected ? GLStyle.green : GLNeon.cyan)
+                                            .foregroundStyle(connected ? GLStyle.green : GLNeon.cyan)
                                             .multilineTextAlignment(.trailing)
                                             .opacity(selectedTelevision?.id == record.id ? 1 : 0)
                                             .frame(width: 72, alignment: .trailing)
