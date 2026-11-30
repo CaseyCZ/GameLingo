@@ -1,0 +1,46 @@
+name: GameLingo · Native Windows UI preview
+on:
+  push:
+    branches: [feature/windows-native]
+    paths: ['windows/**', 'shared/**', '.github/workflows/windows-native-preview.yml']
+permissions:
+  contents: read
+concurrency:
+  group: gamelingo-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ui:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build standalone WPF application
+        shell: pwsh
+        run: |
+          $version = (Get-Content shared/version.json | ConvertFrom-Json).version
+          dotnet build windows/GameLingo.Windows/GameLingo.Windows.csproj -c Release -p:Version=$version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Show real window and render comparison screenshot
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem windows/GameLingo.Windows/bin/Release -Recurse -Filter GameLingo.Windows.exe | Select-Object -First 1
+          if (!$exe) { throw 'Standalone apphost missing' }
+          $process = Start-Process $exe.FullName -ArgumentList '--ui-smoke-test' -PassThru -WorkingDirectory $PWD
+          if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Native UI smoke timeout' }
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path GameLingo-UI-error.txt) { Get-Content GameLingo-UI-error.txt }
+            throw 'Native UI smoke failed'
+          }
+          if (!(Test-Path GameLingo-UI.png)) { throw 'Screenshot missing' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GameLingo-native-UI-evidence
+          path: |
+            GameLingo-UI.png
+            GameLingo-UI-error.txt
+          if-no-files-found: warn
+          retention-days: 14

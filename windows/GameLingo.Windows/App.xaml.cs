@@ -1,2 +1,31 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Threading;
 namespace GameLingo.Windows;
-public partial class App : System.Windows.Application { }
+public partial class App : Application
+{
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        bool smoke=e.Args.Contains("--ui-smoke-test");
+        try{
+            var window=new MainWindow(smoke);
+            MainWindow=window;
+            if(smoke){
+                ShutdownMode=ShutdownMode.OnExplicitShutdown;
+                window.ShowActivated=false;
+                window.Show();
+                Dispatcher.InvokeAsync(()=>{
+                    try{window.RunUiSmoke(Path.GetFullPath("GameLingo-UI.png"));window.Close();Shutdown(0);}
+                    catch(Exception ex){File.WriteAllText("GameLingo-UI-error.txt",ex.ToString());Shutdown(1);}
+                },DispatcherPriority.ApplicationIdle);
+            }else window.Show();
+        }catch(Exception ex){
+            if(smoke)File.WriteAllText("GameLingo-UI-error.txt",ex.ToString());
+            else MessageBox.Show(ex.Message,"GameLingo");
+            Shutdown(1);
+        }
+    }
+}

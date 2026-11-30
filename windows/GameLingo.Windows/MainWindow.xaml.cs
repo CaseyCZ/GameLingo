@@ -34,9 +34,14 @@ public partial class MainWindow : Window
     private string T(string cs,string en,string sk)=>ui=="en"?en:ui=="sk"?sk:cs;
     private static readonly string[] fg=["#FFFFFF","#FACC15","#67E8F9","#86EFAC"];
     private static readonly string[] bg=["#D9000000","#F0000000","#B51E293B","#00000000"];
-    public MainWindow()
+    private readonly bool previewSmoke;
+    public MainWindow():this(false){}
+    internal MainWindow(bool previewSmoke)
     {
+        this.previewSmoke=previewSmoke;
         InitializeComponent();
+        VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · návrh";
+        CacheValue.Text=memory.Count+" záznamů";
         try{profiles=store.Load();}catch(Exception){profiles=[new()];storageOk=false;}
         if(!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","profiles.json"))){
             var language=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
@@ -47,8 +52,11 @@ public partial class MainWindow : Window
         ForegroundChoice.ItemsSource=fg;BackgroundChoice.ItemsSource=bg;
         ready=true;
         RefreshSourcesList(); RefreshProfiles(0);
+        ApplyLanguage();ShowPage(0);
+        LocalizeLanguageChoices();
         if(!storageOk)Status.Text=T("Poškozený soubor profilů – ukládání blokováno.","Invalid profile file – saving blocked.","Poškodený súbor profilov – ukladanie blokované.");
         SourceInitialized+=(_,_)=>{
+            if(previewSmoke)return;
             hwnd=new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(hwnd).AddHook(WindowMessage);
             hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
@@ -62,6 +70,60 @@ public partial class MainWindow : Window
         };
         StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&tray!=null)Hide();};
         Closing+=(_,_)=>{closing=true;updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,1);if(tray!=null){tray.Visible=false;tray.Dispose();}};
+    }
+    private void ShowPage(int index)
+    {
+        var pages=new FrameworkElement[]{Page0,Page1,Page2,Page3,Page4,Page5,Page6,Page7};
+        for(int i=0;i<pages.Length;i++)pages[i].Visibility=i==index?Visibility.Visible:Visibility.Collapsed;
+    }
+    private void Navigate(object sender,RoutedEventArgs e)
+    {
+        if(!ready||sender is not RadioButton b||!int.TryParse(b.Tag?.ToString(),out var index))return;
+        ShowPage(index);
+    }
+    private void EditProfileClicked(object s,RoutedEventArgs e)=>Nav1.IsChecked=true;
+    private void MinimizeClicked(object s,RoutedEventArgs e)=>WindowState=WindowState.Minimized;
+    private void MaximizeClicked(object s,RoutedEventArgs e)=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
+    private void CloseClicked(object s,RoutedEventArgs e)=>Close();
+    private void PreviewStartClicked(object s,RoutedEventArgs e)
+    {
+        Status.Text=T("Jádro bude napojeno ve fázi 2.","Engine integration is phase 2.","Jadro bude pripojené vo fáze 2.");
+        Nav0.IsChecked=true;
+    }
+    private void LocalizeLanguageChoices()
+    {
+        foreach(var box in new[]{GameLanguage,TargetLanguage}){
+            var text=new FrameworkElementFactory(typeof(TextBlock));
+            text.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding{Converter=new LanguageDisplay()});
+            box.ItemTemplate=new DataTemplate{VisualTree=text};
+        }
+    }
+    private sealed class LanguageDisplay:System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value,Type type,object parameter,System.Globalization.CultureInfo culture)
+        {
+            string code=value?.ToString()??"";
+            try{return System.Globalization.CultureInfo.GetCultureInfo(code).NativeName+" ("+code.ToUpperInvariant()+")";}catch{return code;}
+        }
+        public object ConvertBack(object value,Type type,object parameter,System.Globalization.CultureInfo culture)=>System.Windows.Data.Binding.DoNothing;
+    }
+    internal void RunUiSmoke(string screenshot)
+    {
+        if(!IsLoaded)throw new InvalidOperationException("Window not loaded");
+        for(int i=0;i<8;i++){ShowPage(i);UpdateLayout();}
+        ShowPage(0);
+        AutoTile.IsChecked=true;BalancedTile.IsChecked=true;
+        UpdateLayout();
+        if(DesignSurface.ActualWidth!=1648||DesignSurface.ActualHeight!=928||StartButton.ActualWidth<400)
+            throw new InvalidOperationException("Unexpected dashboard layout");
+        var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(1648,928,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+        // Render unscaled design coordinates independently of runner DPI.
+        var visual=new System.Windows.Media.DrawingVisual();
+        using(var dc=visual.RenderOpen())dc.DrawRectangle(new System.Windows.Media.VisualBrush(DesignSurface),null,new Rect(0,0,1648,928));
+        bitmap.Render(visual);
+        var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var output=File.Create(screenshot);encoder.Save(output);
     }
     private nint WindowMessage(nint h,int message,nint w,nint l,ref bool handled)
     {
@@ -379,7 +441,7 @@ public partial class MainWindow : Window
     }
     private void Stop(){updateSession?.Cancel();session?.Cancel();if(regionDialog is {IsDisposed:false} dialog){dialog.DialogResult=Forms.DialogResult.Cancel;dialog.Close();}foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
     private void StopClicked(object s,RoutedEventArgs e)=>Stop();
-    private void ClearClicked(object s,RoutedEventArgs e){if(session!=null)return;memory.Clear();Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
+    private void ClearClicked(object s,RoutedEventArgs e){if(session!=null)return;memory.Clear();CacheValue.Text=memory.Count+" záznamů";Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
     private async void UpdatesClicked(object s,RoutedEventArgs e)
     {
         if(session!=null||updateSession!=null)return;
