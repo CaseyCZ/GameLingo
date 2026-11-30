@@ -136,6 +136,7 @@ public partial class MainWindow : Window
     internal void RunUiSmoke(string screenshot)
     {
         if(!IsLoaded)throw new InvalidOperationException("Window not loaded");
+        Overlay.RunOverlaySmoke();
         var nav=new[]{Nav0,Nav1,Nav2,Nav3,Nav4,Nav5,Nav6,Nav7};
         var pages=new FrameworkElement[]{Page0,Page1,Page2,Page3,Page4,Page5,Page6,Page7};
         for(int i=0;i<8;i++){nav[i].IsChecked=true;UpdateLayout();if(pages.Where((p,j)=>p.Visibility!=(j==i?Visibility.Visible:Visibility.Collapsed)).Any())throw new InvalidOperationException("Navigation mismatch "+i);}
