@@ -1686,7 +1686,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         capture = code(TOOLS/"GameLingoScreenTranslationService.kt")
         accept = capture.split("private fun accept(raw: String)", 1)[1].split("private fun translateLatest()", 1)[0]
         change = accept.rsplit("if (value != candidate) {", 1)[1]
-        self.assertIn('if (shown != value) shown = ""', change)
+        self.assertIn('if (shown != value) {', change)
+        self.assertIn("if (followsSource() && shownUntil != 0L) clearSourceCaption()", change)
         self.assertNotIn('render("")', change)
         self.assertNotIn("shownUntil =", change)
         translate = capture.split("private fun translateLatest()", 1)[1].split("private fun clearHint()", 1)[0]
@@ -1855,6 +1856,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("Process.killProcess(Process.myPid())", worker)
         self.assertIn('data.getInt("ownerPid")==Process.myPid()', worker)
         self.assertIn("ParcelFileDescriptor.createReliablePipe()", worker)
+        self.assertIn("MlKit.initialize(applicationContext)", worker)
+        self.assertIn("SharedMemory.create", worker)
+        self.assertIn("shared.setProtect(OsConstants.PROT_READ)", worker)
+        self.assertIn("workerDeaths>=3", worker)
         self.assertIn("msg.sendingUid==Process.myUid()", worker)
         self.assertIn("override fun onServiceDisconnected", worker)
         self.assertIn("remote!=null && pending==null", worker)

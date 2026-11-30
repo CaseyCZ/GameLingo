@@ -8,6 +8,10 @@ import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Bundle
+import android.os.Build
+import android.os.SharedMemory
+import android.system.OsConstants
+import com.google.mlkit.common.MlKit
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -20,6 +24,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.DataInputStream
+import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -51,20 +56,38 @@ class GameLingoTvOCRWorker:Service() {
         if(msg.sendingUid==Process.myUid())handle(msg)
         true
     })
+    override fun onCreate(){
+        super.onCreate()
+        val name=if(Build.VERSION.SDK_INT>=28)android.app.Application.getProcessName()
+            else File("/proc/self/cmdline").readText().substringBefore('\u0000')
+        check(name==packageName+":ocr_worker") { "OCR worker must run separately." }
+        val timer=watchdog.schedule({Process.killProcess(Process.myPid())},TvOCRWire.DEADLINE,TimeUnit.MILLISECONDS)
+        // The default ML Kit content provider runs in the main app process.
+        try{MlKit.initialize(applicationContext)}finally{timer.cancel(false)}
+    }
     override fun onBind(intent:Intent):IBinder=messenger.binder
+    override fun onDestroy(){
+        super.onDestroy()
+        // A fresh bind must never inherit an abandoned native operation or executor.
+        // onCreate verifies this is the dedicated worker process.
+        Process.killProcess(Process.myPid())
+    }
     private fun handle(msg:Message) {
         val reply=msg.replyTo ?: return
         val data=msg.data
         val id=data.getLong("id")
         @Suppress("DEPRECATION")
         val fd=data.getParcelable<ParcelFileDescriptor>("frame")
+        @Suppress("DEPRECATION")
+        val shared=if(Build.VERSION.SDK_INT>=27)data.getParcelable<SharedMemory>("shared") else null
         fun reject(){
             runCatching { fd?.close() }
+            if(Build.VERSION.SDK_INT>=27)runCatching { shared?.close() }
             runCatching { reply.send(Message.obtain(null,TvOCRWire.REPLY).apply { this.data=Bundle().apply { putLong("id",id);putBoolean("ok",false) } }) }
         }
         // Never allow this watchdog to kill the capture process even if the manifest is wrong.
         if(data.getInt("ownerPid")<=0||data.getInt("ownerPid")==Process.myPid()||
-            busy||fd==null||msg.what !in TvOCRWire.DIALOG..TvOCRWire.RAW){reject();return}
+            busy||((fd==null)==(shared==null))||msg.what !in TvOCRWire.DIALOG..TvOCRWire.RAW){reject();return}
         val w=data.getInt("width");val h=data.getInt("height");val n=data.getInt("bytes")
         if(!TvOCRWire.validSize(w,h,n)){reject();return}
         busy=true
@@ -87,14 +110,27 @@ class GameLingoTvOCRWorker:Service() {
         }
         io.execute {
             try{
-                val bytes=ByteArray(n)
-                DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(fd)).use { it.readFully(bytes) }
                 val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
                 try{
                     require(image.byteCount==n)
-                    image.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
+                    if(Build.VERSION.SDK_INT>=27&&shared!=null){
+                        shared.use { memory ->
+                            require(memory.size==n)
+                            val buffer=memory.mapReadOnly()
+                            try{image.copyPixelsFromBuffer(buffer)}finally{SharedMemory.unmap(buffer)}
+                        }
+                    }else{
+                        val bytes=ByteArray(n)
+                        try{
+                            DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(requireNotNull(fd))).use { it.readFully(bytes) }
+                            image.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
+                        }finally{bytes.fill(0)}
+                    }
                 }catch(e:Exception){image.recycle();throw e}
-                finally{bytes.fill(0)}
+                finally{
+                    runCatching { fd?.close() }
+                    if(Build.VERSION.SDK_INT>=27)runCatching { shared?.close() }
+                }
                 ui.post {
                     bitmap=image
                     try{
@@ -141,9 +177,10 @@ internal class GameLingoTvOCRClient(context:Context) {
     @Volatile private var closed=false
     @Volatile private var disconnectedAt=SystemClock.elapsedRealtime()
     @Volatile private var failures=0
+    @Volatile private var workerDeaths=0
     private var bound=false
     private var sequence=0L
-    private data class Pending(val id:Long,val pipe:ParcelFileDescriptor,val done:(Bundle?)->Unit)
+    private data class Pending(val id:Long,val pipe:ParcelFileDescriptor?,val done:(Bundle?)->Unit)
     @Volatile private var pending:Pending?=null
     private val messenger=Messenger(Handler(Looper.getMainLooper()){ msg ->
         if(msg.what==TvOCRWire.REPLY && msg.sendingUid==Process.myUid()){
@@ -160,7 +197,7 @@ internal class GameLingoTvOCRClient(context:Context) {
         override fun onBindingDied(name:ComponentName){
             disconnected()
             if(bound){runCatching { app.unbindService(this) };bound=false}
-            if(!closed && failures<9)bind()
+            if(!closed && failures<9 && workerDeaths<3)bind()
         }
         override fun onNullBinding(name:ComponentName){disconnected();failures=9}
     }
@@ -170,18 +207,19 @@ internal class GameLingoTvOCRClient(context:Context) {
         if(!bound)failures=9
     }
     private fun disconnected(){
+        if(!closed&&remote!=null)workerDeaths++
         remote=null
         if(disconnectedAt==0L)disconnectedAt=SystemClock.elapsedRealtime()
         finish(null)
     }
-    fun ready()=!closed && failures<9 && remote!=null && pending==null
-    fun unavailableTooLong()=failures>=9 ||
+    fun ready()=!closed && failures<9 && workerDeaths<3 && remote!=null && pending==null
+    fun unavailableTooLong()=failures>=9 || workerDeaths>=3 ||
         (remote==null && disconnectedAt!=0L && SystemClock.elapsedRealtime()-disconnectedAt>=30_000L)
     private fun finish(result:Bundle?){
         val job=pending?:return
         pending=null
-        runCatching { job.pipe.close() }
-        if(result!=null)failures=0 else failures++
+        runCatching { job.pipe?.close() }
+        if(result!=null){failures=0;workerDeaths=0} else failures++
         job.done(result)
     }
     private fun submit(kind:Int,bitmap:Bitmap,source:String="en",done:(Bundle?)->Unit){
@@ -189,21 +227,41 @@ internal class GameLingoTvOCRClient(context:Context) {
             val service=remote
             if(!ready()||service==null){done(null);return@post}
             if(bitmap.config!=Bitmap.Config.ARGB_8888||!TvOCRWire.validSize(bitmap.width,bitmap.height,bitmap.byteCount)){done(null);return@post}
-            val bytes=try{ByteArray(bitmap.byteCount).also { bitmap.copyPixelsToBuffer(ByteBuffer.wrap(it)) }}
-                catch(_:Exception){done(null);return@post}
-            val pipe=try{ParcelFileDescriptor.createReliablePipe()}catch(_:Exception){bytes.fill(0);done(null);return@post}
             val id=++sequence
+            val data=Bundle().apply {
+                putLong("id",id);putInt("ownerPid",Process.myPid())
+                putInt("width",bitmap.width);putInt("height",bitmap.height);putInt("bytes",bitmap.byteCount)
+                putString("source",source);putString("target",GameLingoLanguages.target(app))
+                putBoolean("menu",GameLingoOCRConfig.filterMenuText);putBoolean("controls",GameLingoOCRConfig.filterChoiceControls)
+                putInt("blue",GameLingoOCRConfig.minBlueHeight);putInt("yellow",GameLingoOCRConfig.minYellowHeight)
+                putString("ignored",GameLingoOCRConfig.ignoredYellowLines.take(25000))
+            }
+            fun send(){service.send(Message.obtain(null,kind).apply { this.data=data;replyTo=messenger })}
+            // API 27+: one native copy into read-only shared memory, no large JVM byte arrays.
+            if(Build.VERSION.SDK_INT>=27){
+                val shared=runCatching { SharedMemory.create("gamelingo-ocr",bitmap.byteCount) }.getOrNull()
+                if(shared!=null){
+                    try{
+                        val buffer=shared.mapReadWrite()
+                        try{bitmap.copyPixelsToBuffer(buffer)}finally{SharedMemory.unmap(buffer)}
+                        check(shared.setProtect(OsConstants.PROT_READ))
+                        data.putParcelable("shared",shared)
+                        pending=Pending(id,null,done)
+                        send()
+                    }catch(_:Exception){
+                        if(pending!=null)finish(null) else {failures++;done(null)}
+                    }finally{shared.close()}
+                    return@post
+                }
+            }
+            // API 26 or shared-memory allocation failure: RAM-only bounded pipe fallback.
+            val bytes=try{ByteArray(bitmap.byteCount).also { bitmap.copyPixelsToBuffer(ByteBuffer.wrap(it)) }}
+                catch(_:Exception){failures++;done(null);return@post}
+            val pipe=try{ParcelFileDescriptor.createReliablePipe()}catch(_:Exception){bytes.fill(0);failures++;done(null);return@post}
             pending=Pending(id,pipe[1],done)
             try{
-                val data=Bundle().apply {
-                    putLong("id",id);putInt("ownerPid",Process.myPid())
-                    putInt("width",bitmap.width);putInt("height",bitmap.height);putInt("bytes",bytes.size)
-                    putParcelable("frame",pipe[0]);putString("source",source);putString("target",GameLingoLanguages.target(app))
-                    putBoolean("menu",GameLingoOCRConfig.filterMenuText);putBoolean("controls",GameLingoOCRConfig.filterChoiceControls)
-                    putInt("blue",GameLingoOCRConfig.minBlueHeight);putInt("yellow",GameLingoOCRConfig.minYellowHeight)
-                    putString("ignored",GameLingoOCRConfig.ignoredYellowLines.take(25000))
-                }
-                service.send(Message.obtain(null,kind).apply { this.data=data;replyTo=messenger })
+                data.putParcelable("frame",pipe[0])
+                send()
                 io.execute {
                     try{ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(bytes) }}
                     catch(_:Exception){runCatching { pipe[1].closeWithError("Frame transfer failed") }}
