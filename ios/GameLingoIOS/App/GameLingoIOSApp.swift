@@ -451,7 +451,7 @@ final class CaptionAppModel: ObservableObject {
         else { UserDefaults.standard.removeObject(forKey: "activeGlossaryProfileID") }
     }
     func setGameGlossary(profileID: UUID, glossary: GameGlossary) {
-        guard !isRunning, let index = gameProfiles.firstIndex(where: { $0.id == profileID }) else { return }
+        guard gameProfileStorageValid, !isRunning, let index = gameProfiles.firstIndex(where: { $0.id == profileID }) else { return }
         gameProfiles[index].glossary = glossary
     }
     func disableGameGlossary() {
@@ -459,7 +459,7 @@ final class CaptionAppModel: ObservableObject {
         selectGlossaryProfile(nil)
     }
     func deleteGameProfile(_ id: UUID) {
-        guard !isRunning else { return }
+        guard gameProfileStorageValid, !isRunning else { return }
         if activeGlossaryProfileID == id { selectGlossaryProfile(nil) }
         gameProfiles.removeAll { $0.id == id }
     }
@@ -468,14 +468,19 @@ final class CaptionAppModel: ObservableObject {
               let glossary = gameProfiles.first(where: { $0.id == id })?.glossary else { return translated }
         return glossary.apply(original: original, translated: translated, source: source, target: target)
     }
-    @Published var gameProfiles: [GameSubtitleProfile] = {
+    var gameProfileStorageValid: Bool {
+        guard let raw = UserDefaults.standard.object(forKey: "gameProfiles") else { return true }
+        guard let data = raw as? Data else { return false }
+        return (try? JSONDecoder().decode([GameSubtitleProfile].self, from: data)) != nil
+    }
+    @Published private(set) var gameProfiles: [GameSubtitleProfile] = {
         guard let data = UserDefaults.standard.data(forKey: "gameProfiles"),
               let saved = try? JSONDecoder().decode([GameSubtitleProfile].self, from: data)
         else { return [] }
         return saved
     }() {
         didSet {
-            if let data = try? JSONEncoder().encode(gameProfiles) {
+            if gameProfileStorageValid, let data = try? JSONEncoder().encode(gameProfiles) {
                 UserDefaults.standard.set(data, forKey: "gameProfiles")
             }
         }
@@ -541,9 +546,10 @@ final class CaptionAppModel: ObservableObject {
 
     }
 
-    func saveGameProfile(named rawName: String) {
+    @discardableResult func saveGameProfile(named rawName: String) -> Bool {
+        guard gameProfileStorageValid else { return false }
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name.utf16.count <= 64 else { return }
+        guard !name.isEmpty, name.utf16.count <= 64 else { return false }
         let existingIndex = gameProfiles.firstIndex {
             $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
         }
@@ -601,6 +607,7 @@ final class CaptionAppModel: ObservableObject {
             gameProfiles.append(profile)
         }
         write("Profil uložen: \(name)")
+        return true
     }
 
     func applyGameProfile(_ profile: GameSubtitleProfile) {

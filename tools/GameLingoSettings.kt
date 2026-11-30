@@ -50,7 +50,7 @@ object GameLingoSettings {
         }.apply()
         a.getSharedPreferences("gamelingo_automatic",
             android.content.Context.MODE_PRIVATE).edit()
-            .remove("enabled").remove("zones").apply()
+            .remove("enabled").remove("zones").remove("stability").remove("matchBackground").apply()
         a.getSharedPreferences("gamelingo_phone_subtitles",
             android.content.Context.MODE_PRIVATE).edit()
             .remove("scale").remove("color").remove("background").apply()

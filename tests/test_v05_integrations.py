@@ -575,6 +575,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             self.assertIn(pref, android_reset)
         self.assertEqual(android_reset.count('getSharedPreferences("gamelingo_phone_subtitles"'), 1)
         self.assertIn('.remove("color").remove("opacity").apply()', android_reset)
+        self.assertIn('.remove("stability").remove("matchBackground")', android_reset)
         self.assertIn("GameLingoOCRConfig.reset(a)", android_reset)
         self.assertIn("Volby.nacti(a)", android_reset)
         self.assertIn("OblastTitulku.nacti(a)", android_reset)
@@ -2659,11 +2660,22 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('it.equals(value, ignoreCase = true)', glossary)
         self.assertNotIn('page?.dismiss();choose(index)', glossary)
 
+    def test_profile_storage_blocks_corrupt_replacement(self):
+        model = code(IOS/"GameLingoIOSApp.swift")
+        self.assertIn("guard gameProfileStorageValid else { return false }", model)
+        self.assertIn("if gameProfileStorageValid, let data", model)
+        tv = code(TOOLS/"GameLingoTVProfiles.kt")
+        self.assertNotIn("getOrDefault(JSONObject())", tv)
+        self.assertIn("val latest=all(a) ?: run", tv)
+        self.assertIn('putString("profiles",latest.toString()).commit()', tv)
+        mobile = code(TOOLS/"GameLingoProfiles.kt")
+        self.assertIn("snapshot(activity,settings).toString()).commit()", mobile)
+
     def test_tv_profile_cancel_keeps_parent_and_editor_returns_to_list(self):
         source = code(TOOLS/"GameLingoTVProfiles.kt")
         lane = source.split("fun show(a: Activity, onApplied:",1)[1]
         self.assertNotIn("page?.dismiss()\n                    when(action)",lane)
-        self.assertIn("all(a).optJSONObject(name)",lane)
+        self.assertIn("all(a)?.optJSONObject(name)",lane)
         self.assertIn('onClose = { if (!a.isFinishing && !a.isDestroyed) { onApplied(); show(a, onApplied) } }',source)
         self.assertIn("GameLingoGlossaryUi.edit(a,name){page?.dismiss();show(a, onApplied)}",lane)
 

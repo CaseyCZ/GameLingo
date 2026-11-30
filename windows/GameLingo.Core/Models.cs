@@ -96,10 +96,29 @@ public sealed class Profiles(string path)
     public void Save(List<Profile> profiles)
     {
         if(profiles.Count is <1 or >100 || profiles.Any(p=>!p.Valid)) throw new InvalidDataException("Invalid profiles.");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        // Protect the original even when called outside the UI.
+        _=Load();
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var temp=path+".tmp";
         File.WriteAllText(temp,JsonSerializer.Serialize(profiles,new JsonSerializerOptions{WriteIndented=true}));
         File.Move(temp,path,true);
+    }
+    public int LastIndex(IReadOnlyList<Profile> profiles)
+    {
+        try {
+            var selection=path+".selected";
+            if(!File.Exists(selection)||new FileInfo(selection).Length>1024)return 0;
+            var name=File.ReadAllText(selection);
+            for(int i=0;i<profiles.Count;i++)if(string.Equals(profiles[i].Name,name,StringComparison.OrdinalIgnoreCase))return i;
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+        return 0;
+    }
+    public void Remember(string name)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var selection=path+".selected";
+        File.WriteAllText(selection+".tmp",name);
+        File.Move(selection+".tmp",selection,true);
     }
 }
 public sealed class TranslationMemory(int capacity=1000)

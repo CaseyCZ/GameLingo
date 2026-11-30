@@ -53,7 +53,7 @@ public partial class MainWindow : Window
         ForegroundChoice.ItemsSource=fg;BackgroundChoice.ItemsSource=bg;
         ready=true;
         ModeChanged(this,new RoutedEventArgs());
-        RefreshSourcesList(); RefreshProfiles(0);
+        RefreshSourcesList(); RefreshProfiles(previewSmoke||!storageOk?0:store.LastIndex(profiles));
         ApplyLanguage();ShowPage(0);
         Status.Text=T("Vyber zdroj a povol překlad v Nastavení.","Choose a source and allow translation in Settings.","Vyber zdroj a povoľ preklad v Nastaveniach.");
         if(!storageOk)Status.Text=T("Poškozený soubor profilů – ukládání blokováno.","Invalid profile file – saving blocked.","Poškodený súbor profilov – ukladanie blokované.");
@@ -205,6 +205,7 @@ public partial class MainWindow : Window
         ApplyShellLanguage();
         UiLabel.Text=T("Jazyk aplikace","App language","Jazyk aplikácie");
         ProfileLabel.Text=T("Herní profily","Game profiles","Herné profily");
+        ResetDefaults.Content=T("Obnovit výchozí","Restore defaults","Obnoviť predvolené");
         NewProfile.Content=T("Nový","New","Nový");SaveProfile.Content=T("Uložit","Save","Uložiť");DeleteProfile.Content=T("Smazat","Delete","Odstrániť");
         SourceLabel.Text=T("Zdroj obrazu · monitor nebo viditelné okno","Capture source · monitor or visible window","Zdroj obrazu · monitor alebo viditeľné okno");
         RefreshSources.Content=T("Obnovit seznam","Refresh sources","Obnoviť zoznam");
@@ -248,7 +249,13 @@ public partial class MainWindow : Window
     private void ProfileChanged(object s,SelectionChangedEventArgs e)
     {
         if(!ready||ProfileList.SelectedItem is not Profile p)return;
-        active=p;ProfileName.Text=p.Name;GameLanguage.SelectedItem=p.Source;TargetLanguage.SelectedItem=p.Target;
+        active=p;
+        ApplyProfileSettings(p);
+        if(!previewSmoke&&storageOk){try{store.Remember(p.Name);}catch(IOException){}catch(UnauthorizedAccessException){}}
+    }
+    private void ApplyProfileSettings(Profile p)
+    {
+        ProfileName.Text=p.Name;GameLanguage.SelectedItem=p.Source;TargetLanguage.SelectedItem=p.Target;
         Ui.SelectedItem=p.Ui;GpuCapture.IsChecked=p.GpuCapture;Automatic.IsChecked=p.Automatic;Cache.IsChecked=p.Cache;History.IsChecked=p.History;FontSizeSlider.Value=p.FontSize;
         ForegroundChoice.SelectedItem=p.Foreground;BackgroundChoice.SelectedItem=p.Background;
         AutoTile.IsChecked=p.FullScreenAutomatic;StandardTile.IsChecked=!p.FullScreenAutomatic;
@@ -273,11 +280,18 @@ public partial class MainWindow : Window
         if(!p.Valid)throw new UiError(T("Neplatný profil.","Invalid profile.","Neplatný profil."));
         return p;
     }
-    private void NewProfileClicked(object s,RoutedEventArgs e){if(!storageOk||profiles.Count>=100)return;profiles.Add(new(){Name=T("Profil ","Profile ","Profil ")+(profiles.Count+1),Ui=ui});RefreshProfiles(profiles.Count-1);Status.Text=T("Nový profil. Změny potvrď tlačítkem Uložit.","New profile. Confirm changes with Save.","Nový profil. Zmeny potvrď tlačidlom Uložiť.");}
+    private void ResetDefaultsClicked(object s,RoutedEventArgs e)
+    {
+        if(session!=null||!storageOk||ProfileList.SelectedItem is not Profile p)return;
+        if(MessageBox.Show(T("Obnovit aktuální nastavení? Uložené profily zůstanou zachovány.","Reset current settings? Saved profiles will be preserved.","Obnoviť aktuálne nastavenia? Uložené profily zostanú zachované."),"GameLingo",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+        ApplyProfileSettings(new Profile{Name=p.Name,Ui=ui,Glossary=[..p.Glossary]});
+        Status.Text=T("Výchozí nastavení obnoveno. Profil uložíš tlačítkem Uložit.","Defaults restored. Use Save to update the profile.","Predvolené nastavenia obnovené. Profil uložíš tlačidlom Uložiť.");
+    }
+    private void NewProfileClicked(object s,RoutedEventArgs e){if(!storageOk||profiles.Count>=100)return;var n=1;var prefix=T("Profil ","Profile ","Profil ");while(profiles.Any(p=>string.Equals(p.Name,prefix+n,StringComparison.OrdinalIgnoreCase)))n++;profiles.Add(new(){Name=prefix+n,Ui=ui});RefreshProfiles(profiles.Count-1);Status.Text=T("Nový profil. Změny potvrď tlačítkem Uložit.","New profile. Confirm changes with Save.","Nový profil. Zmeny potvrď tlačidlom Uložiť.");}
     private void SaveClicked(object s,RoutedEventArgs e)
     {
         try{if(!storageOk)throw new UiError(T("Původní soubor profilů je neplatný.","Original profile file is invalid.","Pôvodný súbor profilov je neplatný."));
-            var index=ProfileList.SelectedIndex;if(index<0||index>=profiles.Count)return;var p=Current();var next=new List<Profile>(profiles);next[index]=p;store.Save(next);profiles=next;RefreshProfiles(index);Status.Text=T("Uloženo.","Saved.","Uložené.");}
+            var index=ProfileList.SelectedIndex;if(index<0||index>=profiles.Count)return;var p=Current();if(profiles.Where((_,i)=>i!=index).Any(x=>string.Equals(x.Name,p.Name,StringComparison.OrdinalIgnoreCase)))throw new UiError(T("Profil s tímto názvem již existuje.","A profile with this name already exists.","Profil s týmto názvom už existuje."));var next=new List<Profile>(profiles);next[index]=p;store.Save(next);profiles=next;RefreshProfiles(index);Status.Text=T("Uloženo.","Saved.","Uložené.");}
         catch(Exception ex){Status.Text=LocalError(ex);}
     }
     private void DeleteClicked(object s,RoutedEventArgs e)

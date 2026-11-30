@@ -10,7 +10,18 @@ import org.json.JSONArray
 /** TV-only profiles. Never store console credentials or pairing secrets. */
 object GameLingoTVProfiles {
     private fun store(a: Context) = a.getSharedPreferences("gamelingo_tv_profiles", Context.MODE_PRIVATE)
-    private fun all(a: Context) = runCatching { JSONObject(store(a).getString("profiles", "{}") ?: "{}") }.getOrDefault(JSONObject())
+    private fun all(a: Context): JSONObject? = runCatching {
+        val raw = store(a).getString("profiles", null)
+        val items = if (raw == null) JSONObject() else JSONObject(raw)
+        require(items.keys().asSequence().all { items.optJSONObject(it) != null })
+        items
+    }.getOrNull()
+    private fun profileError(a: Activity) {
+        android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Profil nelze načíst"),android.widget.Toast.LENGTH_LONG).show()
+    }
+    private fun writeError(a: Activity) {
+        android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Neznámá chyba."),android.widget.Toast.LENGTH_LONG).show()
+    }
     private fun busy() = GameLingoLanguages.translationSettingsBusy()
     // Incoming phone configuration belongs to that phone; never save it as a local TV profile.
     private fun receiving() = PrijemService.bezi && PrijemService.telefonPripojen()
@@ -95,7 +106,7 @@ object GameLingoTVProfiles {
     /** Same stored TV profiles for console and MediaProjection sessions. */
     fun chooseForStart(a: Activity, onChosen: () -> Unit) {
         if (busy()) return
-        val items = all(a)
+        val items = all(a) ?: run { profileError(a); return }
         val names = items.keys().asSequence().sorted().toList()
         if (names.isEmpty()) { onChosen(); return }
         val current = store(a).getString("activeProfile", null)
@@ -105,7 +116,7 @@ object GameLingoTVProfiles {
             if (index == 0) onChosen()
             else {
                 val name = names.getOrNull(index - 1)
-                val profile = name?.let { all(a).optJSONObject(it) }
+                val profile = name?.let { all(a)?.optJSONObject(it) }
                 if (name != null && profile != null && restore(a, profile)) {
                     store(a).edit().putString("activeProfile", name).apply()
                     activateGlossary(a, name)
@@ -116,6 +127,7 @@ object GameLingoTVProfiles {
     }
     fun saveCurrent(a: Activity, onSaved: () -> Unit = {}) {
         if (receiving()) return
+        if (all(a) == null) { profileError(a); return }
         val input = EditText(a).apply {
             hint = GameLingoLanguages.ui(a, "Název hry nebo aplikace"); setSingleLine(true)
             setText(store(a).getString("activeProfile","").orEmpty())
@@ -123,20 +135,21 @@ object GameLingoTVProfiles {
         }
         fun persist(name: String) {
             if (receiving()) return
-            val latest=all(a)
+            val latest=all(a) ?: run { profileError(a); return }
             latest.put(name,snapshot(a))
             // Saving does not apply a profile or switch the active glossary mid-session.
-            store(a).edit().putString("profiles",latest.toString()).apply()
+            if (!store(a).edit().putString("profiles",latest.toString()).commit()) { writeError(a); return }
             android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Profil uložen") + ": " + name,android.widget.Toast.LENGTH_SHORT).show()
             onSaved()
         }
         AlertDialog.Builder(a).setTitle(GameLingoLanguages.ui(a, "Uložit profil")).setView(input).setNegativeButton(GameLingoLanguages.ui(a, "Zrušit"),null)
             .setPositiveButton(GameLingoLanguages.ui(a, "Uložit")) { _,_ ->
                 val entered=input.text.toString().trim()
-                val name=all(a).keys().asSequence().firstOrNull { it.equals(entered, ignoreCase=true) } ?: entered
+                val items = all(a) ?: run { profileError(a); return@setPositiveButton }
+                val name=items.keys().asSequence().firstOrNull { it.equals(entered, ignoreCase=true) } ?: entered
                 if (name.isEmpty() || name.length > 64) {
                     android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Zadej název hry (max. 64 znaků)"),android.widget.Toast.LENGTH_SHORT).show()
-                } else if (all(a).has(name)) {
+                } else if (items.has(name)) {
                     AlertDialog.Builder(a).setMessage(GameLingoLanguages.ui(a, "Přepsat profil") + " " + name + "?")
                         .setNegativeButton(GameLingoLanguages.ui(a, "Zrušit"),null).setPositiveButton(GameLingoLanguages.ui(a, "Přepsat")){_,_->persist(name)}.show()
                 } else persist(name)
@@ -167,8 +180,8 @@ object GameLingoTVProfiles {
         var page:android.app.Dialog?=null
         add(GameLingoLanguages.ui(a, "Uložit změny do profilu")){
             if(!busy()) {
-                val items=all(a); items.put(name,snapshot(a))
-                store(a).edit().putString("profiles",items.toString()).putString("activeProfile",name).apply()
+                val items=all(a) ?: run { profileError(a); return@add }; items.put(name,snapshot(a))
+                if (!store(a).edit().putString("profiles",items.toString()).putString("activeProfile",name).commit()) { writeError(a); return@add }
                 android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Profil uložen") + ": " + name,android.widget.Toast.LENGTH_SHORT).show()
                 page?.dismiss()
             }
@@ -179,7 +192,7 @@ object GameLingoTVProfiles {
     }
     fun show(a: Activity, onApplied: () -> Unit = {}) {
         if (receiving()) { AlertDialog.Builder(a).setMessage(GameLingoLanguages.ui(a, "Nejdřív zastav překlad a příjem.")).setPositiveButton("OK", null).show(); return }
-        val items = all(a)
+        val items = all(a) ?: run { profileError(a); return }
         val names = items.keys().asSequence().sorted().toList()
         val body=android.widget.LinearLayout(a).apply{orientation=android.widget.LinearLayout.VERTICAL}
         var page:android.app.Dialog?=null
@@ -195,7 +208,7 @@ object GameLingoTVProfiles {
                 GameLingoTVUi.select(a,name,arrayOf(GameLingoLanguages.ui(a, "Použít"),GameLingoLanguages.ui(a, "Upravit rozložení"),GameLingoLanguages.ui(a, "Smazat"),GameLingoLanguages.ui(a, "Upravit další nastavení"),GameLingoLanguages.ui(a, "Herní slovník"))) { action ->
                     when(action) {
                         0,1 -> {
-                            val saved = all(a).optJSONObject(name)
+                            val saved = all(a)?.optJSONObject(name)
                             if(saved != null && restore(a,saved)) {
                                 page?.dismiss()
                                 store(a).edit().putString("activeProfile",name).apply()
@@ -206,7 +219,7 @@ object GameLingoTVProfiles {
                             } else android.widget.Toast.makeText(a,GameLingoLanguages.ui(a, "Profil nelze načíst"),android.widget.Toast.LENGTH_SHORT).show()
                         }
                         3 -> {
-                            val saved = all(a).optJSONObject(name)
+                            val saved = all(a)?.optJSONObject(name)
                             if(saved != null && restore(a,saved)) {
                                 page?.dismiss()
                                 store(a).edit().putString("activeProfile",name).apply()
@@ -219,11 +232,11 @@ object GameLingoTVProfiles {
                         2 -> AlertDialog.Builder(a).setMessage(GameLingoLanguages.ui(a, "Smazat profil") + " " + name + "?").setNegativeButton(GameLingoLanguages.ui(a, "Zrušit"),null)
                             .setPositiveButton(GameLingoLanguages.ui(a, "Smazat")){_,_->
                                 if(!busy()) {
-                                    val latest=all(a); latest.remove(name)
-                                    GameLingoGlossaryStore.remove(a,name)
+                                    val latest=all(a) ?: run { profileError(a); return@setPositiveButton }; latest.remove(name)
                                     val e=store(a).edit().putString("profiles",latest.toString())
                                     if(store(a).getString("activeProfile",null)==name)e.remove("activeProfile")
-                                    e.apply()
+                                    if (!e.commit()) { writeError(a); return@setPositiveButton }
+                                    GameLingoGlossaryStore.remove(a,name)
                                     page?.dismiss()
                                     show(a, onApplied)
                                 }

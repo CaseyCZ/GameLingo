@@ -249,7 +249,10 @@ object GameLingoProfiles {
                 if(name.isEmpty()||name.length>64)input.error=GameLingoLanguages.ui(activity, "Zadej název hry (max. 64 znaků)")
                 else {
                     fun persist() {
-                        saved.edit().putString(name,snapshot(activity,settings).toString()).apply()
+                        if (!saved.edit().putString(name,snapshot(activity,settings).toString()).commit()) {
+                            android.widget.Toast.makeText(activity, GameLingoLanguages.ui(activity, "Neznámá chyba."), android.widget.Toast.LENGTH_LONG).show()
+                            return
+                        }
                         android.widget.Toast.makeText(activity, GameLingoLanguages.ui(activity, "Profil uložen") + ": " + name, android.widget.Toast.LENGTH_SHORT).show()
                         dialog.dismiss();show(activity,settings,onApplied)
                     }
@@ -302,7 +305,10 @@ object GameLingoProfiles {
                     .setMessage(GameLingoLanguages.ui(activity, "Smazat profil") + " „" + name + "“?")
                     .setPositiveButton(GameLingoLanguages.ui(activity, "Smazat")) { _: DialogInterface, _: Int ->
                         if (!canChangeProfile(activity)) return@setPositiveButton
-                        saved.edit().remove(name).apply()
+                        if (!saved.edit().remove(name).commit()) {
+                            android.widget.Toast.makeText(activity, GameLingoLanguages.ui(activity, "Neznámá chyba."), android.widget.Toast.LENGTH_LONG).show()
+                            return@setPositiveButton
+                        }
                         GameLingoGlossaryStore.remove(activity, name)
                         dialog.dismiss()
                         show(activity, settings, onApplied)

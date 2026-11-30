@@ -785,7 +785,7 @@ struct GameLingoProfilesScreen: View {
 
     private func saveProfile(_ name: String) {
         guard !name.isEmpty, name.utf16.count <= 64 else { return }
-        model.saveGameProfile(named: name)
+        guard model.saveGameProfile(named: name) else { return }
         savedProfileMessage = GLInterfaceText.localized("✓ Profil uložen:") + " " + name
         profileName = ""
     }
@@ -800,7 +800,7 @@ struct GameLingoProfilesScreen: View {
                     .padding(10)
                     .background(GLStyle.surfaceAlt, in: RoundedRectangle(cornerRadius: 11))
                 GLPrimaryButton(title: "Uložit profil", systemImage: "square.and.arrow.down",
-                    disabled: trimmedName.isEmpty || trimmedName.utf16.count > 64) {
+                    disabled: !model.gameProfileStorageValid || trimmedName.isEmpty || trimmedName.utf16.count > 64) {
                     let name = trimmedName
                     if let existing = model.gameProfiles.first(where: {
                         $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
@@ -819,7 +819,9 @@ struct GameLingoProfilesScreen: View {
                         .foregroundStyle(GLStyle.green)
                 }
             }
-            if model.gameProfiles.isEmpty {
+            if !model.gameProfileStorageValid {
+                GLCard { Text("Profil nelze načíst").foregroundStyle(.secondary) }
+            } else if model.gameProfiles.isEmpty {
                 GLCard {
                     Text("Zatím žádné profily").foregroundStyle(GLStyle.muted)
                 }

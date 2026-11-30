@@ -57,6 +57,9 @@ try{
     Check(store.Load().Count==1,"Default profile not created");
     store.Save([profile]);
     Check(store.Load()[0].Glossary[0].Correct=="mise","Profile roundtrip failed");
+    store.Remember("Second");
+    Check(store.LastIndex([new Profile{Name="First"},new Profile{Name="Second"}])==1,"Last selected profile not restored");
+    Check(store.LastIndex([new Profile{Name="First"}])==0,"Missing selected profile did not fall back");
     // Old JSON lacks all new fields. Never silently enable whole-screen capture.
     File.WriteAllText(path,"[{\"Name\":\"Legacy\",\"Automatic\":false}]");
     var legacy=store.Load().Single();
@@ -74,6 +77,7 @@ try{
     Check(File.ReadAllText(path)=="[{\"Stability\":999}]","Invalid original overwritten");
     File.WriteAllText(path,"{bad json");
     try{store.Load();throw new Exception("Corrupt profile accepted");}catch(InvalidDataException){}
+    try{store.Save([new Profile()]);throw new Exception("Corrupt store replaced");}catch(InvalidDataException){}
     Check(File.ReadAllText(path)=="{bad json","Corrupt file overwritten");
 }finally{Directory.Delete(Path.GetDirectoryName(path)!,true);}
 Check(GoogleTranslator.Parse(Encoding.UTF8.GetBytes("[[[\"A\",\"x\"],[\"B\",\"y\"]]]"))=="AB","Segment assembly failed");
