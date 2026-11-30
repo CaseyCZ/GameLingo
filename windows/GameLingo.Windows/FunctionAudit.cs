@@ -18,17 +18,28 @@ public partial class MainWindow
     [DllImport("user32.dll")]private static extern bool PostMessage(nint h,uint msg,nint w,nint l);
     private void AuditDialog(Action invoke,int button)
     {
-        bool clicked=false;
+        bool clicked=false, forced=false;
+        var watch=System.Diagnostics.Stopwatch.StartNew();
         using var timer=new Forms.Timer{Interval=100};
         timer.Tick+=(_,_)=>{
-            var h=Native.GetForegroundWindow();GetWindowThreadProcessId(h,out uint pid);
-            var cls=new System.Text.StringBuilder(80);GetClassName(h,cls,cls.Capacity);
-            if(pid!=(uint)Environment.ProcessId||cls.ToString()!="#32770")return;
-            var target=GetDlgItem(h,button);if(target==0)return;
-            clicked=PostMessage(target,0x00F5,0,0);if(clicked)timer.Stop();
+            // MessageBox without an explicit owner may not be the foreground window.
+            // Find only visible dialogs owned by this test process.
+            Native.EnumWindows((h,_)=>{
+                GetWindowThreadProcessId(h,out uint pid);
+                if(pid!=(uint)Environment.ProcessId||!Native.IsWindowVisible(h))return true;
+                var cls=new System.Text.StringBuilder(80);GetClassName(h,cls,cls.Capacity);
+                if(cls.ToString()!="#32770")return true;
+                var target=GetDlgItem(h,button);
+                if(target!=0&&PostMessage(target,0x00F5,0,0)){clicked=true;timer.Stop();return false;}
+                if(watch.ElapsedMilliseconds>5000){
+                    forced=true;PostMessage(h,0x0010,0,0);
+                }
+                return true;
+            },0);
         };
-        timer.Start();invoke();timer.Stop();
-        if(!clicked)throw new InvalidOperationException("Expected real confirmation dialog was not handled");
+        timer.Start();
+        try{invoke();}finally{timer.Stop();}
+        if(!clicked||forced)throw new InvalidOperationException("Expected real confirmation dialog was not handled (button "+button+")");
     }
     internal async Task<int> RunFunctionAudit(string root)
     {
@@ -37,7 +48,7 @@ public partial class MainWindow
         int failed=0;
         void Record(string line)=>File.AppendAllText(report,line+"\n");
         void Require(bool ok,string reason){if(!ok)throw new InvalidOperationException(reason);}
-        void Test(string name,Action action){try{action();Record("PASS "+name);}catch(Exception ex){failed++;Record("FAIL "+name+": "+ex.Message);}}
+        void Test(string name,Action action){Record("BEGIN "+name);try{action();Record("PASS "+name);}catch(Exception ex){failed++;Record("FAIL "+name+": "+ex.Message);}}
         void Click(Button button){Require(button.IsEnabled,"Button disabled: "+button.Name);button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));UpdateLayout();}
         void SelectPage(int n){var nav=new[]{Nav0,Nav1,Nav2,Nav3,Nav4,Nav5,Nav6,Nav7};nav[n].IsChecked=true;UpdateLayout();}
         Test("8 navigation controls and dashboard edit profile",()=>{
@@ -112,9 +123,8 @@ public partial class MainWindow
             Require(memory.Count>0&&File.Exists(Path.Combine(root,"translation-cache.json")),"Cache fixture missing");
             Click(ClearCache);Require(memory.Count==0&&diskCache.Count==0&&!File.Exists(Path.Combine(root,"translation-cache.json")),"Cache not cleared");
         });
-        Test("Release notes dialog and localized languages",()=>{
+        Test("Localized languages",()=>{
             SelectPage(4);foreach(string lang in new[]{"cs","sk","en"}){Ui.SelectedItem=lang;Require(Current().Ui==lang,"UI language not selected");}
-            SelectPage(6);AuditDialog(()=>Click(WhatsNew),1);
         });
         Test("Delete profile cancel then confirm, preserve final profile",()=>{
             SelectPage(1);ProfileList.SelectedIndex=profiles.FindIndex(x=>x.Name=="VM audit");int count=profiles.Count;
@@ -125,6 +135,10 @@ public partial class MainWindow
         Test("Window maximize and restore",()=>{
             MaximizeClicked(this,new RoutedEventArgs());Require(WindowState==WindowState.Maximized,"Maximize failed");
             MaximizeClicked(this,new RoutedEventArgs());Require(WindowState==WindowState.Normal,"Restore failed");
+        });
+        // Run modal release notes last so a dialog harness failure cannot mask other results.
+        Test("Release notes dialog",()=>{
+            SelectPage(6);AuditDialog(()=>Click(WhatsNew),1);
         });
         // Keep destructive/interactive update handoff, real mouse drag, hotkey/tray and migration explicitly pending.
         Record("PENDING manual region drag, detection preview, legacy migration dialog, live update download/handoff, release browser, minimize/tray and close button, runtime effects of each advanced setting.");
