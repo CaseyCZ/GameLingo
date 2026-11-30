@@ -189,6 +189,10 @@ def patch_direct_tv(folder):
                  "GameLingoTVFit.kt", "GameLingoTVUpdater.kt"):
         (folder / name).write_text(Path(__file__).with_name(name).read_text(encoding="utf8"), encoding="utf8")
 
+    # Keep the older staging path aligned with the checked-in TV project.
+    worker = Path(__file__).resolve().parents[1] / "android/tv/app/src/main/java/cz/titulky/tv/GameLingoTvOCRWorker.kt"
+    (folder / worker.name).write_text(worker.read_text(encoding="utf8"), encoding="utf8")
+
     # TV updater lives inside the existing About page, not the dashboard grid.
     about = folder / "GameLingoAbout.kt"
     about_text = about.read_text(encoding="utf8")
@@ -256,6 +260,7 @@ def patch_direct_tv(folder):
     xml = xml.replace("</application>", """    <activity android:name=".GameLingoScreenConsentActivity" android:exported="false"/>
         <service android:name=".GameLingoScreenTranslationService" android:exported="false"
             android:foregroundServiceType="mediaProjection"/>
+        <service android:name=".GameLingoTvOCRWorker" android:exported="false" android:process=":ocr_worker"/>
     </application>""", 1)
     xml = xml.replace("</application>", """    <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates" android:exported="false"

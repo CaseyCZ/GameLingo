@@ -234,7 +234,7 @@ internal class GameLingoTvOCRClient(context:Context) {
         ui.post {
             val service=remote
             if(!ready()||service==null){done(null);return@post}
-            if(bitmap.config!=Bitmap.Config.ARGB_8888||!TvOCRWire.validSize(bitmap.width,bitmap.height,bitmap.byteCount)){done(null);return@post}
+            if(bitmap.config!=Bitmap.Config.ARGB_8888||!TvOCRWire.validSize(bitmap.width,bitmap.height,bitmap.byteCount)){failures++;done(null);return@post}
             val id=++sequence
             val data=Bundle().apply {
                 putLong("id",id);putInt("ownerPid",Process.myPid())
