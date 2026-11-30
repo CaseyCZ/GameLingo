@@ -8,6 +8,12 @@ import Security
 private enum ReceiverSecretStore {
     static func account(_ ip: String) -> String { "iphone-tv-" + ip }
 
+    private static func valid(_ token: String) -> Bool {
+        token.utf8.count == 64 && token.utf8.allSatisfy {
+            (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
+        }
+    }
+
     static func load(_ ip: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -19,11 +25,12 @@ private enum ReceiverSecretStore {
         var value: CFTypeRef?
         let code = SecItemCopyMatching(query as CFDictionary, &value)
         guard code == errSecSuccess, let data = value as? Data,
-              let token = String(data: data, encoding: .utf8) else { return nil }
+              let token = String(data: data, encoding: .utf8), valid(token) else { return nil }
         return token
     }
 
     static func save(_ token: String, ip: String) -> Bool {
+        guard valid(token), !ip.isEmpty else { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "cz.caseycz.gamelingo.tvpairing.v2",

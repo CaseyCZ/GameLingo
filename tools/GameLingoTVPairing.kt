@@ -204,10 +204,11 @@ object GameLingoTVPairing {
         MessageDigest.getInstance("SHA-256").digest(ip.trim().toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private fun key(): SecretKey {
+    @Synchronized private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val existing = store.getKey(KEY_ALIAS, null) as? SecretKey
         if (existing != null) return existing
+        check(create) { "Receiver key unavailable" }
         val generator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
         )
@@ -225,16 +226,16 @@ object GameLingoTVPairing {
 
     private fun encrypt(raw: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.init(Cipher.ENCRYPT_MODE, key(true))
         val data = cipher.iv + cipher.doFinal(raw.toByteArray(Charsets.UTF_8))
         return Base64.encodeToString(data, Base64.NO_WRAP)
     }
 
     private fun decrypt(encoded: String): String? = runCatching {
         val data = Base64.decode(encoded, Base64.NO_WRAP)
-        require(data.size > 12 + 16)
+        require(data.size == 12 + 64 + 16)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data.copyOfRange(0, 12)))
+        cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, data.copyOfRange(0, 12)))
         String(cipher.doFinal(data.copyOfRange(12, data.size)), Charsets.UTF_8)
     }.getOrNull()
 
@@ -357,7 +358,7 @@ object GameLingoTVPairing {
         val store = TvProfily(context)
         val profile = TvProfily.aktivniId?.let(store::najdi) ?: return
         val now = SystemClock.elapsedRealtime()
-        if (profile.ip != old || profile.platform.jenZobrazovac || connected(old) ||
+        if (profile.ip != old || profile.platforma.jenZobrazovac || connected(old) ||
             recoveryInFlight || now - lastRecoveryAt < 30_000L) return
         recoveryInFlight = true
         lastRecoveryAt = now
@@ -399,7 +400,7 @@ object GameLingoTVPairing {
                     forget(context, candidate.ip)
                     return@post
                 }
-                store.zapamatuj(profile.id, profile.jmeno, candidate.ip, profile.platform)
+                store.zapamatuj(profile.id, profile.jmeno, candidate.ip, profile.platforma)
                 forget(context, old)
                 zoneCapableIp = candidate.ip
                 adaptiveZoneIp = candidate.ip
@@ -534,9 +535,9 @@ object GameLingoTVPairing {
     }
 
     fun show(activity: Activity, tv: TvProfil, initialPin: String = "", onPaired: () -> Unit = {}) {
-        if (activity.isFinishing) return
+        if (activity.isFinishing || activity.isDestroyed || GameLingoLanguages.translationSettingsBusy()) return
         val pinInput = EditText(activity).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             filters = arrayOf(InputFilter.LengthFilter(48))
             hint = "xxxxxxxx xxxxxxxx xxxxxxxx xxxxxxxx"
             setText(initialPin.takeIf { it.matches(Regex("[0-9a-f]{32}")) }.orEmpty())
@@ -583,17 +584,30 @@ object GameLingoTVPairing {
                     return@setOnClickListener
                 }
                 pair.isEnabled = false;pair.alpha=.45f
+                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed || GameLingoLanguages.translationSettingsBusy()) {
+                    pair.isEnabled = true;pair.alpha=1f
+                    return@setOnClickListener
+                }
                 val id = pairingId(activity)
+                val previous = token(activity, tv.ip)
                 Thread {
                     val result = runCatching {
                         val secret = handshake(tv.ip, pin, id)
-                        val encrypted = encrypt(secret)
-                        prefs(activity).edit()
-                            .putString("tv_" + hashIp(tv.ip), encrypted).commit().also { check(it) }
+                        encrypt(secret)
                     }
                     main.post {
+                        // A cancelled or superseded dialog must never install a new local secret.
+                        if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return@post
+                        if (GameLingoLanguages.translationSettingsBusy() || token(activity, tv.ip) != previous) {
+                            dialog.dismiss()
+                            return@post
+                        }
+                        val stored = result.mapCatching { encrypted ->
+                            check(prefs(activity).edit()
+                                .putString("tv_" + hashIp(tv.ip), encrypted).commit())
+                        }
                         if (!activity.isFinishing) {
-                            result.onSuccess {
+                            stored.onSuccess {
                                 dialog.dismiss()
                                 onPaired()
                                 Toast.makeText(activity,
@@ -605,10 +619,10 @@ object GameLingoTVPairing {
                                         else GameLingoLanguages.ui(activity, "Kód uložen, ale TV zatím neodpovídá."),
                                         Toast.LENGTH_LONG).show()
                                 }
-                            }.onFailure { err ->
+                            }.onFailure {
                                 pair.isEnabled = true;pair.alpha=1f
                                 AlertDialog.Builder(activity)
-                                    .setMessage(GameLingoLanguages.ui(activity, err.message ?: "TV neodpověděla. Ověř IP a síť."))
+                                    .setMessage(GameLingoLanguages.ui(activity, "TV neodpověděla. Ověř IP a síť."))
                                     .setPositiveButton("OK", null).show()
                             }
                         }

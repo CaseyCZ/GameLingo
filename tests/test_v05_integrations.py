@@ -1303,6 +1303,23 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             self.assertIn(f'permission_policy.py {variant} --verify "$APK"', workflow)
         self.assertIn("permission_policy.py ios --verify", workflow)
 
+    def test_pairing_key_storage_and_cancelled_dialog_fail_closed(self):
+        for android in (code(TOOLS/"GameLingoTVPairing.kt"),
+                        code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVPairing.kt")):
+            self.assertIn("@Synchronized private fun key(create: Boolean)", android)
+            self.assertIn("Cipher.DECRYPT_MODE, key(false)", android)
+            self.assertIn("require(data.size == 12 + 64 + 16)", android)
+            self.assertIn("profile.platforma.jenZobrazovac", android)
+            self.assertNotIn("profile.platform.jenZobrazovac", android)
+            show = android.split("fun show(activity: Activity, tv: TvProfil", 1)[1]
+            self.assertLess(show.index("!dialog.isShowing) return@post"), show.index('putString("tv_" + hashIp(tv.ip), encrypted).commit()'))
+            self.assertLess(show.index("token(activity, tv.ip) != previous"), show.index('putString("tv_" + hashIp(tv.ip), encrypted).commit()'))
+            self.assertNotIn("err.message", show)
+        ios = code(IOS/"GameLingoTVReceiver.swift")
+        self.assertIn("token.utf8.count == 64", ios)
+        self.assertIn("valid(token) else { return nil }", ios)
+        self.assertIn("guard valid(token), !ip.isEmpty else { return false }", ios)
+
     def test_console_auth_security_contract(self):
         store = code(TOOLS/"GameLingoCredentialStore.kt")
         patch = code(TOOLS/"console_credential_security.py")
