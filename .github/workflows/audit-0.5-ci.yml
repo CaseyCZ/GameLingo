@@ -764,7 +764,7 @@ jobs:
         run: |
           $exe = (Resolve-Path native-test-dist/GameLingo/GameLingo.Windows.exe).Path
           $process = Start-Process $exe -ArgumentList '--function-audit' -WorkingDirectory $PWD -PassThru
-          if (!$process.WaitForExit(1200000)) { $process.Kill(); throw 'Live runtime timeout' }
+          if (!$process.WaitForExit(120000)) { $process.Kill(); if (Test-Path GameLingo-function-audit.txt) { Get-Content GameLingo-function-audit.txt }; throw 'Function audit timeout' }
           if (Test-Path GameLingo-function-audit.txt) { Get-Content GameLingo-function-audit.txt }
           if ($process.ExitCode -ne 0) { throw "Live runtime test exit: $($process.ExitCode)" }
       - name: Upload tested development package

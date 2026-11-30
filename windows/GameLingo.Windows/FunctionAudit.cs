@@ -85,10 +85,21 @@ public partial class MainWindow
         });
         Test("Zones add/remove, bounds, replacement and auto gates",()=>{
             SelectPage(2);StandardTile.IsChecked=true;GpuCapture.IsChecked=true;int count=zones.Count;
-            while(zones.Count<10)Click(AddZone);Require(!AddZone.IsEnabled,"11th zone enabled");
+            // Default region can legitimately leave no space before the hard limit.
+            for(int attempt=0;attempt<10&&zones.Count<10;attempt++){
+                int prior=zones.Count;Click(AddZone);
+                if(zones.Count==prior)break;
+            }
+            Require(zones.Count>count&&zones.Count<=10,"No valid extra zones");
+            if(zones.Count==10)Require(!AddZone.IsEnabled,"11th zone enabled");
             ReplaceOriginal.IsChecked=true;Require(zones[ZoneList.SelectedIndex].ReplaceOriginal&&!OutputRegion.IsEnabled,"Replacement output not gated");
             ReplaceOriginal.IsChecked=false;Require(OutputRegion.IsEnabled,"Separate output unavailable");
-            while(zones.Count>count)Click(RemoveZone);Require(zones.Count==1&&!RemoveZone.IsEnabled,"Last zone removable");
+            for(int attempt=0;attempt<10&&zones.Count>count;attempt++)Click(RemoveZone);
+            Require(zones.Count==1&&!RemoveZone.IsEnabled,"Last zone removable");
+            var original=zones.ToArray();
+            zones=Enumerable.Range(0,10).Select(n=>new Zone(new GameLingo.Core.Region(.03+(n%2)*.50,.02+(n/2)*.19,.44,.08),new GameLingo.Core.Region(.03+(n%2)*.50,.11+(n/2)*.19,.44,.08))).ToList();
+            RefreshZones(0);Require(!AddZone.IsEnabled&&zones.Count==10,"Hard limit");
+            zones=original.ToList();RefreshZones(0);
             AutoTile.IsChecked=true;Require(!InputRegion.IsEnabled&&!OutputRegion.IsEnabled&&!DetectRegion.IsEnabled,"Manual commands available in auto");
             StandardTile.IsChecked=true;
         });
