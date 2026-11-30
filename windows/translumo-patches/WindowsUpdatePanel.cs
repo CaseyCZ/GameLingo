@@ -75,7 +75,7 @@ internal static class WindowsUpdatePanel
                 var update=await updater.CheckWindowsAsync(Version.Parse(build.version),build.runId,tests.IsChecked==true,CancellationToken.None);
                 if(update==null){status.Text=UiText.T("No newer Windows release in this channel.","V tomto kanálu není novější vydání Windows.");return;}
                 var warning=UiText.T("Download Windows build ","Stáhnout sestavení Windows ")+update.Version+" / "+update.RunId+
-                    UiText.T("? The installer may be unsigned. Portable users should download the portable ZIP from the release page.","? Instalátor může být nepodepsaný. U portable verze použijte ZIP ze stránky vydání.");
+                    UiText.T("? The installer may be unsigned.","? Instalátor může být nepodepsaný.");
                 if(MessageBox.Show(warning,"GameLingo",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
                 var progress=new Progress<int>(p=>status.Text=UiText.T("Downloading: ","Stahuji: ")+p+" %");
                 var file=await updater.DownloadAsync(update,Path.Combine(Home,"Updates"),progress,CancellationToken.None);

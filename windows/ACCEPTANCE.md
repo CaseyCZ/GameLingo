@@ -29,6 +29,6 @@ all applicable mandatory checks pass and unresolved defects are reviewed.
 | A19 | Security and distribution | Dependency/advisory/asset license review complete; release provenance verified; signing status explicit |
 
 CI separately checks core behavior, a simulated one-hour timeline, WPF window
-lifecycle, version identity, package contents and hashes, reinstall fixtures,
+lifecycle, version identity, installer payload contents and hashes, reinstall fixtures,
 and collects NuGet advisory data. It does not validate hardware capture, actual
 network availability, memory trends, FPS, or license compliance merely by passing.

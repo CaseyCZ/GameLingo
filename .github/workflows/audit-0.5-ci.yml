@@ -614,7 +614,7 @@ jobs:
           retention-days: 30
 
   windows:
-    name: Windows · x64 installer and portable
+    name: Windows · x64 installer
     needs: [quick]
     if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'windows')))
     runs-on: windows-2025
@@ -714,14 +714,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python windows/translumo-patches/package_provenance.py verify windows/publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Package portable and installer
+      - name: Package installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force windows/dist | Out-Null
-          python -c "import zipfile; from pathlib import Path; root=Path('windows/publish'); z=zipfile.ZipFile('windows/dist/GameLingo-Windows-x64-Portable.zip','w',zipfile.ZIP_DEFLATED,compresslevel=5); [z.write(p,p.relative_to(root).as_posix()) for p in sorted(root.rglob('*')) if p.is_file()]; z.close()"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tools/release_notes.py --verify windows/dist/GameLingo-Windows-x64-Portable.zip
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           if (!(Test-Path $compiler)) { throw "Inno Setup not available on runner" }
           $version = (Get-Content shared/version.json | ConvertFrom-Json).version
@@ -736,20 +732,19 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $records = @(Get-Content windows/dist/SHA256SUMS.txt)
-          if ($records.Count -ne 2) { throw "Expected two checksum records" }
+          if ($records.Count -ne 1) { throw "Expected one installer checksum record" }
           $seen = @{}
           foreach ($line in $records) {
-            if ($line -notmatch '^([0-9a-f]{64})  (GameLingo-Windows-x64-(Setup\.exe|Portable\.zip))$') { throw "Invalid checksum record" }
+            if ($line -notmatch '^([0-9a-f]{64})  (GameLingo-Windows-x64-Setup\.exe)$') { throw "Invalid checksum record" }
             $expected = $Matches[1]; $name = $Matches[2]
             if ($seen.ContainsKey($name)) { throw "Duplicate checksum record" }
             $seen[$name] = $true
             if ((Get-FileHash "windows/dist/$name" -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "Hash mismatch" }
           }
-          Expand-Archive windows/dist/GameLingo-Windows-x64-Portable.zip windows/verified
-          python windows/translumo-patches/package_provenance.py verify windows/verified
+          python windows/translumo-patches/package_provenance.py verify windows/publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($file in @('Translumo.exe','Translumo.dll','GameLingo.Core.dll','WindowsBuild.json','LICENSE','ATTRIBUTION.md','TranslumoSource.txt','licenses/Translumo-Apache-2.0.txt','models/Prediction/eng')) {
-            if (!(Test-Path "windows/verified/$file")) { throw "Missing portable file: $file" }
+          foreach ($file in @('Translumo.exe','Translumo.dll','GameLingo.Core.dll','WindowsBuild.json','GameLingoReleaseNotes.json','LICENSE','ATTRIBUTION.md','TranslumoSource.txt','licenses/Translumo-Apache-2.0.txt','models/Prediction/eng')) {
+            if (!(Test-Path "windows/publish/$file")) { throw "Missing installer payload file: $file" }
           }
       - name: Verify installer preserves local profiles on reinstall
         if: github.ref == 'refs/heads/feature/windows-release'
@@ -769,6 +764,15 @@ jobs:
               $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$app+'"')) -PassThru -Wait
               if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
               if (!(Test-Path (Join-Path $app 'Translumo.exe'))) { throw 'Installed executable missing' }
+              $manifest = Get-Content windows/publish/WindowsProvenance.json -Raw | ConvertFrom-Json
+              foreach ($file in $manifest.files) {
+                $installed = Join-Path $app $file.path
+                if (!(Test-Path -LiteralPath $installed -PathType Leaf)) { throw "Missing installed payload: $($file.path)" }
+                if ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash.ToLower() -ne $file.sha256) { throw "Installed payload mismatch: $($file.path)" }
+              }
+              foreach ($file in @('WindowsProvenance.json','GameLingoReleaseNotes.json')) {
+                if ((Get-FileHash (Join-Path $app $file)).Hash -ne (Get-FileHash (Join-Path 'windows/publish' $file)).Hash) { throw "Installed metadata mismatch: $file" }
+              }
               foreach ($record in $before) {
                 if ((Get-FileHash $record.Path -Algorithm SHA256).Hash -ne $record.Hash) { throw 'Installer changed user data' }
               }
@@ -781,9 +785,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Windows-v${{ env.GAMELINGO_VERSION }}-dev
-          path: |
-            windows/dist/GameLingo-Windows-x64-Setup.exe
-            windows/dist/GameLingo-Windows-x64-Portable.zip
+          path: windows/dist/GameLingo-Windows-x64-Setup.exe
           retention-days: 30
           if-no-files-found: error
       - name: Retain Windows provenance and checksums
@@ -818,11 +820,8 @@ jobs:
           test -s release/GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk
           test -s release/GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk
           test -s release/GameLingo-Windows-x64-Setup.exe
-          test -s release/GameLingo-Windows-x64-Portable.zip
-          unzip -t release/GameLingo-Windows-x64-Portable.zip >/dev/null
-          python3 tools/release_notes.py --verify release/GameLingo-Windows-x64-Portable.zip
           test "$(head -c 2 release/GameLingo-Windows-x64-Setup.exe)" = MZ
-          (cd release && sha256sum "GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" "GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk" "GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk" GameLingo-Windows-x64-Setup.exe GameLingo-Windows-x64-Portable.zip > SHA256SUMS.txt)
+          (cd release && sha256sum "GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" "GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk" "GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk" GameLingo-Windows-x64-Setup.exe > SHA256SUMS.txt)
           cat release/SHA256SUMS.txt
       - name: Record license and native binary evidence
         run: |

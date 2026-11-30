@@ -90,3 +90,7 @@ The dashboard now has functional mode/stability, language, explicit source and b
 ## Slovak localization and restricted toolkit cleanup
 
 Added Slovak XAML resource dictionary with identical keys and placeholder checks, and Slovak translations of GameLingo dashboard/settings/status strings. Existing English and Czech remain. Removed the upstream Extended.Wpf.Toolkit direct reference, preserving the existing WPF numeric control and MaterialDesign color picker; source scan and restored-package guard prevent accidental retention. Pending CI build verification. Remaining model redistribution and dependency license review block public release; raw exception messages and runtime language switching of already-created controls are not fully localized. No Master change.
+
+## Installer-only distribution
+
+Per owner request, Windows produces only GameLingo-Windows-x64-Setup.exe. Portable ZIP creation, checksum and packaging expectations are removed on the Windows branch. The staged payload is verified before packaging; reinstall CI compares installed file hashes against the provenance manifest and preserves profile fixtures. The distribution artifact contains only the installer (GitHub Actions itself may wrap the file in a ZIP). Historical artifacts remain unchanged. No public release or Master update.

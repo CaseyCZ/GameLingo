@@ -109,7 +109,7 @@ internal static class UiText
         ["Checking Windows releases…"]="Kontrolujem vydania Windows…",
         ["No newer Windows release in this channel."]="V tomto kanáli nie je novšie vydanie Windows.",
         ["Download Windows build "]="Stiahnuť zostavenie Windows ",
-        ["? The installer may be unsigned. Portable users should download the portable ZIP from the release page."]="? Inštalátor môže byť nepodpísaný. Pri prenosnej verzii použite ZIP zo stránky vydania.",
+        ["? The installer may be unsigned."]="? Inštalátor môže byť nepodpísaný.",
         ["Downloading: "]="Sťahujem: ",
         ["SHA-256 verified. Installer saved: "]="SHA-256 overené. Inštalátor uložený: ",
         ["The installer was verified against GitHub SHA-256. Open its folder? Close GameLingo before running the installer."]="Inštalátor bol overený podľa SHA-256 z GitHubu. Otvoriť priečinok? Pred spustením inštalátora ukončite GameLingo.",
