@@ -86,12 +86,17 @@ object GameLingoTVSettings {
                             sizes.indexOf(GameLingoTVUi.menuPercent(a))) { choice ->
                             val next = sizes[choice]
                             if (next != GameLingoTVUi.menuPercent(a) && !a.isFinishing && !a.isDestroyed) {
-                                GameLingoTVUi.setMenuPercent(a, next)
-                                // Recreate only the menu, not the Activity or running services.
-                                reopeningForScale = true
-                                dialog.dismiss()
-                                onUpdate()
-                                show(a, onDevices, onUpdate)
+                                if (GameLingoTVUi.setMenuPercent(a, next)) {
+                                    // Recreate only the menu, not the Activity or running services.
+                                    reopeningForScale = true
+                                    dialog.dismiss()
+                                    onUpdate()
+                                    show(a, onDevices, onUpdate)
+                                } else {
+                                    AlertDialog.Builder(a, R.style.GameLingoTVAlert)
+                                        .setMessage(GameLingoLanguages.ui(a, "Operace se nezdařila. Zkus ji znovu."))
+                                        .setPositiveButton("OK", null).show()
+                                }
                             }
                         }
                     }

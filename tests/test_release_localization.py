@@ -189,9 +189,15 @@ class ReleaseLocalizationTests(unittest.TestCase):
         self.assertIn("listOf(80, 90, 100, 110, 120)", ui)
         self.assertIn('getInt(MENU_PERCENT, 100)', ui)
         self.assertIn("if (value in menuSizes) value else 100", ui)
-        self.assertIn("if (!isTV(c) || value !in menuSizes) return", ui)
-        self.assertIn("putInt(MENU_PERCENT, value).apply()", ui)
-        self.assertIn("GameLingoTVUi.setMenuPercent(a, next)", settings)
+        for source in (ui, text(ROOT / "android/mobile/app/src/main/java/cz/titulky/tv/GameLingoTVUi.kt"),
+                       text(ROOT / "android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVUi.kt")):
+            setter = source.split("fun setMenuPercent(", 1)[1].split("private fun tvScale", 1)[0]
+            self.assertIn("if (!isTV(c)) return true", setter)
+            self.assertIn("if (value !in menuSizes) return false", setter)
+            self.assertIn("putInt(MENU_PERCENT, value).commit()", setter)
+            self.assertNotIn(".apply()", setter)
+        self.assertIn("if (GameLingoTVUi.setMenuPercent(a, next))", settings)
+        self.assertIn("Operace se nezdařila. Zkus ji znovu.", settings)
         self.assertIn("reopeningForScale = true", settings)
         self.assertIn("private val SKALA: Float get() = GameLingoTVUi.menuScale(this)", TV_HOME)
         self.assertNotIn("a.recreate()", settings)
