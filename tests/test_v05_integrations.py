@@ -1695,7 +1695,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn("shownUntil =", failure)
         self.assertIn("GameLingoSourceLifetime.deadline(shownAt,duration,follow)", translate)
         self.assertIn("GameLingoSourceLifetime.overlayDuration(duration,follow)", translate)
-        self.assertIn("render(displayText, duration)", translate)
+        self.assertIn("render(displayText, GameLingoSourceLifetime.overlayDuration(duration,follow))", translate)
         self.assertIn("dialogueWindow.render(value, corrected", translate)
         model = code(IOS/"GameLingoIOSApp.swift")
         failure = model.split("guard case .success(let rawTranslation) = outcome else {", 1)[1].split("let czech =", 1)[0]

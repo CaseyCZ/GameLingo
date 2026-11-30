@@ -706,7 +706,7 @@ class GameLingoScreenTranslationService : Service() {
         when(readerRecovery.failed()) {
             1 -> {
                 val old=ocr; ocr=null
-                runCatching { old?.zavri() }
+                if (runCatching { old?.zavri() }.isFailure) { setSource("Chyba OCR"); stopSelf(); return }
                 ocr=runCatching { Ctecka().apply { cilovyJazyk=GameLingoLanguages.target(this@GameLingoScreenTranslationService) } }.getOrNull()
                 blueFrameGate.reset(); yellowFrameGate.reset()
                 if (ocr==null) { setSource("Chyba OCR"); stopSelf() }
