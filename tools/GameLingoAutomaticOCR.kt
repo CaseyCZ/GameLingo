@@ -15,11 +15,15 @@ import kotlin.math.max
 
 /** One native OCR call and one provider request at a time. Frame buffers are
  * copied only for the scheduled region, never queued or retained by this class. */
+internal data class GameLingoRawOCRLine(val text: String, val boundingBox: android.graphics.Rect?, val confidence: Float)
+
 internal class GameLingoAutomaticOCR(
     private val context: Context,
     private val zones: List<AutoZone>,
     private val valid: () -> Boolean,
-    private val output: (GameLingoZonePacket) -> Unit
+    private val output: (GameLingoZonePacket) -> Unit,
+    private val remoteRead: ((Bitmap, (List<GameLingoRawOCRLine>?) -> Unit) -> Unit)? = null,
+    private val remoteReady: () -> Boolean = { true }
 ) {
     private val ui=Handler(Looper.getMainLooper())
     private val closed=AtomicBoolean(false)
@@ -34,7 +38,14 @@ internal class GameLingoAutomaticOCR(
     private val source=GameLingoLanguages.game(context)
     private val target=GameLingoLanguages.target(context)
     private val translator=Prekladac(context,target,source)
-    private val reader=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    private val reader=if(remoteRead==null)TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) else null
+    private fun recognize(bitmap: Bitmap, completed: (List<GameLingoRawOCRLine>?) -> Unit) {
+        val remote=remoteRead
+        if(remote!=null){remote(bitmap,completed);return}
+        requireNotNull(reader).process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener { task ->
+            completed(if(task.isSuccessful)task.result.textBlocks.flatMap { it.lines }.map { GameLingoRawOCRLine(it.text,it.boundingBox,it.confidence) } else null)
+        }
+    }
     private val enabled=zones.filter { it.enabled && it.rect.valid() }.take(10)
     private val tracker=GameLingoAutomaticTracker()
     private val stability=GameLingoAutomaticConfig.stability(context)
@@ -63,12 +74,12 @@ internal class GameLingoAutomaticOCR(
     fun alive()=!closed.get() && valid()
     // The service may stop the entire session; never unlock busy from a timer.
     fun stalled(now: Long) = alive() && GameLingoCaptureWatchdog.mustStop(busy.get(), now-lastAttempt.get())
-    fun readyForFrame() = alive() && enabled.isNotEmpty() && !busy.get() &&
+    fun readyForFrame() = alive() && remoteReady() && enabled.isNotEmpty() && !busy.get() &&
         SystemClock.elapsedRealtime().let { it-lastAttempt.get() >= intervalMs(it) }
     fun close() {
         if(!closed.compareAndSet(false,true))return
         ui.removeCallbacks(tick)
-        ui.post { tracker.clear();translations.clear();retries.clear();runCatching{reader.close()};runCatching{translator.zavri()} }
+        ui.post { tracker.clear();translations.clear();retries.clear();runCatching{reader?.close()};runCatching{translator.zavri()} }
     }
     /** Called on a decoder/capture thread; readPixels must return a top-left ARGB crop. */
     fun offer(w: Int,h: Int,readPixels: (Int,Int,Int,Int)->IntArray) {
@@ -76,7 +87,7 @@ internal class GameLingoAutomaticOCR(
         val now=SystemClock.elapsedRealtime()
         frameAt.set(now)
         aspect=(w.toFloat()/h).coerceIn(.5f,4f)
-        if(enabled.isEmpty()||now-lastAttempt.get()<intervalMs(now)||!busy.compareAndSet(false,true))return
+        if(!remoteReady()||enabled.isEmpty()||now-lastAttempt.get()<intervalMs(now)||!busy.compareAndSet(false,true))return
         lastAttempt.set(now)
         var bitmap:Bitmap?=null
         try {
@@ -97,16 +108,16 @@ internal class GameLingoAutomaticOCR(
             if(!lane.confirming&&lane.gate.canSkip(hash,now)){busy.set(false);return}
             val image=Bitmap.createBitmap(pixels,cw,ch,Bitmap.Config.ARGB_8888)
             bitmap=image
-            reader.process(InputImage.fromBitmap(image,0)).addOnCompleteListener { task ->
+            recognize(image) primary@{ lines ->
                 fun finish(refined: String? = null) {
                 try {
-                    if(!alive()||!task.isSuccessful)return
+                    if(!alive()||lines==null)return
                     val ignored = GameLingoOCRConfig.ignoredBlueEntries
                     val filterMenus = GameLingoOCRConfig.filterMenuText
                     val minimumHeight = GameLingoOCRConfig.minBlueHeight
                     // Filter individual lines before geometry grouping, even
                     // when ML Kit places neighbouring text in separate blocks.
-                    val candidates = task.result.textBlocks.asSequence().flatMap { it.lines.asSequence() }
+                    val candidates = lines.asSequence()
                         .filter {
                             GameLingoYellowOCRFilter.keepsAutomaticDialogue(refined ?: it.text, filterMenus, ignored) &&
                                 GameLingoYellowOCRFilter.meetsMinimumHeight(it.boundingBox?.height() ?: 0, ch, minimumHeight)
@@ -144,10 +155,10 @@ internal class GameLingoAutomaticOCR(
                 // At most one retry per selected zone; retain original geometry.
                 // Busy remains set and the original bitmap remains live until
                 // the retry completes, including failure and cancellation.
-                if (alive() && task.isSuccessful &&
+                if (alive() && lines != null &&
                     SystemClock.elapsedRealtime()-now < 150L &&
                     GameLingoOCRAdaptiveBudget.allowsRetry(pressure.level(SystemClock.elapsedRealtime()),recentCostMs)) {
-                    val line = task.result.textBlocks.flatMap { it.lines }.singleOrNull()
+                    val line = lines.singleOrNull()
                         ?.takeIf { GameLingoYellowOCRFilter.keepsAutomaticDialogue(it.text,
                             GameLingoOCRConfig.filterMenuText, GameLingoOCRConfig.ignoredBlueEntries) }
                     val box = line?.boundingBox
@@ -159,10 +170,10 @@ internal class GameLingoAutomaticOCR(
                         if (candidate != null) {
                             if (SystemClock.elapsedRealtime()-now < 200L && alive()) {
                                 try {
-                                    reader.process(InputImage.fromBitmap(candidate,0)).addOnCompleteListener { retry ->
+                                    recognize(candidate) { retry ->
                                         val refined = try {
-                                            if (retry.isSuccessful) {
-                                                val revised = retry.result.textBlocks.flatMap { it.lines }.singleOrNull()
+                                            if (retry != null) {
+                                                val revised = retry.singleOrNull()
                                                 revised?.takeIf {
                                                     GameLingoOCRPreprocessor.shouldAcceptRetry(original,
                                                         GameLingoOCRPreprocessor.OCRQuality(it.text,it.confidence.toDouble()))
@@ -172,7 +183,7 @@ internal class GameLingoAutomaticOCR(
                                         finally { candidate.recycle() }
                                         finish(refined)
                                     }
-                                    return@addOnCompleteListener
+                                    return@primary
                                 } catch (_: Exception) { candidate.recycle() }
                             } else candidate.recycle()
                         }

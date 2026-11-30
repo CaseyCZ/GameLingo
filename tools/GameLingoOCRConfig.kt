@@ -90,6 +90,15 @@ object GameLingoOCRConfig {
         expandSearch = store.getBoolean("expandSearch", false)
     }
 
+    // Only the private OCR worker uses this snapshot. No cross-process preference writes.
+    internal fun installWorkerSnapshot(menu: Boolean, controls: Boolean, blue: Int, yellow: Int, ignored: String) {
+        filterMenuText = menu
+        filterChoiceControls = controls
+        minBlueHeight = blue.coerceIn(0,5)
+        minYellowHeight = yellow.coerceIn(0,5)
+        ignoredYellowEntries = GameLingoIgnoredLines.entries(ignored.take(25000))
+    }
+
     /** At most one OCR sampling opportunity at this interval; the existing
      * busy-reader guard still limits work under load. No fake OCR results.
      */

@@ -240,7 +240,7 @@ class GameLingoScreenTranslationService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
-    private var ocr: Ctecka? = null
+    @Volatile private var ocr: GameLingoTvOCRClient? = null
     private var translator: Prekladac? = null
     @Volatile private var active = false
     private var starting = false
@@ -261,7 +261,7 @@ class GameLingoScreenTranslationService : Service() {
     private var lastRenderAt = 0L
     private var blankSince = 0L
     private var ocrBusy = false
-    private val readerRecovery = GameLingoOCRFailureRecovery()
+
     private val blueFrameGate = GameLingoFrameGate(650L)
     private val yellowFrameGate = GameLingoFrameGate(850L)
     private var translationBusy = false
@@ -360,7 +360,9 @@ class GameLingoScreenTranslationService : Service() {
                 {active&&!paused&&!blockedHome&&generation==automaticGeneration.get()&&
                     language==GameLingoLanguages.revision&&!RemotePlayService.aktivni&&!PrijemService.bezi},
                 {packet -> OverlayService.posli(this,Intent(this,OverlayService::class.java)
-                    .setAction(OverlayService.ACTION_SET_LOCAL_ZONES).putExtra(OverlayService.EXTRA_ZONE_PACKET,packet.encode()))}
+                    .setAction(OverlayService.ACTION_SET_LOCAL_ZONES).putExtra(OverlayService.EXTRA_ZONE_PACKET,packet.encode()))},
+                remoteRead = { bitmap, done -> ocr?.raw(bitmap,done) ?: ui.post { done(null) }.let { Unit } },
+                remoteReady = { ocr?.ready() == true }
             ).also{automaticReader=it}
         }
         val now=SystemClock.elapsedRealtime()
@@ -390,6 +392,7 @@ class GameLingoScreenTranslationService : Service() {
                 if (active) ui.postDelayed(this, 350L)
                 return
             }
+            if (ocr?.unavailableTooLong() == true) { setSource("Chyba OCR"); stopSelf(); return }
             if (automaticCapture) {
                 automaticCaptureTick()
                 if (active) ui.postDelayed(this, GameLingoOCRCadence.automaticZones(GameLingoOCRConfig.mode, false))
@@ -410,7 +413,7 @@ class GameLingoScreenTranslationService : Service() {
                     sampleRequestedAt != 0L && now - sampleRequestedAt >= 1500L) cancelSample()
             } else watchdogState = "Pozastaveno"
             if (hintLastAt != 0L && SystemClock.elapsedRealtime()-hintLastAt > 1800L) clearHint()
-            if (!paused && !ocrBusy && !capturePending && wantFrame.get() == 0) {
+            if (!paused && !ocrBusy && !capturePending && wantFrame.get() == 0 && ocr?.ready() == true) {
                 val blueEnabled = dialogueEnabled || hintsEnabled
                 val now = SystemClock.elapsedRealtime()
                 val yellowReady = yellowEnabled && GameLingoOCRConfig.standaloneYellowReady(now - lastYellowSampleAt)
@@ -560,7 +563,7 @@ class GameLingoScreenTranslationService : Service() {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, images.surface, null, ui)
                 ?: throw IllegalStateException("VirtualDisplay nebyl vytvořen")
             displayState = "Vytvořen"
-            ocr = Ctecka().apply { cilovyJazyk = GameLingoLanguages.target(this@GameLingoScreenTranslationService) }
+            ocr = GameLingoTvOCRClient(this)
             startedAt = SystemClock.elapsedRealtime()
             currentPhases = phases
             translator = Prekladac(this, GameLingoLanguages.target(this), GameLingoLanguages.game(this))
@@ -702,17 +705,9 @@ class GameLingoScreenTranslationService : Service() {
     private fun followsSource() = GameLingoSourceLifetime.followsSource(
         GameLingoOCRConfig.fixedTiming(this), GameLingoOCRConfig.hideOnSourceGone(this), storyMode)
     private fun recoverCompletedOCRFailure() {
-        if (!active || ocrBusy) return
-        when(readerRecovery.failed()) {
-            1 -> {
-                val old=ocr; ocr=null
-                if (runCatching { old?.zavri() }.isFailure) { setSource("Chyba OCR"); stopSelf(); return }
-                ocr=runCatching { Ctecka().apply { cilovyJazyk=GameLingoLanguages.target(this@GameLingoScreenTranslationService) } }.getOrNull()
-                blueFrameGate.reset(); yellowFrameGate.reset()
-                if (ocr==null) { setSource("Chyba OCR"); stopSelf() }
-            }
-            2 -> { setSource("Chyba OCR"); stopSelf() }
-        }
+        // The worker has already released its frame or its process has died.
+        // Binding reconnects to a fresh worker without replacing MediaProjection.
+        if (active && ocr?.unavailableTooLong() == true) { setSource("Chyba OCR"); stopSelf() }
     }
     private fun process(cropped: Bitmap, fingerprint: Long) {
         val settled = !storyMode && !hintsEnabled && !diagnostic && blankFrames == 0 &&
@@ -757,7 +752,6 @@ class GameLingoScreenTranslationService : Service() {
                 cropped.recycle()
                 ui.post {
                     ocrBusy = false
-                    readerRecovery.success()
                     lastOcrMs = SystemClock.elapsedRealtime() - ocrStarted
                     phases.record("Dialog OCR", lastOcrMs)
                     if (!active || paused || blockedHome || ticket != epoch) return@post
@@ -985,7 +979,6 @@ class GameLingoScreenTranslationService : Service() {
                 cropped.recycle()
                 ui.post {
                     ocrBusy = false
-                    readerRecovery.success()
                     phases.record("Herní text OCR", SystemClock.elapsedRealtime() - started)
                     if (!active || paused || ticket != yellowEpoch) return@post
                     if (words.isEmpty() || (!yellowTextMode && selected < 0 && words != yellowCandidate)) {
@@ -1126,7 +1119,7 @@ class GameLingoScreenTranslationService : Service() {
         val stopForegroundResult = runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         if (foregroundState.startsWith("Aktivní")) foregroundState =
             if (stopForegroundResult.isSuccess) "Ukončena" else "Chyba při ukončení"
-        runCatching { ocr?.zavri() }; ocr=null
+        runCatching { ocr?.close() }; ocr=null
         runCatching { translator?.zavri() }; translator=null
         super.onDestroy()
     }

@@ -1846,6 +1846,27 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("watchdogState", capture)
         self.assertIn("processingOCR && now - ocrStartedAt >= 5", code(IOS/"GameLingoIOSApp.swift"))
 
+    def test_tv_hard_ocr_timeout_isolated_from_projection(self):
+        manifest = code(ROOT/"android/tv/app/src/main/AndroidManifest.xml")
+        worker = code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTvOCRWorker.kt")
+        self.assertIn('android:name=".GameLingoTvOCRWorker" android:exported="false" android:process=":ocr_worker"', manifest)
+        self.assertIn("watchdog.schedule", worker)
+        self.assertIn("completed.compareAndSet(false,true)", worker)
+        self.assertIn("Process.killProcess(Process.myPid())", worker)
+        self.assertIn('data.getInt("ownerPid")==Process.myPid()', worker)
+        self.assertIn("ParcelFileDescriptor.createReliablePipe()", worker)
+        self.assertIn("msg.sendingUid==Process.myUid()", worker)
+        self.assertIn("override fun onServiceDisconnected", worker)
+        self.assertIn("remote!=null && pending==null", worker)
+        for capture in (code(TOOLS/"GameLingoScreenTranslationService.kt"),
+                        code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoScreenTranslationService.kt")):
+            self.assertIn("ocr = GameLingoTvOCRClient(this)", capture)
+            self.assertIn("remoteReady = { ocr?.ready() == true }", capture)
+            self.assertIn("ocr?.unavailableTooLong() == true", capture)
+        automatic = code(TOOLS/"GameLingoAutomaticOCR.kt")
+        self.assertIn("if(remoteRead==null)", automatic)
+        self.assertIn("remote(bitmap,completed)", automatic)
+
     def test_native_windows_dependency_inventory_is_in_packaged_provenance(self):
         package = code(ROOT/"windows/package-native-test.ps1")
         self.assertIn("-p:NuGetAudit=true -p:NuGetAuditMode=all", package)
