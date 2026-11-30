@@ -764,7 +764,7 @@ jobs:
         run: |
           $exe = (Resolve-Path native-test-dist/GameLingo/GameLingo.Windows.exe).Path
           $process = Start-Process $exe -ArgumentList '--live-runtime-test' -WorkingDirectory $PWD -PassThru
-          if (!$process.WaitForExit(300000)) { $process.Kill(); throw 'Live runtime timeout' }
+          if (!$process.WaitForExit(1200000)) { $process.Kill(); throw 'Live runtime timeout' }
           if (Test-Path GameLingo-live-runtime.txt) { Get-Content GameLingo-live-runtime.txt }
           if ($process.ExitCode -ne 0) { throw "Live runtime test exit: $($process.ExitCode)" }
       - name: Upload tested development package

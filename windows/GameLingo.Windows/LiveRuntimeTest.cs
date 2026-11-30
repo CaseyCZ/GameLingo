@@ -31,7 +31,7 @@ public partial class MainWindow
         liveRuntimeTest=true;liveTraceEnabled=true;
         const string report="GameLingo-live-runtime.txt";
         File.WriteAllText(report,"Live Windows VM test: actual WPF window, real capture, OCR, existing translation providers, overlay and removal. Only two exact synthetic phrases may be sent.\n");
-        void Record(string line)=>File.AppendAllText(report,line+"\n");
+        void Record(string line){lock(LiveTraceLock)File.AppendAllText(report,line+"\n");}
         if(!hotkey){Record("BLOCKED: stop hotkey unavailable");return 2;}
         var label=new TextBlock{Text=FixtureText,FontSize=38,FontFamily=new FontFamily("Arial"),Foreground=Brushes.Black,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(10,36,10,0)};
         var fixture=new Window{Width=640,Height=300,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterScreen,Background=Brushes.White,Topmost=true,ShowInTaskbar=false,Content=label};
@@ -42,8 +42,10 @@ public partial class MainWindow
             var source=new CaptureSource("Synthetic test fixture",handle,"",(uint)Environment.ProcessId);
             if(source.Bounds().IsEmpty){Record("BLOCKED: synthetic desktop window has no bounds");return 2;}
             foreach(var scenario in new[]{
+                (Name:"Standard GDI / Tesseract",Gpu:false,Auto:false,Replace:false,Tess:true),
                 (Name:"Standard DXGI / separate output",Gpu:true,Auto:false,Replace:false,Tess:false),
                 (Name:"Standard DXGI / replacement",Gpu:true,Auto:false,Replace:true,Tess:false),
+                (Name:"Automatic DXGI / Windows OCR",Gpu:true,Auto:true,Replace:false,Tess:false),
                 (Name:"Automatic DXGI / Tesseract",Gpu:true,Auto:true,Replace:false,Tess:true)
             }){
                 string result="FAIL";Record("BEGIN "+scenario.Name);
@@ -73,12 +75,12 @@ public partial class MainWindow
                     Record(scenario.Name+": visible translation = "+visible+"; OCR observations="+diagnosticObservations+"; backend="+OcrState.Text);
                     // Static quest must stay visible beyond the standard stale timeout.
                     bool stable=true;watch.Restart();
-                    while(watch.Elapsed<TimeSpan.FromSeconds(7)){
+                    while(watch.Elapsed<TimeSpan.FromSeconds(30)){
                         if(session==null||!overlays.Any(o=>o.LiveTestVisibleText==visible)){stable=false;break;}
                         await Task.Delay(100);
                     }
                     if(!stable){Record(scenario.Name+": FAIL – static caption vanished or changed after "+watch.ElapsedMilliseconds+" ms; session="+(session!=null)+"; focus="+(Native.GetForegroundWindow()==handle)+"; status="+Status.Text+"; observations="+diagnosticObservations+"; OCR="+diagnosticOcrCalls);failures++;continue;}
-                    Record(scenario.Name+": PASS – static caption retained for 7 seconds");
+                    Record(scenario.Name+": PASS – static caption retained for 30 seconds");
                     label.Text=SecondFixtureText;watch.Restart();
                     string next="";
                     while(session!=null&&watch.Elapsed<TimeSpan.FromSeconds(30)){
@@ -93,7 +95,30 @@ public partial class MainWindow
                     if(session==null||overlays.Any(o=>!string.IsNullOrWhiteSpace(o.LiveTestVisibleText))){
                         Record(scenario.Name+": FAIL – source disappearance / running state");failures++;continue;
                     }
-                    result="PASS";Record(scenario.Name+": "+result+" – translated overlay appeared and disappeared with source");
+                    // Reappear and alternate source text twice, requiring a fresh correct overlay each time.
+                    bool cyclesOk=true;
+                    for(int cycle=0;cycle<2&&cyclesOk;cycle++){
+                        foreach(var expected in new[]{(Source:FixtureText,Needle:"poklad"),(Source:SecondFixtureText,Needle:"dveř")}){
+                            label.Text=expected.Source;watch.Restart();
+                            while(session!=null&&watch.Elapsed<TimeSpan.FromSeconds(30)&&
+                                  !overlays.Any(o=>o.LiveTestVisibleText.Contains(expected.Needle,StringComparison.OrdinalIgnoreCase)))await Task.Delay(100);
+                            if(session==null||!overlays.Any(o=>o.LiveTestVisibleText.Contains(expected.Needle,StringComparison.OrdinalIgnoreCase))){
+                                Record(scenario.Name+": FAIL – cycle "+cycle+" did not translate "+expected.Source);cyclesOk=false;break;
+                            }
+                            await Task.Delay(1000);
+                            if(session==null||!overlays.Any(o=>o.LiveTestVisibleText.Contains(expected.Needle,StringComparison.OrdinalIgnoreCase))){
+                                Record(scenario.Name+": FAIL – cycle "+cycle+" lost translation");cyclesOk=false;break;
+                            }
+                            label.Text="";watch.Restart();
+                            while(session!=null&&watch.Elapsed<TimeSpan.FromSeconds(10)&&overlays.Any(o=>!string.IsNullOrWhiteSpace(o.LiveTestVisibleText)))await Task.Delay(100);
+                            if(session==null||overlays.Any(o=>!string.IsNullOrWhiteSpace(o.LiveTestVisibleText))){
+                                Record(scenario.Name+": FAIL – cycle "+cycle+" did not clear");cyclesOk=false;break;
+                            }
+                            await Task.Delay(400);
+                        }
+                    }
+                    if(!cyclesOk){failures++;continue;}
+                    result="PASS";Record(scenario.Name+": "+result+" – 30s stable, change, disappearance and four reappearance cycles");
                 }catch(Exception ex){Record(scenario.Name+": FAIL – "+ex.GetType().Name+" "+ex.HResult.ToString("X8"));failures++;}
                 finally{
                     Stop();
