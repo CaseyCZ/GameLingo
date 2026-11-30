@@ -255,7 +255,30 @@ public partial class MainWindow : Window
         if(Display.SelectedItem==null)Status.Text=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach.");
     }
     private void RefreshClicked(object s,RoutedEventArgs e)=>RefreshSourcesList();
-    private void DisplayChanged(object s,SelectionChangedEventArgs e){if(ready&&Display.SelectedItem is CaptureSource source)Status.Text=T("Vybraný zdroj: ","Selected source: ","Vybraný zdroj: ")+source.Title;}
+    private void DisplayChanged(object s,SelectionChangedEventArgs e)
+    {
+        if(!ready)return;
+        if(Display.SelectedItem is CaptureSource source)
+            Status.Text=T("Vybraný zdroj: ","Selected source: ","Vybraný zdroj: ")+source.Title;
+        else Status.Text=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach.");
+    }
+    private void ReportUnavailableSource()=>Status.Text=T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný.");
+    private bool TryGetRegionSource(out CaptureSource source,out Rectangle bounds)
+    {
+        source=null!;bounds=Rectangle.Empty;
+        if(session!=null||updateSession!=null||AutoTile.IsChecked==true)return false;
+        if(ZoneList.SelectedIndex<0||ZoneList.SelectedIndex>=zones.Count){
+            Status.Text=T("Vyber oblast OCR.","Select an OCR region.","Vyber oblasť OCR.");
+            return false;
+        }
+        if(Display.SelectedItem is not CaptureSource selected){
+            Status.Text=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach.");
+            return false;
+        }
+        bounds=selected.Bounds();
+        if(bounds.IsEmpty||!Forms.SystemInformation.VirtualScreen.Contains(bounds)){ReportUnavailableSource();return false;}
+        source=selected;return true;
+    }
     private void RefreshProfiles(int index)
     {
         ProfileList.ItemsSource=null;ProfileList.ItemsSource=profiles;ProfileList.SelectedIndex=index;
@@ -381,27 +404,29 @@ public partial class MainWindow : Window
     private async void PickOutput(object s,RoutedEventArgs e)=>await Pick(false);
     private async Task Pick(bool input)
     {
-        if(session!=null||updateSession!=null||Display.SelectedItem is not CaptureSource source||ZoneList.SelectedIndex<0)return;
-        var index=ZoneList.SelectedIndex;var bounds=source.Bounds();if(bounds.IsEmpty)return;
+        if(!TryGetRegionSource(out var source,out var bounds))return;
+        var index=ZoneList.SelectedIndex;
         using var cts=new CancellationTokenSource();session=cts;
         Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;
         Hide();try{
             await Task.Delay(180,cts.Token);
-            if(source.Bounds()!=bounds)return;
+            if(source.Bounds()!=bounds){ReportUnavailableSource();return;}
             using var picker=new RegionPicker(bounds,T("Vyber oblast tažením · Esc = zrušit","Drag a region · Esc = Cancel","Vyber oblasť ťahaním · Esc = zrušiť"));regionDialog=picker;
-            if(picker.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested && !closing && source.Bounds()==bounds && picker.Selected is Region region){
+            if(picker.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested && !closing && picker.Selected is Region region){
+                if(source.Bounds()!=bounds){ReportUnavailableSource();return;}
                 zones[index]=input?zones[index] with{Input=region}:zones[index] with{Output=region};RefreshZones(index);
+                Status.Text=T("Oblast upravena. Ulož profil.","Region changed. Save your profile.","Oblasť upravená. Ulož profil.");
             }
         }catch(OperationCanceledException){}catch(Exception ex){if(!closing)Status.Text=LocalError(ex);}
         finally{regionDialog=null;session=null;if(!closing){Options.IsEnabled=true;StartButton.IsEnabled=true;StopButton.IsEnabled=false;ClearCache.IsEnabled=true;Restore();}}
     }
     private async void DetectClicked(object s,RoutedEventArgs e)
     {
-        if(session!=null||updateSession!=null||Display.SelectedItem is not CaptureSource source||ZoneList.SelectedIndex<0)return;
-        if(GameLanguage.SelectedItem is not string language)return;
+        if(!TryGetRegionSource(out var source,out var initial))return;
+        if(GameLanguage.SelectedItem is not string language){
+            Status.Text=T("Vyber jazyk rozpoznávání.","Select the recognition language.","Vyber jazyk rozpoznávania.");return;
+        }
         int index=ZoneList.SelectedIndex;bool useGpu=GpuCapture.IsChecked==true;
-        var initial=source.Bounds();
-        if(initial.IsEmpty||!Forms.SystemInformation.VirtualScreen.Contains(initial))return;
         if(MessageBox.Show(T("Zobraz ve hře původní titulky. GameLingo během několika sekund prohledá spodní polovinu vybraného zdroje pouze lokálně. Výsledek před uložením potvrdíš.",
             "Show original subtitles in the game. GameLingo will locally scan the lower half of the selected source for a few seconds. Confirm the result before saving.",
             "Zobraz v hre pôvodné titulky. GameLingo niekoľko sekúnd lokálne preskúma spodnú polovicu zdroja. Výsledok pred uložením potvrdíš."),
@@ -424,8 +449,8 @@ public partial class MainWindow : Window
                 return SubtitleDetector.Suggest(samples);
             },cts.Token);
             cts.Token.ThrowIfCancellationRequested();
+            if(source.Bounds()!=initial){ReportUnavailableSource();return;}
             if(candidate==null){Status.Text=T("Titulky nenalezeny. Zkus jinou scénu nebo ruční oblast.","No subtitle region found. Try another scene or select manually.","Titulky nenájdené. Skús inú scénu alebo ručnú oblasť.");return;}
-            if(source.Bounds()!=initial)return;
             var selectedZone=zones[index];
             var output=selectedZone.Output;
             if(!selectedZone.ReplaceOriginal&&zones.Any(z=>Overlap(candidate,z.EffectiveOutput))){
@@ -442,7 +467,8 @@ public partial class MainWindow : Window
             using var preview=new DetectionPreview(initial,Native.Pixels(initial,candidate),Native.Pixels(initial,proposed.EffectiveOutput),
                 T("Použít nalezenou oblast? Enter = ano, Esc = zrušit","Use detected region? Enter = accept, Esc = cancel","Použiť nájdenú oblasť? Enter = áno, Esc = zrušiť"));
             regionDialog=preview;
-            if(preview.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested && !closing && source.Bounds()==initial){
+            if(preview.ShowDialog()==Forms.DialogResult.OK && !cts.IsCancellationRequested && !closing){
+                if(source.Bounds()!=initial){ReportUnavailableSource();return;}
                 zones[index]=proposed;RefreshZones(index);
                 Status.Text=T("Oblast nalezena. Ulož profil.","Region found. Save your profile.","Oblasť nájdená. Ulož profil.");
             }
