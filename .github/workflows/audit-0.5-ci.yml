@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - Master
+      - test/mobile-runtime-0.5.14
     paths:
       - "ios/**"
       - "android/**"
@@ -76,7 +77,12 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_select_build_platforms.py' -v
       - name: Determine changed paths
         id: select
-        run: python3 tools/select_build_platforms.py
+        run: |
+          if [[ "$GITHUB_REF" == "refs/heads/test/mobile-runtime-0.5.14" ]]; then
+            printf 'ios=false\nandroid=false\ntv=false\nwindows=false\nall=false\nmobile=false\n' >> "$GITHUB_OUTPUT"
+          else
+            python3 tools/select_build_platforms.py
+          fi
 
   run_link:
     name: Record current build link
@@ -848,3 +854,72 @@ jobs:
             -f state="$state" -f context=gamelingo/audit-0.5 \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             -f description="Quick: $QUICK_RESULT; native: $NATIVE_RESULT"
+
+  virtual_android:
+    name: Virtual Android · ${{ matrix.target }}
+    if: github.ref_name == 'test/mobile-runtime-0.5.14'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: phone
+            asset: GameLingo-Android-v0.5.14-dev-TEST.apk
+            sha: b9cc3afcfcf0bf1af1940b5d4e9d23ff4cda72a90818344ea250d1db1f9d8728
+            package: cz.caseycz.gamelingo.mobile
+          - target: tv
+            asset: GameLingo-GoogleTV-v0.5.14-dev-TEST.apk
+            sha: 89e8b7c39d098505e474f8557f306565b06937e9f295175bebbad139ddc16823
+            package: cz.caseycz.gamelingo.tv
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact published APK and verify digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ matrix.asset }}
+          SHA: ${{ matrix.sha }}
+        run: |
+          mkdir -p virtual-evidence
+          gh release download 'v0.5.14-test-07521b6e-r46471702747' --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir virtual-evidence
+          echo "$SHA  virtual-evidence/$ASSET" | sha256sum -c -
+      - name: Boot emulator and exercise installed application
+        env:
+          TARGET: ${{ matrix.target }}
+          ASSET: ${{ matrix.asset }}
+          PACKAGE: ${{ matrix.package }}
+        run: bash tools/test_virtual_android.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: virtual-${{ matrix.target }}-evidence
+          path: |
+            virtual-evidence/*.txt
+            virtual-evidence/*.xml
+            virtual-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
+  virtual_ios:
+    name: Virtual iPhone · simulator launch
+    if: github.ref_name == 'test/mobile-runtime-0.5.14'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build native simulator variant and exercise launch
+        run: bash tools/test_virtual_ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: virtual-ios-evidence
+          path: virtual-ios-evidence/
+          if-no-files-found: warn
+          retention-days: 14
