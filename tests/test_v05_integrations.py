@@ -2262,6 +2262,25 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         for script in ("wire_mobile_update.py", "direct_tv_mode.py"):
             self.assertIn('GameLingoLanguages.ui(activity, "Zkontrolovat aktualizace")', code(TOOLS/script))
 
+    def test_windows_native_update_is_consented_and_retains_previous_on_start_failure(self):
+        ui = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
+        app = code(ROOT/"windows/GameLingo.Windows/App.xaml.cs")
+        handoff = code(ROOT/"windows/GameLingo.Windows/UpdateHandoff.cs")
+        update = ui.split("private async void UpdatesClicked", 1)[1].split("private async Task ActivateUpdate", 1)[0]
+        self.assertIn("MessageBoxImage.Warning,MessageBoxResult.No", update)
+        self.assertLess(update.index("WindowsNativeUpdateStage.PrepareAsync"), update.index("await ActivateUpdate"))
+        activate = ui.split("private async Task ActivateUpdate", 1)[1].split("private void WhatsNewClicked", 1)[0]
+        self.assertIn("UseShellExecute=true", activate)
+        self.assertLess(activate.index("await handoff.WaitForReady"), activate.index("UpdateHandoff.InstallShortcut"))
+        self.assertLess(activate.index("handoff.Accept()"), activate.index("Close()"))
+        self.assertIn("handoff.Abort()", activate)
+        self.assertIn("hotkey=Native.RegisterHotKey", activate)
+        self.assertIn("window.UpdateStartupHealthy", app)
+        self.assertIn("handoff.WaitForDecision", app)
+        self.assertIn("child.HasExited", handoff)
+        self.assertIn("File.Move(temp,link,true)", handoff)
+        self.assertNotIn("Unblock-File", ui + handoff)
+
     def test_native_update_requires_verified_apk_and_system_installer(self):
         for path in (TOOLS/"GameLingoTVUpdater.kt",
                      ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt",

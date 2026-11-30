@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace GameLingo.Core;
 
 /// <summary>Prepare a verified, separate native installation. Never modify the running
-/// directory, profiles, or launch unsigned code. Caller opens the folder after consent.</summary>
+/// directory or profiles. Execution is a separate, explicitly consented Windows shell handoff.</summary>
 public static class WindowsNativeUpdateStage
 {
     private const long MaxExpanded=1024L*1024*1024;

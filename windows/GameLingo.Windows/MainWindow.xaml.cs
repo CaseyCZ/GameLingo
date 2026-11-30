@@ -39,10 +39,12 @@ public partial class MainWindow : Window
     private static readonly string[] fg=["#FFFFFF","#FACC15","#67E8F9","#86EFAC"];
     private static readonly string[] bg=["#D9000000","#F0000000","#B51E293B","#00000000"];
     private readonly bool previewSmoke;
+    private bool updateCandidate;
     public MainWindow():this(false){}
-    internal MainWindow(bool previewSmoke)
+    internal MainWindow(bool previewSmoke,bool updateCandidate=false)
     {
         this.previewSmoke=previewSmoke;
+        this.updateCandidate=updateCandidate;
         diskCache=new PersistentTranslationCache(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","translation-cache.json"));
         InitializeComponent();
         VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · DEV";
@@ -76,9 +78,11 @@ public partial class MainWindow : Window
             tray.ContextMenuStrip=menu;
         };
         StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&tray!=null)Hide();};
-        Loaded+=async (_,_)=>{if(!previewSmoke&&!startupChecked){startupChecked=true;await CheckAtStartup();}};
+        Loaded+=async (_,_)=>{if(!previewSmoke&&!updateCandidate&&!startupChecked){startupChecked=true;await CheckAtStartup();}};
         Closing+=(_,_)=>{closing=true;startupUpdate?.Cancel();updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,1);if(tray!=null){tray.Visible=false;tray.Dispose();}};
     }
+    internal bool UpdateStartupHealthy=>IsLoaded&&IsVisible&&hotkey&&storageOk&&!closing;
+    internal void CompleteUpdateStartup(){updateCandidate=false;IsEnabled=true;Activate();}
     private void ShowPage(int index)
     {
         var pages=new FrameworkElement[]{Page0,Page1,Page2,Page3,Page4,Page5,Page6,Page7};
@@ -258,7 +262,7 @@ public partial class MainWindow : Window
         if(!ready||ProfileList.SelectedItem is not Profile p)return;
         active=p;
         ApplyProfileSettings(p);
-        if(!previewSmoke&&storageOk){try{store.Remember(p.Name);}catch(IOException){}catch(UnauthorizedAccessException){}}
+        if(!previewSmoke&&!updateCandidate&&storageOk){try{store.Remember(p.Name);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }
     private void ApplyProfileSettings(Profile p)
     {
@@ -612,14 +616,56 @@ public partial class MainWindow : Window
             var folder=await Task.Run(()=>WindowsNativeUpdateStage.PrepareAsync(update,file,Path.Combine(root,"Versions"),cts.Token),cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             Status.Text=T("Nová verze připravena. Původní instalace zůstala zachována.","New version prepared. Previous installation retained.","Nová verzia pripravená. Pôvodná inštalácia zostala zachovaná.");
-            if(MessageBox.Show(T("SHA-256 a obsah balíčku jsou ověřené, nikoli podpis vydavatele. Ukonči starou aplikaci a novou spusť ručně ze složky. Otevřít složku?",
-                "SHA-256 and package contents verified, not the publisher signature. Close the old app and start the new one manually from its folder. Open folder?",
-                "SHA-256 a obsah balíka sú overené, nie podpis vydavateľa. Ukonči starú aplikáciu a novú spusti ručne z priečinka. Otvoriť priečinok?"),
-                "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Information)==MessageBoxResult.Yes)
-                Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});
+            if(MessageBox.Show(T("SHA-256 a obsah balíčku jsou ověřené, ale testovací vydání nemá ověřený podpis vydavatele. Spustit novou verzi? Ochrana Windows zůstává aktivní. Při chybě zůstane otevřená původní verze.",
+                "SHA-256 and package contents verified, but this test release has no verified publisher signature. Start the new version? Windows protection remains active. If startup fails, the original version stays open.",
+                "SHA-256 a obsah balíka sú overené, ale testovacie vydanie nemá overený podpis vydavateľa. Spustiť novú verziu? Ochrana Windows zostáva aktívna. Pri chybe zostane otvorená pôvodná verzia."),
+                "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes)
+                await ActivateUpdate(folder,cts.Token);
+            else Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});
         }catch(OperationCanceledException){if(!closing)Status.Text=T("Aktualizace zrušena nebo vypršel čas.","Update cancelled or timed out.","Aktualizácia zrušená alebo vypršal čas.");}
         catch(Exception ex){if(!closing)Status.Text=T("Aktualizace selhala: ","Update failed: ","Aktualizácia zlyhala: ")+ex.GetType().Name;}
         finally{updateSession=null;if(!closing){Updates.IsEnabled=true;StartButton.IsEnabled=true;Options.IsEnabled=true;StopButton.IsEnabled=false;}}
+    }
+    private async Task ActivateUpdate(string folder,CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var handoff=new UpdateHandoff();
+        Process? child=null;
+        bool accepted=false,hadHotkey=hotkey;
+        try{
+            if(hotkey){
+                if(!Native.UnregisterHotKey(hwnd,1))throw new InvalidOperationException("Cannot release stop hotkey.");
+                hotkey=false;
+            }
+            var exe=Path.Combine(folder,"GameLingo.Windows.exe");
+            var start=new ProcessStartInfo(exe){UseShellExecute=true,WorkingDirectory=folder};
+            start.ArgumentList.Add("--update-handoff");
+            start.ArgumentList.Add(handoff.Id);
+            // Explicit consent above; ShellExecute preserves Windows trust prompts and Mark of the Web.
+            child=Process.Start(start)??throw new InvalidOperationException("Update process not started.");
+            Status.Text=T("Ověřuji spuštění nové verze…","Checking new version startup…","Overujem spustenie novej verzie…");
+            if(!await handoff.WaitForReady(child,token))throw new InvalidOperationException("Update startup check failed.");
+            token.ThrowIfCancellationRequested();
+            UpdateHandoff.InstallShortcut(exe);
+            handoff.Accept();
+            accepted=true;
+            Close();
+        }finally{
+            if(!accepted){
+                handoff.Abort();
+                // Only the specific child we launched may be stopped. Never terminate unrelated instances.
+                if(child!=null){
+                    try{
+                        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                        await child.WaitForExitAsync(timeout.Token);
+                    }catch(OperationCanceledException){
+                        try{if(!child.HasExited)child.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+                    }catch(InvalidOperationException){}
+                }
+                if(hadHotkey&&!closing&&!hotkey)hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
+            }
+            child?.Dispose();
+        }
     }
     private void WhatsNewClicked(object s,RoutedEventArgs e)
     {

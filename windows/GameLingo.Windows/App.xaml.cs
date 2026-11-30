@@ -3,15 +3,19 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
+using System.Threading.Tasks;
 namespace GameLingo.Windows;
 public partial class App : Application
 {
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         bool smoke=e.Args.Contains("--ui-smoke-test");
+        bool candidate=e.Args.Contains("--update-handoff");
         try{
-            var window=new MainWindow(smoke);
+            if(candidate&&(smoke||e.Args.Length!=2||e.Args[0]!="--update-handoff")){Shutdown(1);return;}
+            using var handoff=candidate?new UpdateHandoff(e.Args[1]):null;
+            var window=new MainWindow(smoke,candidate);
             MainWindow=window;
             if(smoke){
                 ShutdownMode=ShutdownMode.OnExplicitShutdown;
@@ -21,10 +25,19 @@ public partial class App : Application
                     try{window.RunUiSmoke(Path.GetFullPath("GameLingo-UI.png"));window.Close();Shutdown(0);}
                     catch(Exception ex){File.WriteAllText("GameLingo-UI-error.txt",ex.ToString());Shutdown(1);}
                 },DispatcherPriority.ApplicationIdle);
+            }else if(handoff!=null){
+                // No capture, profile edits or another update while the old process owns the transaction.
+                window.IsEnabled=false;
+                window.Show();
+                await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+                if(!window.UpdateStartupHealthy){window.Close();return;}
+                handoff.Ready();
+                if(!await Task.Run(handoff.WaitForDecision)){window.Close();return;}
+                window.CompleteUpdateStartup();
             }else window.Show();
         }catch(Exception ex){
             if(smoke)File.WriteAllText("GameLingo-UI-error.txt",ex.ToString());
-            else MessageBox.Show(ex.Message,"GameLingo");
+            else if(!candidate)MessageBox.Show(ex.Message,"GameLingo");
             Shutdown(1);
         }
     }
