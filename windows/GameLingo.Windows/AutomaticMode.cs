@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using GameLingo.Core;
+using Forms=System.Windows.Forms;
+
+namespace GameLingo.Windows;
+
+public partial class MainWindow
+{
+    private void ModeChanged(object sender,RoutedEventArgs e)
+    {
+        if(!ready)return;
+        bool enabled=AutoTile.IsChecked==true;
+        FastTile.IsEnabled=enabled;StableTile.IsEnabled=enabled;CompareSimilar.IsEnabled=enabled;
+        if(!enabled)BalancedTile.IsChecked=true;
+    }
+
+    private static ScreenRect ScreenBounds(Rectangle r)=>new(r.X,r.Y,r.Width,r.Height);
+    private static Rectangle PixelBounds(ScreenRect r)=>new(r.X,r.Y,r.Width,r.Height);
+
+    // OCR geometry is mapped back to physical screen pixels, including negative monitor origins.
+    private static IReadOnlyList<PositionedText> ReadPositioned(WindowsOcr engine,Bitmap original,ScreenRect screen)
+    {
+        double scale=Math.Min(1.0,(double)global::Windows.Media.Ocr.OcrEngine.MaxImageDimension/Math.Max(original.Width,original.Height));
+        using var resized=scale<1?new Bitmap(original,Math.Max(1,(int)(original.Width*scale)),Math.Max(1,(int)(original.Height*scale))):null;
+        var image=resized??original;
+        var result=new List<PositionedText>();
+        foreach(var line in engine.Read(image).Lines){
+            if(line.Words.Count==0)continue;
+            var text=Regex.Replace(line.Text.Trim(),@"\s+"," ");
+            int left=Math.Max(0,(int)Math.Floor(line.Words.Min(w=>w.BoundingRect.X)*original.Width/image.Width)-2);
+            int top=Math.Max(0,(int)Math.Floor(line.Words.Min(w=>w.BoundingRect.Y)*original.Height/image.Height)-2);
+            int right=Math.Min(original.Width,(int)Math.Ceiling(line.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width)*original.Width/image.Width)+2);
+            int bottom=Math.Min(original.Height,(int)Math.Ceiling(line.Words.Max(w=>w.BoundingRect.Y+w.BoundingRect.Height)*original.Height/image.Height)+2);
+            if(right-left<8||bottom-top<8)continue;
+            result.Add(new(new ScreenRect(screen.X+left,screen.Y+top,right-left,bottom-top),text));
+        }
+        return TextPlacement.Select(result,screen);
+    }
+
+    // One capture worker and one network request at a time. No wall-clock expiry of confirmed text.
+    private async Task RunAutomatic(CaptureSource source,Profile profile,AutomaticOcrStability stability,bool compare,CancellationToken token)
+    {
+        var engine=WindowsOcr.TryCreate(profile.Source)??throw new InvalidOperationException(T("Nainstaluj jazyk Windows OCR pro automatický režim.","Install the Windows OCR language for automatic mode.","Nainštaluj jazyk Windows OCR pre automatický režim."));
+        var initial=source.Bounds();
+        if(!ScreenBounds(initial).ValidPositioned||!Forms.SystemInformation.VirtualScreen.Contains(initial))throw new InvalidOperationException("Invalid automatic capture source.");
+        using var gpu=new DesktopGpuCapture(initial);
+        using var translator=new GoogleTranslator();
+        var tracker=new AutomaticPlacementTracker(stability,compare);
+        var book=new AutomaticTranslationBook(profile.Cache);
+        var pacing=new AutomaticRuntimePolicy(stability);
+        var clock=Stopwatch.StartNew();
+        var visible=new Dictionary<PositionedText,(Overlay Window,string Value)>(ReferenceEqualityComparer.Instance);
+        Task<string>? pending=null;
+        PositionedText? requested=null;
+        Rectangle previous=Rectangle.Empty;
+        bool IsValid(Rectangle r)=>!r.IsEmpty&&source.Bounds()==r&&(source.Handle==0||Native.GetForegroundWindow()==source.Handle);
+        void ClearVisible(){
+            Dispatcher.Invoke(()=>{
+                foreach(var entry in visible.Values){entry.Window.Close();overlays.Remove(entry.Window);}
+                visible.Clear();
+            });
+        }
+        void Reset(){
+            ClearVisible();tracker=new(stability,compare);book.ClearLive();gpu.ResetFrame();previous=Rectangle.Empty;
+        }
+        Dispatcher.Invoke(()=>{
+            CaptureState.Text="DXGI / D3D11";OcrState.Text="Windows OCR";TranslationState.Text=T("Spuštěno","Running","Spustené");
+            Status.Text=T("Automatický režim běží.","Automatic mode running.","Automatický režim beží.");
+            if(tray!=null)tray.Text="GameLingo · Automatic";
+        });
+        try{
+            while(!token.IsCancellationRequested){
+                long started=clock.ElapsedMilliseconds;
+                var bounds=source.Bounds();
+                if(bounds.IsEmpty)break;
+                if(!IsValid(bounds)||!Forms.SystemInformation.VirtualScreen.Contains(bounds)){
+                    if(previous!=Rectangle.Empty)Reset();
+                    await Task.Delay(250,token);continue;
+                }
+                if(bounds!=previous){Reset();previous=bounds;}
+                using var frame=gpu.Read(bounds);
+                token.ThrowIfCancellationRequested();
+                if(frame==null||!IsValid(bounds)){
+                    Reset();await Task.Delay(250,token);continue;
+                }
+                var screen=ScreenBounds(bounds);
+                var detected=ReadPositioned(engine,frame,screen);
+                token.ThrowIfCancellationRequested();
+                if(!IsValid(bounds)){Reset();continue;}
+                // Fail closed if translated overlay text ever re-enters the OCR stream.
+                if(detected.Any(line=>visible.Any(v=>v.Key.Bounds.Overlaps(line.Bounds)&&
+                    string.Equals(line.Text,Regex.Replace(v.Value.Value.Trim(),@"\s+"," "),StringComparison.OrdinalIgnoreCase)&&
+                    !string.Equals(line.Text,v.Key.Text,StringComparison.OrdinalIgnoreCase))))
+                    throw new InvalidOperationException(T("OCR zachytil vlastní překlad. Automatický režim zastaven.","OCR detected its own translation. Automatic mode stopped.","OCR zachytil vlastný preklad. Automatický režim zastavený."));
+                var stable=tracker.Observe(detected,clock.ElapsedMilliseconds);
+                var observed=tracker.Observed;
+                book.Update(stable,observed);
+                bool changed=false;
+                if(pending is {IsCompleted:true}){
+                    try{
+                        var translated=await pending;
+                        if(requested!=null)changed=book.Complete(requested,profile.ApplyGlossary(requested.Text,translated));
+                    }catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+                    catch(Exception){/* Provider retry policy controls cooldown; never display an invalid result. */}
+                    finally{pending=null;requested=null;}
+                }
+                if(pending==null&&translator.CanRequest&&(requested=book.Next())!=null)
+                    pending=translator.TranslateAsync(requested.Text,profile.Source,profile.Target,token);
+                var wanted=new HashSet<PositionedText>(stable.Where(x=>book.TryGet(x,out var value)&&value!=x.Text),ReferenceEqualityComparer.Instance);
+                var updates=new Dictionary<PositionedText,(ScreenRect Bounds,BackgroundPatch Patch,string Value)>(ReferenceEqualityComparer.Instance);
+                foreach(var key in observed){
+                    if(!wanted.Contains(key)||!book.TryGet(key,out var value))continue;
+                    var area=BackgroundReconstruction.Expand(key.Bounds,screen,stable.Where(x=>!ReferenceEquals(x,key)).Select(x=>x.Bounds));
+                    var patch=BackgroundReconstruction.Build(area,key.Bounds,screen,(x,y)=>frame.GetPixel(x-screen.X,y-screen.Y).ToArgb(),true);
+                    updates[key]=(area,patch,value);
+                }
+                Dispatcher.Invoke(()=>{
+                    if(token.IsCancellationRequested||closing)return;
+                    if(!IsValid(bounds)){foreach(var entry in visible.Values)entry.Window.Render("",Rectangle.Empty);return;}
+                    foreach(var key in visible.Keys.Where(k=>!wanted.Contains(k)).ToArray()){
+                        var old=visible[key].Window;old.Close();overlays.Remove(old);visible.Remove(key);
+                    }
+                    foreach(var entry in updates){
+                        if(!visible.TryGetValue(entry.Key,out var existing)){
+                            var window=new Overlay(profile,true,true){Width=1,Height=1};
+                            overlays.Add(window);window.Show();
+                            if(!window.ExcludedFromCapture){window.Close();overlays.Remove(window);throw new InvalidOperationException("Windows cannot exclude automatic overlay from capture.");}
+                            existing=(window,entry.Value.Value);visible[entry.Key]=existing;
+                        }
+                        existing.Window.RenderAutomatic(entry.Value.Value,PixelBounds(entry.Value.Bounds),entry.Value.Patch);
+                    }
+                });
+                await Task.Delay(pacing.DelayMs(clock.ElapsedMilliseconds-started,changed),token);
+            }
+        }finally{
+            if(pending!=null){try{await pending;}catch(Exception){}}
+            ClearVisible();
+        }
+    }
+}

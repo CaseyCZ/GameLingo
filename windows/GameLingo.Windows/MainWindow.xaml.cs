@@ -52,6 +52,7 @@ public partial class MainWindow : Window
         GameLanguage.ItemsSource=Profile.Sources;TargetLanguage.ItemsSource=Profile.Targets;
         ForegroundChoice.ItemsSource=fg;BackgroundChoice.ItemsSource=bg;
         ready=true;
+        ModeChanged(this,new RoutedEventArgs());
         RefreshSourcesList(); RefreshProfiles(0);
         ApplyLanguage();ShowPage(0);
         LocalizeLanguageChoices();
@@ -124,8 +125,11 @@ public partial class MainWindow : Window
         }
         if(StatusTiles.Children.Count!=4||RightPanel.Children.Count!=4)
             throw new InvalidOperationException("Dashboard must contain four status and four settings cards");
-        if(StandardTile.IsChecked!=true||AutoTile.IsEnabled||FastTile.IsEnabled||StableTile.IsEnabled)
-            throw new InvalidOperationException("Unimplemented dashboard mode or speed enabled");
+        AutoTile.IsChecked=true;UpdateLayout();
+        if(!FastTile.IsEnabled||!StableTile.IsEnabled||!CompareSimilar.IsEnabled)throw new InvalidOperationException("Automatic mode options disabled");
+        StandardTile.IsChecked=true;UpdateLayout();
+        if(FastTile.IsEnabled||StableTile.IsEnabled||CompareSimilar.IsEnabled||StandardTile.IsChecked!=true)throw new InvalidOperationException("Automatic options leaked into standard mode");
+        AutoTile.IsChecked=true;BalancedTile.IsChecked=true;UpdateLayout();
         if(LaunchCaption.Text!="Spustit překlad"||GameLabel.Text!="Rozpoznávat")throw new InvalidOperationException("Czech preview label regression");
         if(DesignSurface.ActualWidth!=1648||DesignSurface.ActualHeight!=928||StartButton.ActualWidth<400)
             throw new InvalidOperationException("Unexpected dashboard layout");
@@ -333,7 +337,9 @@ public partial class MainWindow : Window
     private async void StartClicked(object s,RoutedEventArgs e)
     {
         if(previewSmoke||session!=null||updateSession!=null)return;
-        if(StandardTile.IsChecked!=true){Status.Text=T("Zvol standardní režim.","Choose standard mode.","Zvoľ štandardný režim.");return;}
+        bool automatic=AutoTile.IsChecked==true;
+        var stability=FastTile.IsChecked==true?AutomaticOcrStability.Fast:StableTile.IsChecked==true?AutomaticOcrStability.Stable:AutomaticOcrStability.Balanced;
+        bool compare=CompareSimilar.IsChecked==true;
         if(!hotkey){Status.Text=T("Klávesová zkratka je obsazená.","Stop hotkey unavailable.","Klávesová skratka je obsadená.");return;}
         if(Consent.IsChecked!=true){Status.Text=T("Povol online překlad v Nastavení.","Allow online translation in Settings.","Povoľ online preklad v Nastaveniach.");return;}
         if(Display.SelectedItem is not CaptureSource source){Status.Text=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach.");return;}
@@ -341,18 +347,21 @@ public partial class MainWindow : Window
         try{
             p=Current();
             if(source.Bounds().IsEmpty)throw new InvalidOperationException("Capture source unavailable.");
-            if(!RegionLayout.Compatible(p.Zones,p.GpuCapture))throw new InvalidOperationException(T("Zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU snímání.","Zones must not overlap. Replacing original text requires GPU capture.","Zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU snímanie."));
+            if(automatic&&!p.GpuCapture)throw new InvalidOperationException(T("Automatický režim vyžaduje GPU snímání.","Automatic mode requires GPU capture.","Automatický režim vyžaduje GPU snímanie."));
+            if(!automatic&&!RegionLayout.Compatible(p.Zones,p.GpuCapture))throw new InvalidOperationException(T("Zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU snímání.","Zones must not overlap. Replacing original text requires GPU capture.","Zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU snímanie."));
         }catch(Exception ex){Status.Text=ex.Message;return;}
+        if(automatic&&MessageBox.Show(T("Automatický režim čte celý vybraný zdroj. Rozpoznaný text může být odeslán Googlu. Nezobrazuj citlivý obsah. Pokračovat?","Automatic mode reads the entire selected source. Recognized text may be sent to Google. Do not show sensitive content. Continue?","Automatický režim číta celý vybraný zdroj. Rozpoznaný text môže byť odoslaný Googlu. Nezobrazuj citlivý obsah. Pokračovať?"),"GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         if(!p.Cache)memory.Clear();
         CaptureState.Text=T("Spouští se","Starting","Spúšťa sa");OcrState.Text=T("Spouští se","Starting","Spúšťa sa");TranslationState.Text=T("Spouští se","Starting","Spúšťa sa");
-        Status.Text=T("Spouštím standardní režim…","Starting standard mode…","Spúšťam štandardný režim…");
+        Status.Text=automatic?T("Spouštím automatický režim…","Starting automatic mode…","Spúšťam automatický režim…"):T("Spouštím standardní režim…","Starting standard mode…","Spúšťam štandardný režim…");
         var cts=new CancellationTokenSource();session=cts;
         Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;
         try{
-            foreach(var zone in p.Zones){var overlay=new Overlay(p,zone.ReplaceOriginal);overlay.Width=1;overlay.Height=1;overlays.Add(overlay);overlay.Show();if(zone.ReplaceOriginal&&!overlay.ExcludedFromCapture)throw new InvalidOperationException(T("Windows nedokáže vyloučit překryv ze snímání. Použij samostatný výstup.","Windows cannot exclude the overlay from capture. Use separate output.","Windows nedokáže vylúčiť prekrytie zo snímania. Použi samostatný výstup."));}
+            if(!automatic)foreach(var zone in p.Zones){var overlay=new Overlay(p,zone.ReplaceOriginal);overlay.Width=1;overlay.Height=1;overlays.Add(overlay);overlay.Show();if(zone.ReplaceOriginal&&!overlay.ExcludedFromCapture)throw new InvalidOperationException(T("Windows nedokáže vyloučit překryv ze snímání. Použij samostatný výstup.","Windows cannot exclude the overlay from capture. Use separate output.","Windows nedokáže vylúčiť prekrytie zo snímania. Použi samostatný výstup."));}
             Hide();
             await Task.Delay(200,cts.Token);
-            await Task.Run(()=>Run(source,p,cts.Token),cts.Token);
+            if(automatic)await Task.Run(()=>RunAutomatic(source,p,stability,compare,cts.Token),cts.Token);
+            else await Task.Run(()=>Run(source,p,cts.Token),cts.Token);
             if(!closing)Status.Text=T("Překlad ukončen.","Translation ended.","Preklad ukončený.");
         }catch(OperationCanceledException){if(!closing)Status.Text=T("Překlad zastaven.","Translation stopped.","Preklad zastavený.");}catch(Exception ex){Status.Text=T("Překlad zastaven: ","Translation stopped: ","Preklad zastavený: ")+ex.GetType().Name+" · "+ex.Message;}
         finally{

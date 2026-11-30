@@ -17,6 +17,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Test Windows core (including automatic placement and reconstruction)
+        shell: pwsh
+        run: dotnet run --project windows/GameLingo.Tests/GameLingo.Tests.csproj -c Release
       - name: Build standalone WPF application
         shell: pwsh
         run: |
