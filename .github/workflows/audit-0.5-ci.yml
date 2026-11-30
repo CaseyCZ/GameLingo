@@ -6,6 +6,7 @@ on:
     branches:
       - Master
       - fix/ps-16kb
+      - 'test/**'
     paths:
       - "ios/**"
       - "android/**"
@@ -47,7 +48,7 @@ on:
 
 # Preserve the original workflow identity and versionCode run-number sequence.
 # Master pushes build affected platforms; working branches use manual dispatch after batching fixes.
-# Shared changes and explicit all builds validate all four.
+# Explicit test/* candidate branches and shared changes validate all four.
 # PRs retain read-only regression checks and native Windows tests; signing is restricted to trusted pushes/dispatch.
 concurrency:
   group: gamelingo-audit-${{ github.run_id }}-${{ github.run_attempt }}

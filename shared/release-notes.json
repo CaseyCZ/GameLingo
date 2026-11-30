@@ -219,5 +219,67 @@
         "Testovací ZIP x64 obsahuje celý priečinok s runtime; automatické aktualizácie sú vypnuté. Fyzické testy zostávajú."
       ]
     }
+  },
+  "0.5.14": {
+    "cs": {
+      "common": [
+        "Opravy ukládání profilů, obnovení nastavení a ochrany původních dat.",
+        "Stabilnější OCR, omezení zastaralých překladů a reakce na výpadky překladačů.",
+        "Společný vývojový kandidát pro čtyři platformy; fyzická akceptace ještě zbývá."
+      ],
+      "ios": [
+        "Opravené ovládání během překladu a časový limit jednorázového odeslání do TV."
+      ],
+      "android": [
+        "Obnovení rozpracované instalace APK, přímý přístup k novinkám a odolnější ověřování TV."
+      ],
+      "tv": [
+        "Opravy oprávnění překryvu, režimu OCR, instalace APK a ukončení neodpovídajícího OCR."
+      ],
+      "windows": [
+        "Nativní x64 ZIP, obnovení výchozího nastavení a ochrana profilů.",
+        "Omezení opakovaného kopírování obrazu a evidence NuGet závislostí. Aktualizátor zůstává vypnutý."
+      ]
+    },
+    "en": {
+      "common": [
+        "Profile saving, restoring defaults and protection of existing data.",
+        "Improved OCR stability, bounded stale translations and handling of provider outages.",
+        "Shared development candidate for four platforms; physical acceptance remains outstanding."
+      ],
+      "ios": [
+        "Fixed controls during translation and bounded one-shot TV sends."
+      ],
+      "android": [
+        "Resume pending APK installation, direct access to release notes and more resilient TV verification."
+      ],
+      "tv": [
+        "Overlay permission, OCR mode, APK installation and stalled OCR shutdown fixes."
+      ],
+      "windows": [
+        "Native x64 ZIP, restore defaults and profile protection.",
+        "Reduced repeated frame readback and NuGet dependency inventory. The updater remains disabled."
+      ]
+    },
+    "sk": {
+      "common": [
+        "Opravy ukladania profilov, obnovenia nastavení a ochrany pôvodných údajov.",
+        "Stabilnejšie OCR, obmedzenie zastaraných prekladov a reakcia na výpadky prekladačov.",
+        "Spoločný vývojový kandidát pre štyri platformy; fyzická akceptácia ešte zostáva."
+      ],
+      "ios": [
+        "Opravené ovládanie počas prekladu a časový limit jednorazového odoslania do TV."
+      ],
+      "android": [
+        "Obnovenie rozpracovanej inštalácie APK, priamy prístup k novinkám a odolnejšie overovanie TV."
+      ],
+      "tv": [
+        "Opravy oprávnení prekrytia, režimu OCR, inštalácie APK a ukončenia neodpovedajúceho OCR."
+      ],
+      "windows": [
+        "Natívny x64 ZIP, obnovenie predvolených nastavení a ochrana profilov.",
+        "Obmedzenie opakovaného kopírovania obrazu a evidencia NuGet závislostí. Aktualizátor zostáva vypnutý."
+      ]
+    }
   }
 }
