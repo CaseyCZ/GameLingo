@@ -26,6 +26,9 @@ public partial class MainWindow : Window
     private readonly List<Overlay> overlays=[];
     private CancellationTokenSource? session;
     private CancellationTokenSource? updateSession;
+    private CancellationTokenSource? startupUpdate;
+    private WindowsUpdate? availableUpdate;
+    private bool startupChecked;
     private Forms.NotifyIcon? tray;
     private Forms.Form? regionDialog;
     private nint hwnd;
@@ -71,7 +74,8 @@ public partial class MainWindow : Window
             tray.ContextMenuStrip=menu;
         };
         StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&tray!=null)Hide();};
-        Closing+=(_,_)=>{closing=true;updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,1);if(tray!=null){tray.Visible=false;tray.Dispose();}};
+        Loaded+=async (_,_)=>{if(!previewSmoke&&!startupChecked){startupChecked=true;await CheckAtStartup();}};
+        Closing+=(_,_)=>{closing=true;startupUpdate?.Cancel();updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,1);if(tray!=null){tray.Visible=false;tray.Dispose();}};
     }
     private void ShowPage(int index)
     {
@@ -226,7 +230,7 @@ public partial class MainWindow : Window
         ConsentText.Text=T("Povolím odesílat OCR text a jazyky službě Google přes HTTPS. Nesnímej citlivý obsah.","Allow OCR text and language codes to be sent to Google over HTTPS. Avoid sensitive content.","Povolím odosielať OCR text a jazyky službe Google cez HTTPS. Nesnímaj citlivý obsah.");
         CaptureState.Text=T("Zastaveno","Stopped","Zastavené");OcrState.Text=T("Neaktivní","Inactive","Neaktívne");TranslationState.Text=T("Zastaveno","Stopped","Zastavené");StatusHeading.Text=T("Stav","Status","Stav");
         LaunchCaption.Text=T("Spustit překlad","Start translation","Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");HeaderStop.Content=StopButton.Content;
-        ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");Updates.Content=T("Zkontrolovat aktualizace","Check for updates","Skontrolovať aktualizácie");
+        ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");UpdateButtonCaption();
         WhatsNew.Content=T("Co je nového","What’s new","Čo je nové");
         ReleasesButton.Content=T("Historie vydání","Release history","História vydaní");
         Help.Text=T("Ctrl+Alt+F8 zastaví překlad. Používej okno nebo borderless fullscreen. Samostatné zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU.","Ctrl+Alt+F8 stops translation. Use windowed or borderless fullscreen. Separate regions must not overlap. Replacing original text requires GPU capture.","Ctrl+Alt+F8 zastaví preklad. Použi okno alebo borderless fullscreen. Samostatné zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU.");
@@ -548,36 +552,68 @@ public partial class MainWindow : Window
     private void Stop(){updateSession?.Cancel();session?.Cancel();if(regionDialog is {IsDisposed:false} dialog){dialog.DialogResult=Forms.DialogResult.Cancel;dialog.Close();}foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
     private void StopClicked(object s,RoutedEventArgs e)=>Stop();
     private void ClearClicked(object s,RoutedEventArgs e){if(session!=null||updateSession!=null)return;memory.Clear();RefreshCacheCaption();Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
+    private static Version CurrentVersion()
+    {
+        var assembly=typeof(MainWindow).Assembly.GetName().Version??new Version(0,0,0);
+        return new Version(assembly.Major,assembly.Minor,Math.Max(0,assembly.Build));
+    }
+    private void UpdateButtonCaption()
+    {
+        Updates.Content=availableUpdate is { } update
+            ?T("Aktualizace dostupná: ","Update available: ","Aktualizácia dostupná: ")+update.Version.ToString(3)
+            :T("Zkontrolovat aktualizace","Check for updates","Skontrolovať aktualizácie");
+    }
+    private async Task CheckAtStartup()
+    {
+        using var cts=new CancellationTokenSource();
+        startupUpdate=cts;
+        try{
+            using var updater=new WindowsUpdater();
+            var update=await updater.CheckNativeAsync(CurrentVersion(),cts.Token);
+            if(closing||cts.IsCancellationRequested||startupUpdate!=cts)return;
+            availableUpdate=update;UpdateButtonCaption();
+            if(update!=null&&session==null&&updateSession==null&&IsVisible&&IsActive){
+                if(MessageBox.Show(T("Je dostupná nová testovací verze "+update.Version+". Otevřít aktualizace?",
+                    "A new test version "+update.Version+" is available. Open updates?",
+                    "Je dostupná nová testovacia verzia "+update.Version+". Otvoriť aktualizácie?"),
+                    "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Information)==MessageBoxResult.Yes)Nav6.IsChecked=true;
+            }
+        }catch(Exception){/* Startup check is best effort; manual retry remains available. */}
+        finally{if(startupUpdate==cts)startupUpdate=null;}
+    }
     private async void UpdatesClicked(object s,RoutedEventArgs e)
     {
-        if(!Updates.IsEnabled||session!=null||updateSession!=null)return;
+        if(previewSmoke||closing||!Updates.IsEnabled||session!=null||updateSession!=null)return;
+        startupUpdate?.Cancel();
         using var cts=new CancellationTokenSource();updateSession=cts;
         Updates.IsEnabled=false;StartButton.IsEnabled=false;Options.IsEnabled=false;StopButton.IsEnabled=true;
         try{
-            var assembly=typeof(MainWindow).Assembly.GetName().Version??new Version(0,0,0);
-            var current=new Version(assembly.Major,assembly.Minor,Math.Max(0,assembly.Build));
             Status.Text=T("Hledám aktualizace…","Checking for updates…","Hľadám aktualizácie…");
             using var updater=new WindowsUpdater();
-            var update=await updater.CheckAsync(current,cts.Token);
+            var update=await updater.CheckNativeAsync(CurrentVersion(),cts.Token);
             cts.Token.ThrowIfCancellationRequested();
+            availableUpdate=update;UpdateButtonCaption();
             if(update==null){
                 Status.Text=T("Novější ověřitelná Windows verze není dostupná.","No newer verifiable Windows release available.","Novšia overiteľná verzia Windows nie je dostupná.");
                 return;
             }
-            if(MessageBox.Show(T("Nová verze "+update.Version+". Stáhnout instalátor? Vydání je testovací a instalátor může být nepodepsaný.",
-                "New version "+update.Version+". Download installer? This is a test release and the installer may be unsigned.",
-                "Nová verzia "+update.Version+". Stiahnuť inštalátor? Vydanie je testovacie a inštalátor môže byť nepodpísaný."),
+            if(MessageBox.Show(T("Nová verze "+update.Version+". Stáhnout a připravit vedle stávající instalace? Testovací vydání není podepsané.",
+                "New version "+update.Version+". Download and prepare alongside the current installation? This test release is unsigned.",
+                "Nová verzia "+update.Version+". Stiahnuť a pripraviť vedľa súčasnej inštalácie? Testovacie vydanie nie je podpísané."),
                 "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
             cts.Token.ThrowIfCancellationRequested();
+            var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows");
             var progress=new Progress<int>(percent=>{if(!closing&&updateSession==cts)Status.Text=T("Stahuji: ","Downloading: ","Sťahujem: ")+percent+" %";});
-            var file=await updater.DownloadAsync(update,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","Updates"),progress,cts.Token);
+            var file=await updater.DownloadAsync(update,Path.Combine(root,"Updates"),progress,cts.Token);
+            Status.Text=T("Ověřuji a připravuji novou verzi…","Verifying and preparing new version…","Overujem a pripravujem novú verziu…");
+            var folder=await Task.Run(()=>WindowsNativeUpdateStage.PrepareAsync(update,file,Path.Combine(root,"Versions"),cts.Token),cts.Token);
             cts.Token.ThrowIfCancellationRequested();
-            Status.Text=T("Staženo, SHA-256 ověřeno. Instalaci spusť ručně.","Downloaded; SHA-256 verified. Run the installer manually.","Stiahnuté, SHA-256 overené. Inštaláciu spusti ručne.");
-            if(MessageBox.Show(T("Integrita souboru ověřena. Podpis vydavatele tím není potvrzen. Otevřít složku instalátoru?",
-                "File integrity verified. This does not verify the publisher signature. Open installer folder?",
-                "Integrita súboru overená. Podpis vydavateľa tým nie je potvrdený. Otvoriť priečinok inštalátora?"),
+            Status.Text=T("Nová verze připravena. Původní instalace zůstala zachována.","New version prepared. Previous installation retained.","Nová verzia pripravená. Pôvodná inštalácia zostala zachovaná.");
+            if(MessageBox.Show(T("SHA-256 a obsah balíčku jsou ověřené, nikoli podpis vydavatele. Ukonči starou aplikaci a novou spusť ručně ze složky. Otevřít složku?",
+                "SHA-256 and package contents verified, not the publisher signature. Close the old app and start the new one manually from its folder. Open folder?",
+                "SHA-256 a obsah balíka sú overené, nie podpis vydavateľa. Ukonči starú aplikáciu a novú spusti ručne z priečinka. Otvoriť priečinok?"),
                 "GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Information)==MessageBoxResult.Yes)
-                Process.Start(new ProcessStartInfo(Path.GetDirectoryName(file)!){UseShellExecute=true});
+                Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});
         }catch(OperationCanceledException){if(!closing)Status.Text=T("Aktualizace zrušena nebo vypršel čas.","Update cancelled or timed out.","Aktualizácia zrušená alebo vypršal čas.");}
         catch(Exception ex){if(!closing)Status.Text=T("Aktualizace selhala: ","Update failed: ","Aktualizácia zlyhala: ")+ex.GetType().Name;}
         finally{updateSession=null;if(!closing){Updates.IsEnabled=true;StartButton.IsEnabled=true;Options.IsEnabled=true;StopButton.IsEnabled=false;}}

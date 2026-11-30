@@ -63,7 +63,7 @@ public partial class MainWindow
         ("Placement","Stabilizace polohy překladu","Stabilize translation position","Stabilizácia polohy prekladu"),
         ("ProfileHint","Vyber profil na hlavní stránce. Změny ulož tlačítkem Uložit.","Select a profile on the dashboard. Use Save to keep changes.","Vyber profil na hlavnej stránke. Zmeny ulož tlačidlom Uložiť."),
         ("CacheHint","Cache standardního režimu v paměti. Automatický režim používá vlastní cache pouze po dobu relace.","Standard mode uses an in-memory cache. Automatic mode has a separate session-only cache.","Cache štandardného režimu v pamäti. Automatický režim používa vlastnú cache iba počas relácie."),
-        ("UpdateHint","Vývojová verze. Automatické aktualizace jsou do ověření instalačního balíčku vypnuté.","Development build. Automatic updates are disabled until the installer is verified.","Vývojová verzia. Automatické aktualizácie sú do overenia inštalačného balíka vypnuté."),
+        ("UpdateHint","Vývojová verze. Aktualizaci lze ověřit a připravit vedle stávající instalace; nepodepsanou verzi spusť ručně.","Development build. Updates can be verified and prepared alongside the current installation; start unsigned versions manually.","Vývojová verzia. Aktualizáciu možno overiť a pripraviť vedľa súčasnej inštalácie; nepodpísanú verziu spusti ručne."),
         ("About","GameLingo pro Windows · vlastní aplikace","GameLingo for Windows · native application","GameLingo pre Windows · vlastná aplikácia")
     ];
     private void ApplyShellLanguage()

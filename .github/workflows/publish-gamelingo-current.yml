@@ -121,7 +121,7 @@ jobs:
           # GameLingo ${GAMELINGO_VERSION} TEST
           Překlad herních titulků a textů v reálném čase.
 
-          - iOS (IPA k vlastnímu podepsání), Android a Google TV (APK), Windows (nepodepsaný x64 testovací ZIP, aktualizátor vypnutý).
+          - iOS (IPA k vlastnímu podepsání), Android a Google TV (APK), Windows (nepodepsaný x64 testovací ZIP, ověřené stažení a příprava vedle původní verze; ruční spuštění).
           - Aktualizace v aplikaci, nastavitelné OCR oblasti, profily a slovníky.
           - Testovací vydání; fyzické a licenční ověření není dokončeno. Používej důvěryhodnou domácí síť. Spárovaný přenos obsahu titulků používá AES-GCM; volitelný starší režim přijímače není šifrovaný.
 
