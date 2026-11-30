@@ -225,6 +225,19 @@ final class GameLingoDevices: ObservableObject {
         persist()
     }
 
+    /// Called only after the new endpoint proves possession of the old TV key.
+    func recoverTelevisionAddress(from old: String, to new: String) -> Bool {
+        guard subtitleOutput == .googleTV, let selected = chosenTelevision,
+              selected.ipAddress == old, old != new,
+              let index = televisions.firstIndex(where: { $0.id == selected.id }),
+              !televisions.contains(where: { $0.ipAddress.caseInsensitiveCompare(new) == .orderedSame }) else { return false }
+        let newID = "tv:" + new.lowercased()
+        televisions[index] = GLTelevisionRecord(id: newID, name: selected.name, ipAddress: new)
+        preferredTelevisionID = newID
+        persist()
+        return true
+    }
+
     func selectConsole(_ id: String) {
         guard consoles.contains(where: { $0.id == id }) else { return }
         preferredConsoleID = id
