@@ -261,6 +261,7 @@ class GameLingoScreenTranslationService : Service() {
     private var lastRenderAt = 0L
     private var blankSince = 0L
     private var ocrBusy = false
+    private val readerRecovery = GameLingoOCRFailureRecovery()
     private val blueFrameGate = GameLingoFrameGate(650L)
     private val yellowFrameGate = GameLingoFrameGate(850L)
     private var translationBusy = false
@@ -687,6 +688,21 @@ class GameLingoScreenTranslationService : Service() {
         } catch (e: Exception) { frameError = e.javaClass.simpleName + ": " + (e.message ?: "").take(120) }
     }
 
+    private fun followsSource() = GameLingoSourceLifetime.followsSource(
+        GameLingoOCRConfig.fixedTiming(this), GameLingoOCRConfig.hideOnSourceGone(this), storyMode)
+    private fun recoverCompletedOCRFailure() {
+        if (!active || ocrBusy) return
+        when(readerRecovery.failed()) {
+            1 -> {
+                val old=ocr; ocr=null
+                runCatching { old?.zavri() }
+                ocr=runCatching { Ctecka().apply { cilovyJazyk=GameLingoLanguages.target(this@GameLingoScreenTranslationService) } }.getOrNull()
+                blueFrameGate.reset(); yellowFrameGate.reset()
+                if (ocr==null) { setSource("Chyba OCR"); stopSelf() }
+            }
+            2 -> { setSource("Chyba OCR"); stopSelf() }
+        }
+    }
     private fun process(cropped: Bitmap, fingerprint: Long) {
         val settled = !storyMode && !hintsEnabled && !diagnostic && blankFrames == 0 &&
             !translationBusy && candidate.isNotBlank() && candidate == shown
@@ -730,6 +746,7 @@ class GameLingoScreenTranslationService : Service() {
                 cropped.recycle()
                 ui.post {
                     ocrBusy = false
+                    readerRecovery.success()
                     lastOcrMs = SystemClock.elapsedRealtime() - ocrStarted
                     phases.record("Dialog OCR", lastOcrMs)
                     if (!active || paused || blockedHome || ticket != epoch) return@post
@@ -747,12 +764,13 @@ class GameLingoScreenTranslationService : Service() {
                     }
                     if (!storyMode && hintsEnabled && !hint.isNullOrBlank() && hintBox != null) acceptHint(hint,hintBox)
                 }
-            }, chyba = { cropped.recycle(); ui.post { ocrBusy=false; blueFrameGate.reset(); ocrState = "Chyba OCR" } },
+            }, chyba = { cropped.recycle(); ui.post { ocrBusy=false; blueFrameGate.reset(); ocrState = "Chyba OCR"; recoverCompletedOCRFailure() } },
                 sourceLanguage = sourceLanguage, standaloneScreen = true)
         } catch (e: Exception) {
-            cropped.recycle(); ocrBusy=false; blueFrameGate.reset(); ocrState = "Chyba OCR: " + e.javaClass.simpleName
+            cropped.recycle(); ocrBusy=false; blueFrameGate.reset(); ocrState = "Chyba OCR: " + e.javaClass.simpleName; recoverCompletedOCRFailure()
         }
     }
+    private fun clearSourceCaption() { shownUntil = 0L; translatedText = ""; render("") }
     private fun hideAfterSourceGone() {
         if (!storyMode && GameLingoOCRConfig.hideOnSourceGone(this) && shownUntil != 0L) {
             val now = SystemClock.elapsedRealtime()
@@ -805,7 +823,10 @@ class GameLingoScreenTranslationService : Service() {
             // A new OCR source invalidates only the previous source marker.
             // Keep the already displayed text and its deadline until a valid
             // replacement arrives (or its own timer expires).
-            if (shown != value) shown = ""
+            if (shown != value) {
+                if (followsSource() && shownUntil != 0L) clearSourceCaption()
+                shown = ""
+            }
         }
         // Do not keep restarting the timer for the same OCR text.
         if (value == shown) return
@@ -852,8 +873,9 @@ class GameLingoScreenTranslationService : Service() {
                         previousCount = GameLingoOCRConfig.previousDialogueCount(this@GameLingoScreenTranslationService))
                     shownAt = SystemClock.elapsedRealtime()
                     val duration = GameLingoOCRConfig.displayMs(this@GameLingoScreenTranslationService,((1800L+60L*corrected.length)*durationPercent/100L).coerceIn(800L,15000L))
-                    shownUntil = shownAt + duration
-                    render(displayText, duration)
+                    val follow = followsSource()
+                    shownUntil = GameLingoSourceLifetime.deadline(shownAt,duration,follow)
+                    render(displayText, GameLingoSourceLifetime.overlayDuration(duration,follow))
                     phases.record("Dialog od přijetí textu k předání", SystemClock.elapsedRealtime() - started)
                 } else if (current) {
                     translationState = if(GameLingoOCRConfig.expired(this@GameLingoScreenTranslationService,SystemClock.elapsedRealtime()-started)) "Starý výsledek zahozen" else "Chyba překladu"
@@ -952,6 +974,7 @@ class GameLingoScreenTranslationService : Service() {
                 cropped.recycle()
                 ui.post {
                     ocrBusy = false
+                    readerRecovery.success()
                     phases.record("Herní text OCR", SystemClock.elapsedRealtime() - started)
                     if (!active || paused || ticket != yellowEpoch) return@post
                     if (words.isEmpty() || (!yellowTextMode && selected < 0 && words != yellowCandidate)) {
@@ -970,8 +993,8 @@ class GameLingoScreenTranslationService : Service() {
                     if (yellowShown.isNotEmpty()) renderYellow(yellowShown,yellowSelected)
                     else translateYellow()
                 }
-            }, { cropped.recycle(); ui.post { ocrBusy=false; yellowFrameGate.reset() } })
-        } catch (e: Exception) { cropped.recycle(); ocrBusy=false; yellowFrameGate.reset() }
+            }, { cropped.recycle(); ui.post { ocrBusy=false; yellowFrameGate.reset(); recoverCompletedOCRFailure() } })
+        } catch (e: Exception) { cropped.recycle(); ocrBusy=false; yellowFrameGate.reset(); recoverCompletedOCRFailure() }
     }
     // Same brightness-based selection principle as the game choice reader.
     private fun yellowHighlight(b: Bitmap, boxes: List<android.graphics.Rect>): Int {

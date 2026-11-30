@@ -76,3 +76,21 @@ internal object GameLingoOCRAdaptiveBudget {
     fun allowsRetry(pressure: Int, recentCostMs: Long): Boolean =
         pressure == 0 && recentCostMs in 0L until 200L
 }
+
+// Source-driven dialogue uses the existing Hide on source gone setting.
+internal object GameLingoSourceLifetime {
+    fun followsSource(fixed: Boolean, hideOnGone: Boolean, story: Boolean) = !fixed && hideOnGone && !story
+    fun deadline(now: Long, duration: Long, follows: Boolean) = if (follows) Long.MAX_VALUE else now + duration
+    fun overlayDuration(duration: Long, follows: Boolean) = if (follows) 0L else duration
+}
+internal class GameLingoOCRFailureRecovery {
+    private var failures = 0
+    private var replacements = 0
+    fun success() { failures = 0; replacements = 0 }
+    // Only completed failures qualify, never an in-flight call.
+    fun failed(): Int {
+        if (++failures < 3) return 0
+        failures = 0
+        return if (++replacements <= 2) 1 else 2
+    }
+}

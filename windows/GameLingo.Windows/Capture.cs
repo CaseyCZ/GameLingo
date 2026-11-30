@@ -12,6 +12,7 @@ internal sealed class Capture : IDisposable
     private readonly WindowsOcr? windowsOcr;
     private readonly DesktopGpuCapture? gpu;
     private readonly GameLingo.Core.FrameMemo<(Rectangle Region,bool Automatic)> memo=new(10);
+    private readonly System.Collections.Generic.Dictionary<(Rectangle Region,bool Automatic),(long Version,string Text)> gpuMemo=new();
     // Exact pixel digest: never accept approximate similarity for subtitle characters.
     internal static string Fingerprint(Bitmap bitmap)
     {
@@ -40,16 +41,28 @@ internal sealed class Capture : IDisposable
     public string? Read(Rectangle rect,bool automatic)
     {
         if(rect.Width<4||rect.Height<4||rect.Width>7680||rect.Height>4320)return "";
-        using var bitmap=gpu != null ? gpu.Read(rect) : ReadGdi(rect);
-        if(bitmap == null)return null;
-        // Bound work for 4K displays and scale small subtitle strips for OCR.
+        var key=(rect,automatic);
+        var known=gpuMemo.TryGetValue(key,out var saved)?saved.Version:-1;
+        bool unchanged=false;
+        using var bitmap=gpu!=null?gpu.Read(rect,known,out unchanged):ReadGdi(rect);
+        if(unchanged)return saved.Text;
+        if(bitmap==null){gpuMemo.Remove(key);return null;}
+        string Remember(string text){
+            if(gpu!=null){
+                if(gpuMemo.Count>=10&&!gpuMemo.ContainsKey(key))gpuMemo.Clear();
+                gpuMemo[key]=(gpu.FrameVersion,text);
+            }
+            return text;
+        }
         var scale=Math.Min(2.0,Math.Min(1920.0/rect.Width,1080.0/rect.Height));
-        using var scaled=new Bitmap(bitmap,Math.Max(1,(int)(rect.Width*scale)),Math.Max(1,(int)(rect.Height*scale)));
-        var key=(rect,automatic);var fingerprint=Fingerprint(scaled);
-        if(memo.TryGet(key,fingerprint,out var previous))return previous;
+        int width=Math.Max(1,(int)(rect.Width*scale)),height=Math.Max(1,(int)(rect.Height*scale));
+        using var resized=width==bitmap.Width&&height==bitmap.Height?null:new Bitmap(bitmap,width,height);
+        var scaled=resized??bitmap;
+        var fingerprint=Fingerprint(scaled);
+        if(memo.TryGet(key,fingerprint,out var previous))return Remember(previous);
         if(windowsOcr!=null){
             var recognized=windowsOcr.Read(scaled).Text.Trim();
-            memo.Put(key,fingerprint,recognized);return recognized;
+            memo.Put(key,fingerprint,recognized);return Remember(recognized);
         }
         var mode=automatic?PageSegMode.SparseText:PageSegMode.SingleBlock;
         var first=Recognize(scaled,mode);
@@ -59,7 +72,7 @@ internal sealed class Capture : IDisposable
             if(enhanced!=null)text=OcrQuality.Choose(first,Recognize(enhanced,mode));
         }
         memo.Put(key,fingerprint,text);
-        return text;
+        return Remember(text);
     }
     private OcrReading Recognize(Bitmap image,PageSegMode mode)
     {
@@ -152,6 +165,6 @@ internal sealed class Capture : IDisposable
         try{using var graphics=Graphics.FromImage(bitmap);graphics.CopyFromScreen(rect.Location,System.Drawing.Point.Empty,rect.Size,CopyPixelOperation.SourceCopy);return bitmap;}
         catch{bitmap.Dispose();throw;}
     }
-    public void ResetFrame(){gpu?.ResetFrame();memo.Clear();}
+    public void ResetFrame(){gpu?.ResetFrame();memo.Clear();gpuMemo.Clear();}
     public void Dispose(){gpu?.Dispose();engine?.Dispose();}
 }

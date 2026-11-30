@@ -72,6 +72,27 @@ class GameLingoOCRCadenceTest {
         assertFalse(GameLingoCaptureWatchdog.mustStop(true, 29_999))
         assertTrue(GameLingoCaptureWatchdog.mustStop(true, 30_000))
     }
+    @Test fun sourceLifetimeRespectsExplicitTiming() {
+        val life = GameLingoSourceLifetime
+        assertTrue(life.followsSource(false,true,false))
+        assertFalse(life.followsSource(true,true,false))
+        assertFalse(life.followsSource(false,false,false))
+        assertFalse(life.followsSource(false,true,true))
+        assertEquals(Long.MAX_VALUE,life.deadline(100,2000,true))
+        assertEquals(2100L,life.deadline(100,2000,false))
+        assertEquals(0L,life.overlayDuration(2000,true))
+        assertEquals(2000L,life.overlayDuration(2000,false))
+    }
+    @Test fun completedFailuresRecoverWithBoundedAttempts() {
+        val recovery=GameLingoOCRFailureRecovery()
+        for (expected in listOf(1,1,2)) {
+            repeat(2) { assertEquals(0,recovery.failed()) }
+            assertEquals(expected,recovery.failed())
+        }
+        recovery.success()
+        repeat(2) { assertEquals(0,recovery.failed()) }
+        assertEquals(1,recovery.failed())
+    }
     @Test fun standalonePrioritizesDialogueWithoutStarvingGameText() {
         assertEquals(1, GameLingoOCRCadence.standaloneRegion(true,true,0,0))
         assertEquals(1, GameLingoOCRCadence.standaloneRegion(true,true,1,300))
