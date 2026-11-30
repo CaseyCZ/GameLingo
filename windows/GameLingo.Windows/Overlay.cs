@@ -25,10 +25,12 @@ internal sealed class Overlay : Window
             FontWeight=FontWeights.SemiBold,FontSize=profile.FontSize,
             Foreground=(Brush)new System.Windows.Media.BrushConverter().ConvertFromString(profile.Foreground)!};
         panel=new Border{Background=(Brush)new System.Windows.Media.BrushConverter().ConvertFromString(profile.Background)!,
-            CornerRadius=new CornerRadius(8),Padding=new Thickness(8),Child=text,VerticalAlignment=VerticalAlignment.Center};
+            CornerRadius=new CornerRadius(8),Padding=new Thickness(8),VerticalAlignment=VerticalAlignment.Center};
         if(replaceOriginal){panel.Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0,0,0));panel.VerticalAlignment=VerticalAlignment.Stretch;panel.CornerRadius=new CornerRadius(0);}
         if(automatic){panel.Padding=new Thickness(0);panel.Child=new Viewbox{Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,Child=text};text.TextWrapping=TextWrapping.NoWrap;}
-        panel.ClipToBounds=true;ClipToBounds=true;
+        else panel.Child=text;
+        // WPF Window rejects ClipToBounds. Clip only its content.
+        panel.ClipToBounds=true;
         Content=panel;panel.Visibility=Visibility.Hidden;
         SourceInitialized+=(_,_)=>
         {
@@ -36,6 +38,30 @@ internal sealed class Overlay : Window
             Native.SetWindowLongPtr(hwnd,-20,Native.GetWindowLongPtr(hwnd,-20)|0x20|0x80|0x08000000);
             ExcludedFromCapture=Native.SetWindowDisplayAffinity(hwnd,0x11)&&Native.GetWindowDisplayAffinity(hwnd,out uint affinity)&&affinity==0x11;
         };
+    }
+    // Real WPF regression test: instantiate every overlay variant, attach it to
+    // a native window, exercise render and hide, and close it on the UI thread.
+    internal static void RunOverlaySmoke()
+    {
+        foreach(bool automatic in new[]{false,true})
+        foreach(bool replace in new[]{false,true}){
+            var overlay=new Overlay(new Profile(),replace,automatic){Width=1,Height=1};
+            try{
+                overlay.Show();
+                var bounds=new Rectangle(24,24,240,64);
+                if(automatic&&replace){
+                    var patch=new BackgroundPatch(2,2,new byte[]{0,0,0,255,0,0,0,255,0,0,0,255,0,0,0,255},0,0xFFFFFF);
+                    overlay.RenderAutomatic("Test caption",bounds,patch);
+                }else overlay.Render("Test caption",bounds);
+                overlay.UpdateLayout();
+                if(overlay.panel.Visibility!=Visibility.Visible||overlay.text.Text!="Test caption"||!overlay.panel.ClipToBounds)
+                    throw new InvalidOperationException("Overlay did not render.");
+                if(automatic?overlay.panel.Child is not Viewbox view||!ReferenceEquals(view.Child,overlay.text):!ReferenceEquals(overlay.panel.Child,overlay.text))
+                    throw new InvalidOperationException("Overlay content has an invalid parent.");
+                overlay.Render("",Rectangle.Empty);
+                if(overlay.panel.Visibility!=Visibility.Hidden)throw new InvalidOperationException("Overlay did not hide.");
+            }finally{overlay.Close();}
+        }
     }
     public void RenderAutomatic(string value,Rectangle r,BackgroundPatch patch)
     {
