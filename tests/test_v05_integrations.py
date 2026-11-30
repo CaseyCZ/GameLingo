@@ -1969,6 +1969,48 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("self.ip == target", after_sleep)
         self.assertIn("ReceiverSecretStore.load(target) == token", after_sleep)
 
+    def test_address_recovery_requires_authenticated_candidate_and_current_session(self):
+        ios = code(IOS/"GameLingoTVReceiver.swift")
+        recovery = ios.split("private func tryRecoverAddress", 1)[1].split(
+            "private func connectLiveReceiver", 1)[0]
+        self.assertIn("addressRecoveryAttempts.count < 16", recovery)
+        self.assertIn("!addressRecoveryLookup", recovery)
+        self.assertIn("data == expected", recovery)
+        self.assertIn("self.receiverGeneration == generation", recovery)
+        self.assertIn("self.pairingGeneration == pairing", recovery)
+        self.assertIn("ReceiverSecretStore.load(old) == token", recovery)
+        self.assertIn("ReceiverSecretStore.load(candidate) == nil", recovery)
+        self.assertLess(recovery.index("data == expected"), recovery.index("ReceiverSecretStore.save(token, ip: candidate)"))
+        self.assertLess(recovery.index("onVerifiedAddressChange?(old, candidate)"), recovery.index("self.ip = candidate"))
+        self.assertLess(recovery.index("self.ip = candidate"), recovery.index("ReceiverSecretStore.remove(old)"))
+        devices = code(IOS/"GameLingoDevices.swift")
+        self.assertIn("selected.ipAddress == old", devices)
+        self.assertIn("name: selected.name, ipAddress: new", devices)
+        self.assertIn("recoverTelevisionAddress(from: old, to: new)", code(IOS/"GameLingoIOSApp.swift"))
+        for source in (code(TOOLS/"GameLingoTVPairing.kt"),
+                       code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVPairing.kt")):
+            recovery = source.split("private fun recoverActiveAddress", 1)[1].split("fun verifyActive", 1)[0]
+            self.assertIn("now - lastRecoveryAt < 30_000L", recovery)
+            self.assertIn("distinctBy { it.ip }.take(4)", recovery)
+            self.assertIn("awaitAuthenticatedPong(socket, address, port, expected)", recovery)
+            self.assertIn("Propojeni.Vysilac.outputGeneration() != generation", recovery)
+            self.assertIn("token(context, old) != secret", recovery)
+            self.assertIn("store.najdi(profile.id)?.ip != old", recovery)
+            self.assertIn("token(context, candidate.ip) != null", recovery)
+            self.assertLess(recovery.index("awaitAuthenticatedPong"), recovery.index("encrypt(secret)).commit()"))
+            self.assertLess(recovery.index("encrypt(secret)).commit()"), recovery.index("obnovOverenyCil"))
+            self.assertLess(recovery.index("obnovOverenyCil"), recovery.index("store.zapamatuj"))
+            self.assertLess(recovery.index("store.zapamatuj"), recovery.index("forget(context, old)"))
+        for source in (code(TOOLS/"wire_android_devices.py"),
+                       code(ROOT/"android/mobile/app/src/main/java/cz/titulky/tv/Propojeni.kt"),
+                       code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/Propojeni.kt")):
+            recovery = source.split("fun obnovOverenyCil", 1)[1].split("fun stopGameData", 1)[0]
+            self.assertIn("generace != expected", recovery)
+            self.assertIn("prenos.reset(generace)", recovery)
+            self.assertIn("cilIp = new", recovery)
+            self.assertIn("spustOpakovani(generace)", recovery)
+            self.assertNotIn('text = ""', recovery)
+
     def test_receiver_pong_deadline_and_single_send_cleanup(self):
         for source in (code(TOOLS/"GameLingoTVPairing.kt"),
                        code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVPairing.kt")):
@@ -1977,7 +2019,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             self.assertIn("val remaining = deadline - SystemClock.elapsedRealtime()", pong)
             self.assertIn("reply.address == address && reply.port == port", pong)
             self.assertIn("MessageDigest.isEqual(expected", pong)
-            self.assertEqual(source.count("awaitAuthenticatedPong("), 3)
+            self.assertEqual(source.count("awaitAuthenticatedPong("), 4)
             self.assertIn("synchronized(portLock) { if (lastPortIp == ip) lastPort else PORT }", source)
         ios = code(IOS/"GameLingoTVReceiver.swift")
         self.assertIn("queue.asyncAfter(deadline: .now() + 3) { connection.cancel() }", ios)
