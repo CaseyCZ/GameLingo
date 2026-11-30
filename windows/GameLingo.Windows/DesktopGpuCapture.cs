@@ -56,7 +56,11 @@ internal sealed class DesktopGpuCapture : IDisposable
             try{
                 using(resource){
                     MainWindow.LiveTrace($"DXGI acquire: protected={info.ProtectedContentMaskedOut}; version={FrameVersion}; region={region.Width}x{region.Height}");
-                    if(info.ProtectedContentMaskedOut){ResetFrame();return null;}
+                    // DXGI already masks protected pixels in the returned texture.
+                    // Preserve that masking exactly; never try to recover protected pixels.
+                    // The flag is desktop-wide and can also reflect our excluded overlay.
+                    // Do not discard unrelated, valid visible pixels in the selected crop.
+                    if(info.ProtectedContentMaskedOut)MainWindow.LiveTrace("DXGI using OS-masked frame without recovering masked pixels");
                     using var source=resource.QueryInterface<ID3D11Texture2D>();
                     var d=source.Description;
                     if(d.Format!=Format.B8G8R8A8_UNorm||d.Width!=(uint)outputBounds.Width||d.Height!=(uint)outputBounds.Height)
