@@ -1,4 +1,5 @@
 name: GameLingo · Build & Test
+run-name: ${{ inputs.release_request && format('Release candidate {0}', inputs.release_request) || format('Build & Test · {0}', github.ref_name) }}
 
 on:
   push:
@@ -38,22 +39,50 @@ on:
           - ios
           - android
           - tv
+          - windows
+      release_request:
+        description: Internal release correlation ID
+        type: string
+        required: false
 
 
 # Preserve the original workflow identity and versionCode run-number sequence.
-# PRs run read-only regression and Windows tests; Master and the integration branch build all four platforms.
-# Feature branches use explicit manual app builds, except the isolated 16 KB validation branch.
+# Pushes build affected platforms only; shared changes and explicit all builds validate all four.
+# PRs retain read-only regression checks and native Windows tests; signing is restricted to trusted pushes/dispatch.
 concurrency:
-  group: gamelingo-audit-${{ github.ref }}
-  cancel-in-progress: true
+  group: gamelingo-audit-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    name: Select affected platforms
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.select.outputs.ios }}
+      android: ${{ steps.select.outputs.android }}
+      tv: ${{ steps.select.outputs.tv }}
+      windows: ${{ steps.select.outputs.windows }}
+      all: ${{ steps.select.outputs.all }}
+      mobile: ${{ steps.select.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test platform selection rules
+        run: python3 -m unittest discover -s tests -p 'test_select_build_platforms.py' -v
+      - name: Determine changed paths
+        id: select
+        run: python3 tools/select_build_platforms.py
+
   run_link:
     name: Record current build link
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all')
+    needs: scope
+    if: github.event_name != 'pull_request' && needs.scope.outputs.all == 'true'
     runs-on: ubuntu-latest
     permissions:
       statuses: write
@@ -68,7 +97,9 @@ jobs:
             -f description="GameLingo candidate build started"
 
   quick:
-    name: Regression checks
+    needs: scope
+    if: needs.scope.outputs.mobile == 'true'
+    name: Shared mobile regression checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -81,10 +112,12 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_release_notes.py' -v
           python3 tools/release_notes.py --check
       - name: Test dynamic UI status localization
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/GameLingoAppLanguage.swift tests/InterfaceStatusTests.swift -o "$RUNNER_TEMP/interface-status-tests"
           "$RUNNER_TEMP/interface-status-tests"
       - name: Test Android SDK and ELF compatibility audit
+        if: needs.scope.outputs.android == 'true' || needs.scope.outputs.tv == 'true'
         run: |
           python3 -m unittest discover -s tests -p 'test_android_sdk_policy.py' -v
           python3 -m unittest discover -s tests -p 'test_package_license_notices.py' -v
@@ -92,50 +125,62 @@ jobs:
       - name: Python tooling syntax
         run: python3 -m compileall -q tools tests
       - name: Run latest-frame mailbox tests
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/LatestFrameMailbox.swift tests/LatestFrameMailboxTests.swift -o "$RUNNER_TEMP/latest-frame-tests"
           "$RUNNER_TEMP/latest-frame-tests"
       - name: Test explicit translation outcomes
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/TranslationOutcome.swift tests/TranslationOutcomeTests.swift -o "$RUNNER_TEMP/translation-outcome-tests"
           "$RUNNER_TEMP/translation-outcome-tests"
       - name: Test dialogue and game text stabilization
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/CaptionStability.swift tests/CaptionStabilityTests.swift -o "$RUNNER_TEMP/caption-stability-tests"
           "$RUNNER_TEMP/caption-stability-tests"
       - name: Test translation circuit breaker
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/TranslationOutcome.swift ios/GameLingoIOS/App/TranslationCircuitBreaker.swift tests/TranslationCircuitBreakerTests.swift -o "$RUNNER_TEMP/translation-breaker-tests"
           "$RUNNER_TEMP/translation-breaker-tests"
       - name: Test bounded diagnostic performance window
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/PerformanceWindow.swift tests/PerformanceWindowTests.swift -o "$RUNNER_TEMP/performance-window-tests"
           "$RUNNER_TEMP/performance-window-tests"
       - name: Test bounded OCR preprocessing analysis
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/GameLingoOCRPreprocessor.swift tests/OCRPreprocessorTests.swift -o "$RUNNER_TEMP/ocr-preprocessor-tests"
           "$RUNNER_TEMP/ocr-preprocessor-tests"
       - name: Test independent adaptive OCR cadence
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/OCRCadence.swift ios/GameLingoIOS/App/YellowOCRFilter.swift ios/GameLingoIOS/App/DialogueWindow.swift tests/OCRCadenceTests.swift -o "$RUNNER_TEMP/ocr-cadence-tests"
           "$RUNNER_TEMP/ocr-cadence-tests"
       - name: Test independent translation generations
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/TranslationRevision.swift tests/TranslationRevisionTests.swift -o "$RUNNER_TEMP/translation-revision-tests"
           "$RUNNER_TEMP/translation-revision-tests"
       - name: Test local pairing QR validation
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/PairingQRCode.swift tests/PairingQRCodeTests.swift -o "$RUNNER_TEMP/pairing-qr-tests"
           "$RUNNER_TEMP/pairing-qr-tests"
       - name: Test bounded opt-in translation history
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/TranslationHistory.swift tests/TranslationHistoryTests.swift -o "$RUNNER_TEMP/translation-history-tests"
           "$RUNNER_TEMP/translation-history-tests"
       - name: Test profile-local glossary rules
+        if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/GameGlossary.swift tests/GameGlossaryTests.swift -o "$RUNNER_TEMP/game-glossary-tests"
           "$RUNNER_TEMP/game-glossary-tests"
       - name: Parse every iOS Swift source
+        if: needs.scope.outputs.ios == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -146,7 +191,8 @@ jobs:
 
   ps_native_rebuild:
     name: PlayStation · pinned 16 KB native rebuild
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.platform != 'ios')
+    needs: scope
+    if: github.event_name != 'pull_request' && (needs.scope.outputs.android == 'true' || needs.scope.outputs.tv == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -189,8 +235,8 @@ jobs:
           retention-days: 30
 
   ios:
-    needs: quick
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'ios')
+    needs: [scope, quick]
+    if: github.event_name != 'pull_request' && needs.scope.outputs.ios == 'true'
     name: iPhone · unsigned IPA
     runs-on: macos-15
     timeout-minutes: 120
@@ -309,8 +355,8 @@ jobs:
           if-no-files-found: ignore
 
   android_mobile:
-    needs: [quick, ps_native_rebuild]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'android')
+    needs: [scope, quick, ps_native_rebuild]
+    if: github.event_name != 'pull_request' && needs.scope.outputs.android == 'true'
     name: Android phone · PS5 / PS4 foundation
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -442,8 +488,8 @@ jobs:
           retention-days: 30
 
   google_tv:
-    needs: [quick, ps_native_rebuild]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'tv')
+    needs: [scope, quick, ps_native_rebuild]
+    if: github.event_name != 'pull_request' && needs.scope.outputs.tv == 'true'
     name: Google TV · Orange V5 receiver
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -666,7 +712,8 @@ jobs:
 
   windows_native:
     name: Windows · native x64 test ZIP
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all'
+    needs: scope
+    if: needs.scope.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -774,8 +821,8 @@ jobs:
 
   build_status:
     name: Report candidate build result
-    needs: [run_link, quick, package, all_four]
-    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all') }}
+    needs: [scope, run_link, quick, package, all_four]
+    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && needs.scope.outputs.all == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       statuses: write
