@@ -18,7 +18,7 @@ namespace GameLingo.Windows;
 
 public partial class MainWindow : Window
 {
-    private readonly Profiles store=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","profiles.json"));
+    private readonly Profiles store;
     private readonly TranslationMemory memory=new();
     private readonly PersistentTranslationCache diskCache;
     private List<Profile> profiles=[];
@@ -54,16 +54,18 @@ public partial class MainWindow : Window
     private readonly bool previewSmoke;
     private bool updateCandidate, legacyPixels;
     public MainWindow():this(false){}
-    internal MainWindow(bool previewSmoke,bool updateCandidate=false)
+    internal MainWindow(bool previewSmoke,bool updateCandidate=false,string? auditRoot=null)
     {
         this.previewSmoke=previewSmoke;
         this.updateCandidate=updateCandidate;
-        diskCache=new PersistentTranslationCache(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","translation-cache.json"));
+        var storageRoot=auditRoot??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows");
+        store=new Profiles(Path.Combine(storageRoot,"profiles.json"));
+        diskCache=new PersistentTranslationCache(Path.Combine(storageRoot,"translation-cache.json"));
         InitializeComponent();
         VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · DEV";
         RefreshCacheCaption();
         try{profiles=store.Load();}catch(Exception){profiles=[new()];storageOk=false;legacyPixels=!previewSmoke&&store.CanMigrateLegacyPixels();}
-        if(!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","profiles.json"))){
+        if(!File.Exists(Path.Combine(storageRoot,"profiles.json"))){
             var language=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             profiles[0].Ui=language is "cs" or "sk"?language:"en";
         }

@@ -18,6 +18,19 @@ public partial class App : Application
             catch(Exception ex){File.WriteAllText("GameLingo-OCR-error.txt",ex.ToString());Shutdown(1);}
             return;
         }
+        if(e.Args.Length==1&&e.Args[0]=="--function-audit"){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            try{
+                var root=Path.Combine(Path.GetTempPath(),"GameLingo-audit-"+Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(root);
+                var audit=new MainWindow(false,true,root);
+                MainWindow=audit;audit.Show();
+                await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+                int result=await audit.RunFunctionAudit(root);
+                audit.Close();Shutdown(result);
+            }catch(Exception ex){File.AppendAllText("GameLingo-function-audit.txt","FATAL: "+ex+"\n");Shutdown(1);}
+            return;
+        }
         if(e.Args.Length==1&&e.Args[0]=="--live-runtime-test"){
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
             try{
