@@ -169,6 +169,15 @@ public partial class MainWindow : Window
         if(!OutputRegion.IsEnabled)throw new InvalidOperationException("Output selection not restored");
         RemoveZoneClicked(RemoveZone,new RoutedEventArgs());
         if(zones.Count!=before)throw new InvalidOperationException("Remove zone failed");
+        // No real capture or external translation in this smoke test.
+        var priorSource=Display.SelectedItem;
+        Display.SelectedItem=null;
+        if(TryGetRegionSource(out _,out _)||Status.Text!=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach."))
+            throw new InvalidOperationException("Missing capture source silently accepted");
+        Display.SelectedItem=priorSource;
+        AutoTile.IsChecked=true;
+        if(TryGetRegionSource(out _,out _))throw new InvalidOperationException("Manual region command enabled in automatic mode");
+        StandardTile.IsChecked=true;
         Status.Text="UI smoke";UpdateLayout();
         if(PageStatus2.Text!=Status.Text)throw new InvalidOperationException("Status hidden on secondary page");
         Options.IsEnabled=false;StopButton.IsEnabled=true;UpdateLayout();
