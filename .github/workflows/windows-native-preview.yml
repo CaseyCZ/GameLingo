@@ -37,13 +37,13 @@ jobs:
             if (Test-Path GameLingo-UI-error.txt) { Get-Content GameLingo-UI-error.txt }
             throw 'Native UI smoke failed'
           }
-          if (!(Test-Path GameLingo-UI.png)) { throw 'Screenshot missing' }
+          foreach ($image in @('GameLingo-UI.png','GameLingo-UI-en.png','GameLingo-UI-sk.png')) { if (!(Test-Path $image)) { throw "Screenshot missing: $image" } }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: GameLingo-native-UI-evidence
           path: |
-            GameLingo-UI.png
+            GameLingo-UI*.png
             GameLingo-UI-error.txt
           if-no-files-found: warn
           retention-days: 14

@@ -11,9 +11,10 @@ internal sealed class RegionPicker : Form
     private Point? start;
     private Rectangle selection;
     public Region? Selected {get;private set;}
-    public RegionPicker(Rectangle bounds)
+    private readonly string hint;
+    public RegionPicker(Rectangle bounds,string hint)
     {
-        source=bounds; FormBorderStyle=FormBorderStyle.None; StartPosition=FormStartPosition.Manual;
+        this.hint=hint;source=bounds; FormBorderStyle=FormBorderStyle.None; StartPosition=FormStartPosition.Manual;
         Bounds=bounds; TopMost=true; ShowInTaskbar=false; BackColor=Color.Black; Opacity=.35;
         Cursor=Cursors.Cross; KeyPreview=true; DoubleBuffered=true;
         MouseDown+=(_,e)=>{if(e.Button==MouseButtons.Left){start=e.Location;selection=Rectangle.Empty;}};
@@ -31,6 +32,6 @@ internal sealed class RegionPicker : Form
     {
         base.OnPaint(e);
         using var pen=new Pen(Color.Yellow,4); e.Graphics.DrawRectangle(pen,selection);
-        e.Graphics.DrawString("Drag a region · Esc = Cancel",SystemFonts.MessageBoxFont!,Brushes.White,12,12);
+        e.Graphics.DrawString(hint,SystemFonts.MessageBoxFont!,Brushes.White,12,12);
     }
 }

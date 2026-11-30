@@ -53,9 +53,9 @@ public partial class MainWindow
     // One capture worker and one network request at a time. No wall-clock expiry of confirmed text.
     private async Task RunAutomatic(CaptureSource source,Profile profile,AutomaticOcrStability stability,bool compare,CancellationToken token)
     {
-        var engine=WindowsOcr.TryCreate(profile.Source)??throw new InvalidOperationException(T("Nainstaluj jazyk Windows OCR pro automatický režim.","Install the Windows OCR language for automatic mode.","Nainštaluj jazyk Windows OCR pre automatický režim."));
+        var engine=WindowsOcr.TryCreate(profile.Source)??throw new UiError(T("Nainstaluj jazyk Windows OCR pro automatický režim.","Install the Windows OCR language for automatic mode.","Nainštaluj jazyk Windows OCR pre automatický režim."));
         var initial=source.Bounds();
-        if(!ScreenBounds(initial).ValidPositioned||!Forms.SystemInformation.VirtualScreen.Contains(initial))throw new InvalidOperationException("Invalid automatic capture source.");
+        if(!ScreenBounds(initial).ValidPositioned||!Forms.SystemInformation.VirtualScreen.Contains(initial))throw new UiError(T("Neplatný zdroj automatického snímání.","Invalid automatic capture source.","Neplatný zdroj automatického snímania."));
         using var gpu=new DesktopGpuCapture(initial);
         using var translator=new GoogleTranslator();
         var tracker=new AutomaticPlacementTracker(stability,compare);
@@ -79,7 +79,7 @@ public partial class MainWindow
         Dispatcher.Invoke(()=>{
             CaptureState.Text="DXGI / D3D11";OcrState.Text="Windows OCR";TranslationState.Text=T("Spuštěno","Running","Spustené");
             Status.Text=T("Automatický režim běží.","Automatic mode running.","Automatický režim beží.");
-            if(tray!=null)tray.Text="GameLingo · Automatic";
+            if(tray!=null)tray.Text="GameLingo · "+T("Automatický režim","Automatic mode","Automatický režim");
         });
         try{
             while(!token.IsCancellationRequested){
@@ -104,7 +104,7 @@ public partial class MainWindow
                 if(detected.Any(line=>visible.Any(v=>v.Key.Bounds.Overlaps(line.Bounds)&&
                     string.Equals(line.Text,Regex.Replace(v.Value.Value.Trim(),@"\s+"," "),StringComparison.OrdinalIgnoreCase)&&
                     !string.Equals(line.Text,v.Key.Text,StringComparison.OrdinalIgnoreCase))))
-                    throw new InvalidOperationException(T("OCR zachytil vlastní překlad. Automatický režim zastaven.","OCR detected its own translation. Automatic mode stopped.","OCR zachytil vlastný preklad. Automatický režim zastavený."));
+                    throw new UiError(T("OCR zachytil vlastní překlad. Automatický režim zastaven.","OCR detected its own translation. Automatic mode stopped.","OCR zachytil vlastný preklad. Automatický režim zastavený."));
                 var stable=tracker.Observe(detected,clock.ElapsedMilliseconds);
                 var observed=tracker.Observed;
                 book.Update(stable,observed);
@@ -137,7 +137,7 @@ public partial class MainWindow
                         if(!visible.TryGetValue(entry.Key,out var existing)){
                             var window=new Overlay(profile,true,true){Width=1,Height=1};
                             overlays.Add(window);window.Show();
-                            if(!window.ExcludedFromCapture){window.Close();overlays.Remove(window);throw new InvalidOperationException("Windows cannot exclude automatic overlay from capture.");}
+                            if(!window.ExcludedFromCapture){window.Close();overlays.Remove(window);throw new UiError(T("Windows nedokáže vyloučit automatický překryv ze snímání.","Windows cannot exclude automatic overlay from capture.","Windows nedokáže vylúčiť automatický prekryv zo snímania."));}
                             existing=(window,entry.Value.Value);visible[entry.Key]=existing;
                         }
                         existing.Window.RenderAutomatic(entry.Value.Value,PixelBounds(entry.Value.Bounds),entry.Value.Patch);
