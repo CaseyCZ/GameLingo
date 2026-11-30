@@ -785,7 +785,7 @@ public partial class MainWindow : Window
             var groups=entry.TryGetProperty(ui,out var localized)?localized:entry.GetProperty("en");
             var lines=groups.GetProperty("common").EnumerateArray().Concat(groups.GetProperty("windows").EnumerateArray())
                 .Select(x=>"• "+x.GetString());
-            MessageBox.Show(string.Join(Environment.NewLine+Environment.NewLine,lines),"GameLingo "+version,MessageBoxButton.OK,MessageBoxImage.Information);
+            MessageBox.Show(this,string.Join(Environment.NewLine+Environment.NewLine,lines),"GameLingo "+version,MessageBoxButton.OK,MessageBoxImage.Information);
         }catch(Exception){Status.Text=T("Novinky nejsou dostupné.","Release notes unavailable.","Novinky nie sú dostupné.");}
     }
     private void ReleasesClicked(object s,RoutedEventArgs e){try{Process.Start(new ProcessStartInfo("https://github.com/CaseyCZ/GameLingo/releases"){UseShellExecute=true});}catch(Exception){Status.Text=T("Nepodařilo se otevřít historii vydání.","Could not open release history.","Nepodarilo sa otvoriť históriu vydaní.");}}

@@ -16,6 +16,47 @@ public partial class MainWindow
     [DllImport("user32.dll")]private static extern uint GetWindowThreadProcessId(nint h,out uint pid);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]private static extern int GetClassName(nint h,System.Text.StringBuilder name,int size);
     [DllImport("user32.dll")]private static extern bool PostMessage(nint h,uint msg,nint w,nint l);
+    [DllImport("user32.dll")]private static extern bool EnumChildWindows(nint h,Native.EnumProc callback,nint p);
+    [DllImport("user32.dll")]private static extern int GetDlgCtrlID(nint h);
+    private static string AuditWindowText(nint h)
+    {
+        var buffer=new System.Text.StringBuilder(16384);Native.GetWindowText(h,buffer,buffer.Capacity);return buffer.ToString();
+    }
+    private void AuditNotesDialog(Action invoke,string version,string[] expected)
+    {
+        bool verified=false,clicked=false,forced=false;
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        using var timer=new Forms.Timer{Interval=100};
+        timer.Tick+=(_,_)=>{
+            Native.EnumWindows((h,_)=>{
+                GetWindowThreadProcessId(h,out uint pid);
+                if(pid!=(uint)Environment.ProcessId||!Native.IsWindowVisible(h))return true;
+                var cls=new System.Text.StringBuilder(80);GetClassName(h,cls,cls.Capacity);
+                if(cls.ToString()!="#32770")return true;
+                var title=AuditWindowText(h);
+                var children=new System.Collections.Generic.List<(nint Handle,string Class,int Id,string Text)>();
+                EnumChildWindows(h,(child,_)=>{
+                    var kind=new System.Text.StringBuilder(80);GetClassName(child,kind,kind.Capacity);
+                    children.Add((child,kind.ToString(),GetDlgCtrlID(child),AuditWindowText(child)));return true;
+                },0);
+                if(!verified){
+                    var text=string.Join("\n",children.Where(c=>c.Class=="Static").Select(c=>c.Text));
+                    verified=title=="GameLingo "+version&&expected.All(line=>text.Contains(line,StringComparison.Ordinal));
+                    File.AppendAllText("GameLingo-function-audit.txt",$"NOTES title={title}; expected={expected.Length}; verified={verified}; controls={string.Join(",",children.Select(c=>c.Class+":"+c.Id))}\n");
+                }
+                var ok=children.FirstOrDefault(c=>c.Class=="Button"&&(c.Id==1||c.Text.Replace("&","").Equals("OK",StringComparison.OrdinalIgnoreCase)));
+                if(verified&&!clicked&&ok.Handle!=0){
+                    clicked=PostMessage(h,0x0111,(nint)ok.Id,ok.Handle); // WM_COMMAND / BN_CLICKED
+                    return false;
+                }
+                if(watch.ElapsedMilliseconds>5000){forced=true;PostMessage(h,0x0010,0,0);}
+                return true;
+            },0);
+        };
+        timer.Start();
+        try{invoke();}finally{timer.Stop();}
+        if(!verified||!clicked||forced)throw new InvalidOperationException("Release notes dialog content or OK action was not verified");
+    }
     private void AuditDialog(Action invoke,int button)
     {
         bool clicked=false, forced=false;
@@ -137,8 +178,15 @@ public partial class MainWindow
             MaximizeClicked(this,new RoutedEventArgs());Require(WindowState==WindowState.Normal,"Restore failed");
         });
         // Run modal release notes last so a dialog harness failure cannot mask other results.
-        Test("Release notes dialog",()=>{
-            SelectPage(6);AuditDialog(()=>Click(WhatsNew),1);
+        foreach(var lang in new[]{"cs","sk","en"})Test("Release notes dialog "+lang,()=>{
+            SelectPage(4);Ui.SelectedItem=lang;SelectPage(6);
+            var assembly=typeof(MainWindow).Assembly.GetName().Version!;
+            string version=new Version(assembly.Major,assembly.Minor,Math.Max(0,assembly.Build)).ToString(3);
+            using var doc=System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"GameLingoReleaseNotes.json")));
+            var groups=doc.RootElement.GetProperty(version).GetProperty(lang);
+            var expected=groups.GetProperty("common").EnumerateArray().Concat(groups.GetProperty("windows").EnumerateArray()).Select(x=>x.GetString()!).ToArray();
+            Require(expected.Length>0,"Release notes missing");
+            AuditNotesDialog(()=>Click(WhatsNew),version,expected);
         });
         // Keep destructive/interactive update handoff, real mouse drag, hotkey/tray and migration explicitly pending.
         Record("PENDING manual region drag, detection preview, legacy migration dialog, live update download/handoff, release browser, minimize/tray and close button, runtime effects of each advanced setting.");
