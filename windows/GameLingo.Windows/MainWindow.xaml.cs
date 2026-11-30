@@ -47,6 +47,7 @@ public partial class MainWindow : Window
             var language=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             profiles[0].Ui=language is "cs" or "sk"?language:"en";
         }
+        if(previewSmoke){profiles=[new Profile{Name="Výchozí",Ui="cs"}];}
         Ui.ItemsSource=new[]{"cs","en","sk"};
         GameLanguage.ItemsSource=Profile.Sources;TargetLanguage.ItemsSource=Profile.Targets;
         ForegroundChoice.ItemsSource=fg;BackgroundChoice.ItemsSource=bg;
@@ -54,6 +55,7 @@ public partial class MainWindow : Window
         RefreshSourcesList(); RefreshProfiles(0);
         ApplyLanguage();ShowPage(0);
         LocalizeLanguageChoices();
+        Status.Text=T("Rozhraní · překladové jádro zatím nenapojeno","UI preview · engine not connected","Rozhranie · jadro zatiaľ nepripojené");
         if(!storageOk)Status.Text=T("Poškozený soubor profilů – ukládání blokováno.","Invalid profile file – saving blocked.","Poškodený súbor profilov – ukladanie blokované.");
         SourceInitialized+=(_,_)=>{
             if(previewSmoke)return;
@@ -94,16 +96,19 @@ public partial class MainWindow : Window
     {
         foreach(var box in new[]{GameLanguage,TargetLanguage}){
             var text=new FrameworkElementFactory(typeof(TextBlock));
-            text.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding{Converter=new LanguageDisplay()});
+            text.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding{Converter=new LanguageDisplay(this)});
             box.ItemTemplate=new DataTemplate{VisualTree=text};
         }
     }
-    private sealed class LanguageDisplay:System.Windows.Data.IValueConverter
+    private sealed class LanguageDisplay(MainWindow owner):System.Windows.Data.IValueConverter
     {
         public object Convert(object value,Type type,object parameter,System.Globalization.CultureInfo culture)
         {
             string code=value?.ToString()??"";
-            try{return System.Globalization.CultureInfo.GetCultureInfo(code).NativeName+" ("+code.ToUpperInvariant()+")";}catch{return code;}
+            try{
+                string name=owner.ui=="cs"?code switch{"en"=>"Angličtina","cs"=>"Čeština","sk"=>"Slovenština","de"=>"Němčina","fr"=>"Francouzština","es"=>"Španělština","it"=>"Italština","pt"=>"Portugalština","pl"=>"Polština",_=>code}:System.Globalization.CultureInfo.GetCultureInfo(code).NativeName;
+                return name+" ("+(code=="cs"?"CZ":code.ToUpperInvariant())+")";
+            }catch{return code;}
         }
         public object ConvertBack(object value,Type type,object parameter,System.Globalization.CultureInfo culture)=>System.Windows.Data.Binding.DoNothing;
     }
@@ -114,6 +119,8 @@ public partial class MainWindow : Window
         ShowPage(0);
         AutoTile.IsChecked=true;BalancedTile.IsChecked=true;
         UpdateLayout();
+        if(RightCard3.TranslatePoint(new System.Windows.Point(0,RightCard3.ActualHeight),DesignSurface).Y>900||RightCard3.ActualHeight<250)throw new InvalidOperationException("Right panel clipped");
+        if(LaunchCaption.Text!="Spustit překlad"||GameLabel.Text!="Rozpoznávat")throw new InvalidOperationException("Czech preview label regression");
         if(DesignSurface.ActualWidth!=1648||DesignSurface.ActualHeight!=928||StartButton.ActualWidth<400)
             throw new InvalidOperationException("Unexpected dashboard layout");
         var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(1648,928,96,96,System.Windows.Media.PixelFormats.Pbgra32);
@@ -138,7 +145,7 @@ public partial class MainWindow : Window
         NewProfile.Content=T("Nový","New","Nový");SaveProfile.Content=T("Uložit","Save","Uložiť");DeleteProfile.Content=T("Smazat","Delete","Odstrániť");
         SourceLabel.Text=T("Zdroj obrazu · monitor nebo viditelné okno","Capture source · monitor or visible window","Zdroj obrazu · monitor alebo viditeľné okno");
         RefreshSources.Content=T("Obnovit seznam","Refresh sources","Obnoviť zoznam");
-        GameLabel.Text=T("Jazyk hry","Game language","Jazyk hry");TargetLabel.Text=T("Jazyk překladu","Target language","Jazyk prekladu");
+        GameLabel.Text=T("Rozpoznávat","Recognize","Rozpoznávať");TargetLabel.Text=T("Překládat do","Translate into","Prekladať do");
         GpuCapture.Content=T("GPU snímání (DXGI / D3D11)","GPU capture (DXGI / D3D11)","GPU snímanie (DXGI / D3D11)");
         Automatic.Content=T("Automatický OCR (stabilizace textu)","Automatic OCR (text stabilization)","Automatické OCR (stabilizácia textu)");
         Cache.Content=T("Překladová cache v paměti","In-memory translation cache","Prekladová cache v pamäti");
@@ -153,7 +160,7 @@ public partial class MainWindow : Window
         ForegroundLabel.Text=T("Barva textu","Text color","Farba textu");BackgroundLabel.Text=T("Pozadí","Background","Pozadie");
         GlossaryLabel.Text=T("Slovník: originál | chybný překlad | správný překlad","Glossary: original | wrong translation | corrected translation","Slovník: originál | chybný preklad | správny preklad");
         ConsentText.Text=T("Povolím odesílat OCR text a jazyky službě Google přes HTTPS. Nesnímej citlivý obsah.","Allow OCR text and language codes to be sent to Google over HTTPS. Avoid sensitive content.","Povolím odosielať OCR text a jazyky službe Google cez HTTPS. Nesnímaj citlivý obsah.");
-        StartButton.Content=T("▶ Spustit překlad","▶ Start translation","▶ Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");
+        LaunchCaption.Text=T("Spustit překlad","Start translation","Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");
         ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");Updates.Content=T("Zkontrolovat aktualizace","Check for updates","Skontrolovať aktualizácie");
         WhatsNew.Content=T("Co je nového","What’s new","Čo je nové");
         ReleasesButton.Content=T("Historie vydání","Release history","História vydaní");
