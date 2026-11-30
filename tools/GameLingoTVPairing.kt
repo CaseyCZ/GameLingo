@@ -349,6 +349,66 @@ object GameLingoTVPairing {
         }
     }
 
+    private var recoveryInFlight = false // accessed on the main looper
+    private var lastRecoveryAt = -30_000L
+
+    /** Discovery is only a hint; the saved per-phone secret must authenticate the new endpoint. */
+    private fun recoverActiveAddress(context: Context, old: String, generation: Long, secret: String) {
+        val store = TvProfily(context)
+        val profile = TvProfily.aktivniId?.let(store::najdi) ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (profile.ip != old || profile.platform.jenZobrazovac || connected(old) ||
+            recoveryInFlight || now - lastRecoveryAt < 30_000L) return
+        recoveryInFlight = true
+        lastRecoveryAt = now
+        val clientId = pairingId(context)
+        Propojeni.hledej(context) { found ->
+            val match = runCatching {
+                found.asSequence().filter { it.ip != old && token(context, it.ip) == null &&
+                    !store.platformaPrijimace(it.id).jenZobrazovac }
+                    .distinctBy { it.ip }.take(4).firstOrNull { candidate ->
+                        runCatching {
+                            val nonce = "E1-Z1-2-" + UUID.randomUUID().toString()
+                            val body = freshBody("PING\t$clientId\t$nonce")
+                            val packet = ("PCPAIR1\t$body\t" + sign(secret, body)).toByteArray(Charsets.UTF_8)
+                            val pong = "PONG\t$clientId\t$nonce"
+                            val expected = ("PCPAIR1\tPONG\t$nonce\t" + sign(secret, pong) +
+                                "\tPCZ2E\t" + sign(secret, "$pong|PCZ2E")).toByteArray(Charsets.UTF_8)
+                            val address = InetAddress.getByName(candidate.ip)
+                            val port = receiverPort(candidate.ip)
+                            DatagramSocket().use { socket ->
+                                socket.send(DatagramPacket(packet, packet.size, address, port))
+                                awaitAuthenticatedPong(socket, address, port, expected)
+                            }
+                        }.getOrDefault(false)
+                    }
+            }.getOrNull()
+            main.post {
+                recoveryInFlight = false
+                val candidate = match ?: return@post
+                if (!RemotePlayService.aktivni || Propojeni.Vysilac.cilIp != old ||
+                    Propojeni.Vysilac.outputGeneration() != generation || connected(old) ||
+                    TvProfily.aktivniId != profile.id || store.najdi(profile.id)?.ip != old ||
+                    token(context, old) != secret || token(context, candidate.ip) != null ||
+                    store.seznam().any { it.id != profile.id && it.ip == candidate.ip }) return@post
+                val saved = runCatching {
+                    prefs(context).edit().putString("tv_" + hashIp(candidate.ip), encrypt(secret)).commit()
+                }.getOrDefault(false)
+                if (!saved) return@post
+                if (!Propojeni.Vysilac.obnovOverenyCil(old, candidate.ip, generation)) {
+                    forget(context, candidate.ip)
+                    return@post
+                }
+                store.zapamatuj(profile.id, profile.jmeno, candidate.ip, profile.platform)
+                forget(context, old)
+                zoneCapableIp = candidate.ip
+                adaptiveZoneIp = candidate.ip
+                lastVerifiedIp = candidate.ip
+                lastVerifiedAt = SystemClock.elapsedRealtime()
+            }
+        }
+    }
+
     /** Actual sender heartbeat, only during an active translation session.
      * UDP send success and unsigned port discovery are not liveness proof. */
     fun verifyActive(ip: String, generation: Long) {
@@ -398,6 +458,7 @@ object GameLingoTVPairing {
                         // authenticated heartbeat. connected() expires it after 10 s.
                         // Force the next active send to rediscover the receiver port.
                         synchronized(portLock) { if (lastPortIp == ip) checkedPortAt = 0L }
+                        recoverActiveAddress(context, ip, generation, secret)
                     }
                 }
             } finally { synchronized(activeProbeLock) { activeProbeInFlight = false } }
