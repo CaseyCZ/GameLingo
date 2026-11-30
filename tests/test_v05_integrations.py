@@ -2643,7 +2643,9 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             self.assertIn(marker, capture)
         chooser = profiles.split("fun chooseForStart(", 1)[1].split("fun saveCurrent(", 1)[0]
         self.assertIn("names.getOrNull(index - 1)", chooser)
-        self.assertIn("all(a).optJSONObject(it)", chooser)
+        self.assertIn("val items = all(a) ?: run { profileError(a); return }", chooser)
+        self.assertIn("all(a)?.optJSONObject(it)", chooser)
+        self.assertIn("name != null && profile != null && restore(a, profile)", chooser)
         self.assertIn("restore(a, profile)", chooser)
         self.assertNotIn("getJSONObject(", chooser)
         self.assertIn("if (busy()) return@select", chooser)
