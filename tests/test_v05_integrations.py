@@ -1908,6 +1908,17 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("guardedProvider(myMemoryBreaker)", wiring)
         self.assertIn("GameLingoCircuitBreakerTest.kt", wiring)
 
+    def test_provider_throttling_and_response_limits(self):
+        swift = code(IOS/"CaptionPipeline.swift")
+        self.assertIn('http.value(forHTTPHeaderField: "Retry-After")', swift)
+        self.assertIn("data.count <= 65536", swift)
+        for platform in ("mobile", "tv"):
+            source = code(ROOT/"android"/platform/"app/src/main/java/cz/titulky/tv/Prekladac.kt")
+            self.assertIn('connection.getHeaderField("Retry-After")', source)
+            self.assertIn("output.size() + count > limit", source)
+            self.assertNotIn("it.readText()", source)
+            self.assertIn('item.optString("to").equals(target, ignoreCase = true)', source)
+
     def test_p1_7_local_performance_diagnostics_are_bounded(self):
         swift = code(IOS/"PerformanceWindow.swift")
         device = code(IOS/"LocalDeviceDiagnostics.swift")

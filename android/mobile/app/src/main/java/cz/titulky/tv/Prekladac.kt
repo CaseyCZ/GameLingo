@@ -254,6 +254,31 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs",
         }
     }
 
+    private fun providerStatus(connection: HttpURLConnection, breaker: GameLingoCircuitBreaker): Int {
+        val status = connection.responseCode
+        if (status == 429 || status == 503) {
+            breaker.limited(android.os.SystemClock.elapsedRealtime(),
+                GameLingoCircuitBreaker.retryAfterMs(connection.getHeaderField("Retry-After"), System.currentTimeMillis()))
+        }
+        return status
+    }
+
+    private fun boundedBody(connection: HttpURLConnection, limit: Int = 65536): String {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(4096)
+        val deadline = android.os.SystemClock.elapsedRealtime() + 5000L
+        connection.inputStream.use { stream ->
+            while (true) {
+                if (android.os.SystemClock.elapsedRealtime() >= deadline) throw java.io.IOException("Provider response timeout")
+                val count = stream.read(buffer)
+                if (count < 0) break
+                if (output.size() + count > limit) throw java.io.IOException("Oversized provider response")
+                output.write(buffer, 0, count)
+            }
+        }
+        return output.toString("UTF-8")
+    }
+
     private fun google(text: String, cilJazyk: String = cil, sourceJazyk: String = zdrojovyJazyk): String? {
         val shield = GameLingoControllerSymbols(text)
         return googleRaw(shield.input, cilJazyk, sourceJazyk)?.let { shield.restore(it) }?.takeIf { GameLingoTranslationLanguage.accepts(it, cilJazyk) }
@@ -267,8 +292,8 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs",
             spojeni.connectTimeout = 1500
             spojeni.readTimeout = 2000
             spojeni.setRequestProperty("User-Agent", "Mozilla/5.0")
-            if (spojeni.responseCode != 200) { spojeni.disconnect(); return null }
-            val json = spojeni.inputStream.bufferedReader().use { it.readText() }
+            if (providerStatus(spojeni, googleBreaker) != 200) { spojeni.disconnect(); return null }
+            val json = boundedBody(spojeni)
             // odpověď: [[["přeložená věta","původní",…],["další věta",…]],…]
             val kusy = JSONArray(json).getJSONArray(0)
             val sb = StringBuilder()
@@ -301,13 +326,16 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs",
             val s = providerConnection("https://edge.microsoft.com/translate/auth")
             s.connectTimeout = 1500; s.readTimeout = 2000
             s.setRequestProperty("User-Agent", "Mozilla/5.0")
-            if (s.responseCode != 200) { s.disconnect(); return null }
-            token = s.inputStream.bufferedReader().use { it.readText() }.trim()
-            if (token.isEmpty()) return null
+            try {
+                if (providerStatus(s, edgeBreaker) != 200) return null
+                token = boundedBody(s, 16384).trim()
+            } finally { s.disconnect() }
+            if (token.isNullOrEmpty() || token.any { it.code !in 33..126 }) return null
             edgeToken = token
             edgeTokenDo = ted + 8 * 60_000L
         }
         val spojeni = providerConnection("https://api-edge.cognitive.microsofttranslator.com/translate?from=$source&to=$target&api-version=3.0")
+        try {
         spojeni.connectTimeout = 1500; spojeni.readTimeout = 2500
         spojeni.requestMethod = "POST"
         spojeni.doOutput = true
@@ -315,12 +343,20 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs",
         spojeni.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
         val telo = JSONArray().put(org.json.JSONObject().put("Text", text)).toString()
         spojeni.outputStream.use { it.write(telo.toByteArray(Charsets.UTF_8)) }
-        if (spojeni.responseCode == 401) { edgeToken = null; spojeni.disconnect(); return null }
-        if (spojeni.responseCode != 200) { spojeni.disconnect(); return null }
-        val json = spojeni.inputStream.bufferedReader().use { it.readText() }
-        // odpověď: [{"translations":[{"text":"…","to":"cs"}]}]
-        return (JSONArray(json).getJSONObject(0).getJSONArray("translations")
-            .getJSONObject(0).opt("text") as? String)?.trim()?.ifEmpty { null }
+        val status = providerStatus(spojeni, edgeBreaker)
+        if (status == 401 || status == 403) edgeToken = null
+        if (status != 200) return null
+        val json = boundedBody(spojeni)
+        val rows = JSONArray(json)
+        if (rows.length() != 1) return null
+        val translations = rows.getJSONObject(0).getJSONArray("translations")
+        for (i in 0 until translations.length()) {
+            val item = translations.optJSONObject(i) ?: continue
+            if (item.optString("to").equals(target, ignoreCase = true))
+                return (item.opt("text") as? String)?.trim()?.ifEmpty { null }
+        }
+        return null
+        } finally { spojeni.disconnect() }
     }
 
     /** MyMemory – veřejná překladová služba zdarma bez registrace (s denním limitem). */
@@ -332,15 +368,19 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs",
     private fun myMemoryRaw(text: String, target: String, source: String): String? {
         val adresa = "https://api.mymemory.translated.net/get?langpair=$source%7C$target&q=" + URLEncoder.encode(text, "UTF-8")
         val spojeni = providerConnection(adresa)
+        try {
         spojeni.connectTimeout = 1500; spojeni.readTimeout = 3000
-        if (spojeni.responseCode != 200) { spojeni.disconnect(); return null }
-        val json = org.json.JSONObject(spojeni.inputStream.bufferedReader().use { it.readText() })
-        if (json.optInt("responseStatus", 0) != 200) return null
+        if (providerStatus(spojeni, myMemoryBreaker) != 200) return null
+        val json = org.json.JSONObject(boundedBody(spojeni))
+        val status = json.optInt("responseStatus", 0)
+        if (status == 429 || status == 503) myMemoryBreaker.limited(android.os.SystemClock.elapsedRealtime(), null)
+        if (status != 200) return null
         val preklad = (json.getJSONObject("responseData").opt("translatedText") as? String)?.trim()
             ?: return null
         // po vyčerpání limitu vrací místo překladu varování
         if (preklad.isEmpty() || preklad.uppercase().startsWith("MYMEMORY WARNING")) return null
         return preklad
+        } finally { spojeni.disconnect() }
     }
 
     /** Udržuje spojení s Googlem "teplé", aby první věta po pauze nečekala na připojení. */

@@ -30,6 +30,18 @@ struct TranslationCircuitBreakerTests {
         let failAgain = primary.acquire(now: 97)!
         primary.complete(failAgain, success: false, now: 98)
         precondition(primary.acquire(now: 98) != nil)
+        var throttled = TranslationCircuitBreaker()
+        let late = throttled.acquire(now: 0)!
+        throttled.limited(now: 1, retryAfter: 120)
+        throttled.complete(late, success: true, now: 2)
+        precondition(throttled.acquire(now: 120.99) == nil)
+        let throttleProbe = throttled.acquire(now: 121)!
+        precondition(throttled.acquire(now: 121) == nil)
+        throttled.complete(throttleProbe, success: true, now: 122)
+        precondition(throttled.acquire(now: 122) != nil)
+        precondition(TranslationCircuitBreaker.retryAfter("120") == 120)
+        precondition(TranslationCircuitBreaker.retryAfter("Thu, 01 Jan 1970 00:02:00 GMT", wallNow: Date(timeIntervalSince1970: 0)) == 120)
+        precondition(TranslationCircuitBreaker.retryAfter("invalid") == nil)
         let good = GLTranslationOutcome.myMemoryResponse(Data(#"{"responseStatus":200,"responseData":{"translatedText":"Ahoj"}}"#.utf8), statusCode: 200)
         if case .success("Ahoj") = good {} else { fatalError("fallback parsing") }
         for body in [

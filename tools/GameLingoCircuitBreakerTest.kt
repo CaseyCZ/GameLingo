@@ -27,6 +27,22 @@ class GameLingoCircuitBreakerTest {
         assertNotNull(primary.acquire(90_009))
     }
 
+    @Test fun throttlingImmediatelyBlocksAndRejectsLateSuccess() {
+        val breaker = GameLingoCircuitBreaker()
+        val old = breaker.acquire(0)!!
+        breaker.limited(1000, 120_000)
+        breaker.complete(old, true, 2000)
+        assertNull(breaker.acquire(120_999))
+        val probe = breaker.acquire(121_000)!!
+        assertNull(breaker.acquire(121_000))
+        breaker.complete(probe, true, 121_001)
+        assertNotNull(breaker.acquire(121_001))
+        assertEquals(120_000L, GameLingoCircuitBreaker.retryAfterMs("120", 0L)!!)
+        assertEquals(120_000L, GameLingoCircuitBreaker.retryAfterMs("Thu, 01 Jan 1970 00:02:00 GMT", 0L)!!)
+        assertNull(GameLingoCircuitBreaker.retryAfterMs("invalid", 0L))
+        assertNull(GameLingoCircuitBreaker.retryAfterMs("-1", 0L))
+    }
+
     @Test fun concurrentHalfOpenIsExclusive() {
         val breaker = GameLingoCircuitBreaker()
         breaker.complete(breaker.acquire(0)!!, false, 0)

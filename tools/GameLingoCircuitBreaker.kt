@@ -8,6 +8,18 @@ internal class GameLingoCircuitBreaker {
     private var openUntil: Long? = null
     private var probing = false
 
+    companion object {
+        fun retryAfterMs(raw: String?, wallNow: Long): Long? {
+            val value = raw?.trim()?.takeIf { it.isNotEmpty() && it.length <= 128 } ?: return null
+            value.toLongOrNull()?.let { return if (it >= 0) it.coerceAtMost(86_400L) * 1000L else null }
+            val format = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US).apply { isLenient = false; timeZone = java.util.TimeZone.getTimeZone("GMT") }
+            val position = java.text.ParsePosition(0)
+            val parsed = format.parse(value, position) ?: return null
+            if (position.index != value.length) return null
+            return (parsed.time - wallNow).coerceIn(0L, 86_400_000L)
+        }
+    }
+
     @Synchronized fun acquire(now: Long): Ticket? {
         val until = openUntil
         if (until != null) {
@@ -16,6 +28,14 @@ internal class GameLingoCircuitBreaker {
             return Ticket(generation, true)
         }
         return Ticket(generation, false)
+    }
+
+    // A provider throttle must immediately invalidate outstanding tickets.
+    @Synchronized fun limited(now: Long, retryAfterMs: Long?) {
+        val delay = (retryAfterMs ?: 0L).coerceIn(60_000L, 86_400_000L)
+        openUntil = maxOf(openUntil ?: now, now + delay)
+        generation++
+        probing = false
     }
 
     @Synchronized fun complete(ticket: Ticket, success: Boolean?, now: Long) {

@@ -531,6 +531,16 @@ actor CaptionPipeline {
         return .failure(lastFailure)
     }
 
+    private func providerStatus(_ response: URLResponse, engine: String) -> Int? {
+        guard let http = response as? HTTPURLResponse else { return nil }
+        if http.statusCode == 429 || http.statusCode == 503 {
+            providerBreakers[engine, default: TranslationCircuitBreaker()].limited(
+                now: ProcessInfo.processInfo.systemUptime,
+                retryAfter: TranslationCircuitBreaker.retryAfter(http.value(forHTTPHeaderField: "Retry-After")))
+        }
+        return http.statusCode
+    }
+
     private func requestTranslation(engine: String, original: String,
                                     source: String, target: String) async -> Result<String, GLTranslationFailure> {
         if engine == "microsoft-edge-v1" {
@@ -563,9 +573,15 @@ actor CaptionPipeline {
             req.httpShouldHandleCookies = false
             let (data, response) = try await providerSession.data(for: req)
             if Task.isCancelled { return .failure(.cancelled) }
-            let status = (response as? HTTPURLResponse)?.statusCode
-            return google ? GLTranslationOutcome.googleResponse(data, statusCode: status)
+            let status = providerStatus(response, engine: engine)
+            guard data.count <= 65536 else { return .failure(.invalidResponse) }
+            let outcome = google ? GLTranslationOutcome.googleResponse(data, statusCode: status)
                 : GLTranslationOutcome.myMemoryResponse(data, statusCode: status)
+            if !google, status == 200, case .failure(.httpStatus(let code)) = outcome,
+               code == 429 || code == 503 {
+                providerBreakers[engine, default: TranslationCircuitBreaker()].limited(now: ProcessInfo.processInfo.systemUptime, retryAfter: nil)
+            }
+            return outcome
         } catch {
             return .failure(GLTranslationFailure.classify(error))
         }
@@ -587,7 +603,7 @@ actor CaptionPipeline {
                 auth.httpShouldHandleCookies = false
                 let (data, response) = try await providerSession.data(for: auth)
                 if Task.isCancelled { return .failure(.cancelled) }
-                guard let status = (response as? HTTPURLResponse)?.statusCode else { return .failure(.invalidResponse) }
+                guard let status = providerStatus(response, engine: "microsoft-edge-v1") else { return .failure(.invalidResponse) }
                 guard status == 200 else { return .failure(.httpStatus(status)) }
                 guard let value = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
                       !value.isEmpty, value.utf8.count <= 16384,
@@ -611,7 +627,8 @@ actor CaptionPipeline {
             request.httpBody = try JSONSerialization.data(withJSONObject: [["Text": original]])
             let (data, response) = try await providerSession.data(for: request)
             if Task.isCancelled { return .failure(.cancelled) }
-            let status = (response as? HTTPURLResponse)?.statusCode
+            let status = providerStatus(response, engine: "microsoft-edge-v1")
+            guard data.count <= 65536 else { return .failure(.invalidResponse) }
             if status == 401 || status == 403 {
                 if edgeToken == token { edgeToken = nil; edgeTokenExpires = 0 }
             }
