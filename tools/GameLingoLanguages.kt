@@ -1793,7 +1793,7 @@ object GameLingoLanguages {
     }
 
     private fun fill_sk_2(out: MutableMap<String, String>) {
-        out["Nepovolená adresa služby Xbox/Microsoft"] = "Nepovolená adresa služby Xbox/Microsoft"
+        out["Nepovolená adresa služby Xbox/Microsoft"] = "Nepovolená adresa služby Xboxu/Microsoftu"
         out["Nepovolený zdroj aktualizace."] = "Nepovolený zdroj aktualizácie."
         out["Neprůhlednost pozadí"] = "Nepriehľadnosť pozadia"
         out["Nepřidána"] = "Nepridaná"

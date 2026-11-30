@@ -317,6 +317,8 @@ struct GameLingoHome: View {
                         }.foregroundStyle(cameraSource ? GLNeon.cyan : .white)
                     }.buttonStyle(.plain).frame(maxWidth: .infinity)
                 }
+                .disabled(model.isRunning)
+                .opacity(model.isRunning ? 0.55 : 1)
             }
             .padding(12)
         }
@@ -490,6 +492,8 @@ struct GameLingoHome: View {
                 )
             }
             .buttonStyle(.plain)
+            .disabled(model.isRunning)
+            .opacity(model.isRunning ? 0.55 : 1)
             Button { if !model.isRunning { outputPicker = true } } label: {
                 GameLingoDeviceRow(
                     icon: devices.subtitleOutput == .phone ? "smartphone" : "tv.fill",
@@ -502,6 +506,8 @@ struct GameLingoHome: View {
                 )
             }
             .buttonStyle(.plain)
+            .disabled(model.isRunning)
+            .opacity(model.isRunning ? 0.55 : 1)
             actionButton
             if model.isRunning && devices.subtitleOutput == .googleTV && outputActuallyReady {
                 Button { dimScreen() } label: {

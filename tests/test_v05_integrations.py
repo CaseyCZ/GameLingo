@@ -721,6 +721,17 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("entry.translated", history)
         self.assertIn("entry.original", history)
 
+    def test_active_session_controls_and_offline_news_entry(self):
+        home = code(IOS/"GameLingoHome.swift")
+        device = home.split("Button { openSelectedConsole() }", 1)[1].split("actionButton", 1)[0]
+        self.assertEqual(device.count(".disabled(model.isRunning)"), 2)
+        for about in (code(TOOLS/"GameLingoAbout.kt"),
+                      code(ROOT/"android/mobile/app/src/main/java/cz/titulky/tv/GameLingoAbout.kt"),
+                      code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoAbout.kt")):
+            self.assertIn('GameLingoHelp.showNews(activity)', about)
+        windows = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
+        self.assertIn("ResetDefaults.IsEnabled=storageOk&&index>=0", windows)
+
     def test_settings_mode_updates_without_reopening(self):
         automatic = code(TOOLS/"GameLingoAutomaticConfig.kt")
         phone = code(TOOLS/"GameLingoSettings.kt")
@@ -731,8 +742,11 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("onChanged = onRefresh", phone)
         self.assertIn("onRefresh = { openTab(3) }", MOBILE_HOME)
         self.assertRegex(visual, r'tag\s*=\s*"gamelingo-detail"')
-        self.assertIn('cards[1].findViewWithTag', tv)
-        self.assertIn('cards[3].findViewWithTag', tv)
+        for index, detail in ((1, "GameLingoAutomaticConfig.label(a)"),
+                              (2, '"Stabilita překladu"'), (3, '"Automatické zóny"')):
+            self.assertRegex(tv, rf'{index} -> [^\n]*{re.escape(detail)}')
+        self.assertIn("onChanged = ::refreshLanguage", tv)
+        self.assertIn("if (!busy(a)) GameLingoAutomaticConfig.mode", tv)
 
     def test_automatic_translation_has_own_settings_and_no_manual_age_limit(self):
         swift = code(IOS/"SettingsHomeView.swift")

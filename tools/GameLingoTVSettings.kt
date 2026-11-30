@@ -43,6 +43,7 @@ object GameLingoTVSettings {
                 card.findViewWithTag<TextView>("gamelingo-title")?.text = GameLingoLanguages.ui(a, label)
                 card.findViewWithTag<TextView>("gamelingo-detail")?.text = when (index) {
                     1 -> GameLingoAutomaticConfig.label(a)
+                    2 -> GameLingoLanguages.ui(a, if (GameLingoAutomaticConfig.enabled(a)) "Stabilita překladu" else "Dialogy, herní texty, Story")
                     3 -> GameLingoLanguages.ui(a, if (GameLingoAutomaticConfig.enabled(a)) "Automatické zóny" else "Čtyři oblasti")
                     else -> GameLingoLanguages.ui(a, detail)
                 }
@@ -56,15 +57,12 @@ object GameLingoTVSettings {
             cardLabels.add(label to detail)
         }
         tile("globe", "Jazyky", "Aplikace, hra, překlad") { GameLingoLanguages.show(a, onChanged = ::refreshLanguage) }
-        tile("viewfinder", "OCR a rozpoznávání", GameLingoAutomaticConfig.label(a)) { if (!GameLingoScreenTranslationService.running) GameLingoAutomaticConfig.mode(a, Nastaveni(a),
+        tile("viewfinder", "OCR a rozpoznávání", GameLingoAutomaticConfig.label(a)) { if (!busy(a)) GameLingoAutomaticConfig.mode(a, Nastaveni(a),
             onStandardAreas = { GameLingoDirectTVLayout.show(a) {} },
             onLanguage = { GameLingoLanguages.show(a, onChanged = ::refreshLanguage) },
-            onChanged = {
-                cards[1].findViewWithTag<android.widget.TextView>("gamelingo-detail")?.text = GameLingoAutomaticConfig.label(a)
-                cards[3].findViewWithTag<android.widget.TextView>("gamelingo-detail")?.text = GameLingoLanguages.ui(a, if(GameLingoAutomaticConfig.enabled(a)) "Automatické zóny" else "Čtyři oblasti")
-            }) }
+            onChanged = ::refreshLanguage) }
         tile("character.book.closed.fill", "Překlad", if(GameLingoAutomaticConfig.enabled(a)) "Stabilita překladu" else "Dialogy, herní texty, Story") { translation(a) }
-        tile("rectangle.dashed", "Oblasti obrazovky", if(GameLingoAutomaticConfig.enabled(a)) "Automatické zóny" else "Čtyři oblasti") { if (!GameLingoScreenTranslationService.running) { if(GameLingoAutomaticConfig.enabled(a)) GameLingoAutomaticConfig.showZones(a) else GameLingoDirectTVLayout.show(a) {} } }
+        tile("rectangle.dashed", "Oblasti obrazovky", if(GameLingoAutomaticConfig.enabled(a)) "Automatické zóny" else "Čtyři oblasti") { if (!busy(a)) { if(GameLingoAutomaticConfig.enabled(a)) GameLingoAutomaticConfig.showZones(a) else GameLingoDirectTVLayout.show(a) {} } }
         tile("text.bubble", "Vzhled titulků", "Barvy, pozadí a velikost") { GameLingoTVCaptionStyle.show(a) }
         tile("gamecontroller", "Profily her", "Hry, video a aplikace TV") { GameLingoTVProfiles.show(a, onApplied = ::refreshLanguage) }
         tile("display.2", "Zařízení", "Konzole a telefony") { openingDevices = true; dialog.dismiss(); onDevices() }

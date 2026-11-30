@@ -244,7 +244,7 @@ public partial class MainWindow : Window
     private void RefreshProfiles(int index)
     {
         ProfileList.ItemsSource=null;ProfileList.ItemsSource=profiles;ProfileList.SelectedIndex=index;
-        NewProfile.IsEnabled=storageOk&&profiles.Count<100;SaveProfile.IsEnabled=storageOk&&index>=0;DeleteProfile.IsEnabled=storageOk&&profiles.Count>1&&index>=0;
+        NewProfile.IsEnabled=storageOk&&profiles.Count<100;SaveProfile.IsEnabled=storageOk&&index>=0;ResetDefaults.IsEnabled=storageOk&&index>=0;DeleteProfile.IsEnabled=storageOk&&profiles.Count>1&&index>=0;
     }
     private void ProfileChanged(object s,SelectionChangedEventArgs e)
     {

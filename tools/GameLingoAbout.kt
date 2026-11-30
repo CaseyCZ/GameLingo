@@ -163,6 +163,8 @@ object GameLingoAbout {
 
         page.addView(GameLingoVisualKit.detailRow(activity, "hand.raised.fill",
             tr("Soukromí"), tr("Jak GameLingo pracuje s obrazem a textem")) { showPrivacy(activity) })
+        page.addView(GameLingoVisualKit.detailRow(activity, "info.circle",
+            tr("Co je nového"), tr("Verze:") + " " + version) { GameLingoHelp.showNews(activity) })
         page.addView(link("Historie vydání", "https://github.com/CaseyCZ/GameLingo/releases"))
         return page
     }
