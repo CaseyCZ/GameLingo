@@ -126,7 +126,17 @@ def main():
     # Keep the selected TV and its profile so a later Start can reuse them.
     sender = one(sender,
         '        /** Každou sekundu aktuální stav; stará smyčka nesmí po změně cíle ožít. */',
-        '''        fun stopGameData() = synchronized(zamek) {
+        '''        /** Same authenticated TV, new network address; retain current source-driven caption state. */
+        fun obnovOverenyCil(old: String, new: String, expected: Long): Boolean = synchronized(zamek) {
+            if (cilIp != old || generace != expected || old == new || !RemotePlayService.aktivni) return@synchronized false
+            generace++
+            prenos.reset(generace)
+            cilIp = new
+            spustOpakovani(generace)
+            true
+        }
+
+        fun stopGameData() = synchronized(zamek) {
             if (cilIp == null) return@synchronized
             // Invalidate already queued senders, then send a new clear snapshot.
             generace++
