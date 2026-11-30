@@ -1,5 +1,6 @@
-name: GameLingo · Native Windows UI preview
+name: GameLingo · Native Windows test build
 on:
+  workflow_dispatch:
   push:
     branches: [feature/windows-native]
     paths: ['windows/**', 'shared/**', '.github/workflows/windows-native-preview.yml']
@@ -10,8 +11,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ui:
+    if: github.ref == 'refs/heads/feature/windows-native'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -38,6 +40,19 @@ jobs:
             throw 'Native UI smoke failed'
           }
           foreach ($image in @('GameLingo-UI.png','GameLingo-UI-en.png','GameLingo-UI-sk.png')) { if (!(Test-Path $image)) { throw "Screenshot missing: $image" } }
+      - name: Publish self-contained Windows x64 test candidate
+        shell: pwsh
+        run: ./windows/package-native-test.ps1
+      - name: Upload tested development package
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Windows-x64-TEST
+          path: |
+            native-test-dist/GameLingo-Windows-x64-TEST.zip
+            native-test-dist/GameLingo-Windows-x64-TEST.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -45,5 +60,7 @@ jobs:
           path: |
             GameLingo-UI*.png
             GameLingo-UI-error.txt
+            native-test-smoke/*.png
+            native-test-smoke/*error.txt
           if-no-files-found: warn
           retention-days: 14
