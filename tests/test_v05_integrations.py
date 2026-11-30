@@ -1950,6 +1950,25 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("checkedPortAt = 0L", android)
         self.assertIn("if (live) GameLingoTVPairing.verifyActive(ip, relace)", code(TOOLS/"wire_android_devices.py"))
 
+    def test_receiver_transport_loss_invalidates_authenticated_liveness(self):
+        ios = code(IOS/"GameLingoTVReceiver.swift")
+        connection = ios.split("private func connectLiveReceiver", 1)[1].split(
+            "private func readReceiverReply", 1)[0]
+        waiting = connection.split("case .waiting:", 1)[1].split("case .cancelled:", 1)[0]
+        failed = connection.split("case .failed(let error):", 1)[1].split("case .waiting:", 1)[0]
+        receive = ios.split("private func readReceiverReply", 1)[1].split(
+            "private func sendSignedSubtitle", 1)[0]
+        for branch in (waiting, failed, receive.split("if error == nil", 1)[1]):
+            self.assertIn("self.lastPong = nil", branch)
+            self.assertIn("self.pendingPingNonce = nil", branch)
+            self.assertIn("self.receiverConnected = false", branch)
+            self.assertIn("self.scheduleReceiverReconnect(conn, target: target)", branch)
+        after_sleep = connection.split("Task.sleep(for: .seconds(3))", 1)[1].split(
+            "if let last = self.lastPong", 1)[0]
+        self.assertIn("self.liveReceiver === conn", after_sleep)
+        self.assertIn("self.ip == target", after_sleep)
+        self.assertIn("ReceiverSecretStore.load(target) == token", after_sleep)
+
     def test_receiver_pong_deadline_and_single_send_cleanup(self):
         for source in (code(TOOLS/"GameLingoTVPairing.kt"),
                        code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVPairing.kt")):
