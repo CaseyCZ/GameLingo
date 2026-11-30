@@ -105,7 +105,6 @@ public partial class MainWindow
                     var priorBackend=engine.Backend;
                     detected=engine.ReadPositioned(frame,screen);ocrReads++;ocrMilliseconds+=clock.ElapsedMilliseconds-ocrStart;
                     if(priorBackend!=engine.Backend)Dispatcher.Invoke(()=>{OcrState.Text=engine.Backend.Split('·')[1].Trim();});
-                    if(liveRuntimeTest)detected=detected.Where(line=>IsLiveFixtureText(line.Text)).ToArray();
                     frameMemo.Put(screen,fingerprint,detected);
                 }
                 token.ThrowIfCancellationRequested();
@@ -116,6 +115,7 @@ public partial class MainWindow
                     string.Equals(line.Text,Regex.Replace(v.Value.Value.Trim(),@"\s+"," "),StringComparison.OrdinalIgnoreCase)&&
                     !string.Equals(line.Text,v.Key.Text,StringComparison.OrdinalIgnoreCase))))
                     throw new UiError(T("OCR zachytil vlastní překlad. Automatický režim zastaven.","OCR detected its own translation. Automatic mode stopped.","OCR zachytil vlastný preklad. Automatický režim zastavený."));
+                if(liveRuntimeTest)detected=detected.Where(line=>IsLiveFixtureText(line.Text)).ToArray();
                 var stable=tracker.Observe(detected,clock.ElapsedMilliseconds);
                 var observed=tracker.Observed;
                 book.Update(stable,observed);
