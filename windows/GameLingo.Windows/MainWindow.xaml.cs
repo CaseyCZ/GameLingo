@@ -120,6 +120,15 @@ public partial class MainWindow : Window
         AutoTile.IsChecked=true;BalancedTile.IsChecked=true;
         UpdateLayout();
         if(RightCard3.TranslatePoint(new System.Windows.Point(0,RightCard3.ActualHeight),DesignSurface).Y>900||RightCard3.ActualHeight<250)throw new InvalidOperationException("Right panel clipped");
+        foreach(var card in new FrameworkElement[]{RightCard0,RightCard1,RightCard2,RightCard3,StatusTiles})
+        {
+            var origin=card.TranslatePoint(new System.Windows.Point(0,0),DesignSurface);
+            var bottom=card.TranslatePoint(new System.Windows.Point(card.ActualWidth,card.ActualHeight),DesignSurface);
+            if(origin.X<0||origin.Y<0||bottom.X>1648||bottom.Y>928||card.ActualWidth<=0||card.ActualHeight<=0)
+                throw new InvalidOperationException("Dashboard element outside design surface: "+card.Name);
+        }
+        if(StatusTiles.Children.Count!=4||RightPanel.Children.Count!=4)
+            throw new InvalidOperationException("Dashboard must contain four status and four settings cards");
         if(LaunchCaption.Text!="Spustit překlad"||GameLabel.Text!="Rozpoznávat")throw new InvalidOperationException("Czech preview label regression");
         if(DesignSurface.ActualWidth!=1648||DesignSurface.ActualHeight!=928||StartButton.ActualWidth<400)
             throw new InvalidOperationException("Unexpected dashboard layout");
