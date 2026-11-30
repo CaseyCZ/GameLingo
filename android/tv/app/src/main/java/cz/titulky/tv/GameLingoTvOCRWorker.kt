@@ -49,6 +49,7 @@ class GameLingoTvOCRWorker:Service() {
     private val io=Executors.newSingleThreadExecutor()
     private val watchdog=Executors.newSingleThreadScheduledExecutor()
     private var busy=false
+    private var confirmedWorkerProcess=false
     private var failures=0
     private val dialogue by lazy { Ctecka() }
     private val raw by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -61,6 +62,7 @@ class GameLingoTvOCRWorker:Service() {
         val name=if(Build.VERSION.SDK_INT>=28)android.app.Application.getProcessName()
             else File("/proc/self/cmdline").readText().substringBefore('\u0000')
         check(name==packageName+":ocr_worker") { "OCR worker must run separately." }
+        confirmedWorkerProcess=true
         val timer=watchdog.schedule({Process.killProcess(Process.myPid())},TvOCRWire.DEADLINE,TimeUnit.MILLISECONDS)
         // The default ML Kit content provider runs in the main app process.
         try{MlKit.initialize(applicationContext)}finally{timer.cancel(false)}
@@ -70,10 +72,12 @@ class GameLingoTvOCRWorker:Service() {
         super.onDestroy()
         // A fresh bind must never inherit an abandoned native operation or executor.
         // onCreate verifies this is the dedicated worker process.
-        Process.killProcess(Process.myPid())
+        if(confirmedWorkerProcess)Process.killProcess(Process.myPid())
     }
     private fun handle(msg:Message) {
         val reply=msg.replyTo ?: return
+        // The framework recycles Message after dispatch; retain only copied metadata.
+        val kind=msg.what
         val data=msg.data
         val id=data.getLong("id")
         @Suppress("DEPRECATION")
@@ -87,7 +91,7 @@ class GameLingoTvOCRWorker:Service() {
         }
         // Never allow this watchdog to kill the capture process even if the manifest is wrong.
         if(data.getInt("ownerPid")<=0||data.getInt("ownerPid")==Process.myPid()||
-            busy||((fd==null)==(shared==null))||msg.what !in TvOCRWire.DIALOG..TvOCRWire.RAW){reject();return}
+            busy||((fd==null)==(shared==null))||kind !in TvOCRWire.DIALOG..TvOCRWire.RAW){reject();return}
         val w=data.getInt("width");val h=data.getInt("height");val n=data.getInt("bytes")
         if(!TvOCRWire.validSize(w,h,n)){reject();return}
         busy=true
@@ -136,7 +140,7 @@ class GameLingoTvOCRWorker:Service() {
                     try{
                         GameLingoOCRConfig.installWorkerSnapshot(data.getBoolean("menu",true),data.getBoolean("controls"),
                             data.getInt("blue"),data.getInt("yellow"),data.getString("ignored").orEmpty())
-                        when(msg.what){
+                        when(kind){
                             TvOCRWire.DIALOG -> {
                                 dialogue.cilovyJazyk=data.getString("target")?:"cs"
                                 dialogue.prectiPosledniTitulek(image,hotovo={ result ->
@@ -162,7 +166,11 @@ class GameLingoTvOCRWorker:Service() {
                         }
                     }catch(_:Exception){finish(null)}
                 }
-            }catch(_:Exception){ui.post { finish(null) }}
+            }catch(_:Exception){
+                runCatching { fd?.close() }
+                if(Build.VERSION.SDK_INT>=27)runCatching { shared?.close() }
+                ui.post { finish(null) }
+            }
         }
     }
 }
