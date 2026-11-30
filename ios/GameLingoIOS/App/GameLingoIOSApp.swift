@@ -868,10 +868,11 @@ final class CaptionAppModel: ObservableObject {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 guard let self, self.isRunning, self.sessionRevision == currentSession else { return }
-                let age = dialogue.lastOfferAt.map { ProcessInfo.processInfo.systemUptime - $0 } ?? .infinity
+                let lastOffer = dialogue.lastOfferAt
+                let age = lastOffer.map { ProcessInfo.processInfo.systemUptime - $0 } ?? .infinity
                 let fresh = age >= 0 && age < 2.0
                 if self.hasFreshFrame != fresh { self.hasFreshFrame = fresh }
-                if age >= 2.0 && !cleared {
+                if lastOffer != nil && age >= 2.0 && !cleared {
                     cleared = true
                     self.invalidateDialogue()
                     self.invalidateOptions()

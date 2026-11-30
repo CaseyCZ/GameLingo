@@ -189,7 +189,7 @@ jobs:
 
   ps_native_rebuild:
     name: PlayStation · pinned 16 KB native rebuild
-    needs: scope
+    needs: [scope, quick]
     if: github.event_name != 'pull_request' && (needs.scope.outputs.android == 'true' || needs.scope.outputs.tv == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
