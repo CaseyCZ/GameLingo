@@ -8,7 +8,8 @@
       ],
       "ios": [],
       "android": [],
-      "tv": []
+      "tv": [],
+      "windows": []
     },
     "en": {
       "common": [
@@ -18,7 +19,8 @@
       ],
       "ios": [],
       "android": [],
-      "tv": []
+      "tv": [],
+      "windows": []
     },
     "sk": {
       "common": [
@@ -28,7 +30,8 @@
       ],
       "ios": [],
       "android": [],
-      "tv": []
+      "tv": [],
+      "windows": []
     }
   },
   "0.5.11": {
@@ -48,7 +51,8 @@
       "tv": [
         "GameLingo TV se sestavuje z vlastních zdrojů.",
         "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
-      ]
+      ],
+      "windows": []
     },
     "en": {
       "common": [
@@ -66,7 +70,8 @@
       "tv": [
         "GameLingo TV is built from its own sources.",
         "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
-      ]
+      ],
+      "windows": []
     },
     "sk": {
       "common": [
@@ -84,7 +89,8 @@
       "tv": [
         "GameLingo TV sa zostavuje z vlastných zdrojov.",
         "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
-      ]
+      ],
+      "windows": []
     }
   },
   "0.5.12": {
@@ -105,7 +111,8 @@
       "tv": [
         "GameLingo TV se sestavuje z vlastních zdrojů.",
         "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
-      ]
+      ],
+      "windows": []
     },
     "en": {
       "common": [
@@ -124,7 +131,8 @@
       "tv": [
         "GameLingo TV is built from its own sources.",
         "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
-      ]
+      ],
+      "windows": []
     },
     "sk": {
       "common": [
@@ -143,7 +151,8 @@
       "tv": [
         "GameLingo TV sa zostavuje z vlastných zdrojov.",
         "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
-      ]
+      ],
+      "windows": []
     }
   },
   "0.5.13": {
@@ -162,6 +171,10 @@
       "tv": [
         "Přesnější zakrytí původního textu bez vyhlazených hran výplně.",
         "Opraveno ruční párování a sestavení obrazovky povolení samostatného překladu TV."
+      ],
+      "windows": [
+        "Nativní GameLingo pro Windows: standardní a automatický režim, stabilizace OCR a vlastní profily.",
+        "Testovací ZIP x64 obsahuje celý běhový adresář; automatické aktualizace jsou vypnuté. Fyzické testy zbývají."
       ]
     },
     "en": {
@@ -179,6 +192,10 @@
       "tv": [
         "Improved source-text coverage without antialiased fill edges.",
         "Fixed manual pairing and compilation of the standalone TV translation consent screen."
+      ],
+      "windows": [
+        "Native GameLingo for Windows: standard and automatic modes, OCR stabilization and local profiles.",
+        "The x64 test ZIP contains the full runtime folder; automatic updates are disabled. Physical testing remains outstanding."
       ]
     },
     "sk": {
@@ -196,6 +213,10 @@
       "tv": [
         "Presnejšie zakrytie pôvodného textu bez vyhladených hrán výplne.",
         "Opravené ručné párovanie a zostavenie obrazovky povolenia samostatného prekladu TV."
+      ],
+      "windows": [
+        "Natívne GameLingo pre Windows: štandardný a automatický režim, stabilizácia OCR a vlastné profily.",
+        "Testovací ZIP x64 obsahuje celý priečinok s runtime; automatické aktualizácie sú vypnuté. Fyzické testy zostávajú."
       ]
     }
   }

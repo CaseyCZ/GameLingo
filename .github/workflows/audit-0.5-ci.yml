@@ -5,12 +5,14 @@ on:
     branches:
       - Master
       - fix/ps-16kb
+      - feature/integrate-windows-native
     paths:
       - "ios/**"
       - "android/**"
       - "tools/**"
       - "tests/**"
       - "shared/**"
+      - "windows/**"
       - "vendor/**"
       - ".github/workflows/**"
   pull_request:
@@ -21,6 +23,7 @@ on:
       - "tools/**"
       - "tests/**"
       - "shared/**"
+      - "windows/**"
       - "vendor/**"
       - ".github/workflows/**"
   workflow_dispatch:
@@ -38,7 +41,7 @@ on:
 
 
 # Preserve the original workflow identity and versionCode run-number sequence.
-# PRs run read-only regression checks; Master pushes build all platforms.
+# PRs run read-only regression and Windows tests; Master and the integration branch build all four platforms.
 # Feature branches use explicit manual app builds, except the isolated 16 KB validation branch.
 concurrency:
   group: gamelingo-audit-${{ github.ref }}
@@ -661,9 +664,117 @@ jobs:
           retention-days: 30
 
 
+  windows_native:
+    name: Windows · native x64 test ZIP
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test Windows core (including automatic placement and reconstruction)
+        shell: pwsh
+        run: dotnet run --project windows/GameLingo.Tests/GameLingo.Tests.csproj -c Release
+      - name: Build standalone WPF application
+        shell: pwsh
+        run: |
+          $version = (Get-Content shared/version.json | ConvertFrom-Json).version
+          dotnet build windows/GameLingo.Windows/GameLingo.Windows.csproj -c Release -p:Version=$version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Show real window and render comparison screenshot
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem windows/GameLingo.Windows/bin/Release -Recurse -Filter GameLingo.Windows.exe | Select-Object -First 1
+          if (!$exe) { throw 'Standalone apphost missing' }
+          $process = Start-Process $exe.FullName -ArgumentList '--ui-smoke-test' -PassThru -WorkingDirectory $PWD
+          if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Native UI smoke timeout' }
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path GameLingo-UI-error.txt) { Get-Content GameLingo-UI-error.txt }
+            throw 'Native UI smoke failed'
+          }
+          foreach ($image in @('GameLingo-UI.png','GameLingo-UI-en.png','GameLingo-UI-sk.png')) { if (!(Test-Path $image)) { throw "Screenshot missing: $image" } }
+      - name: Publish self-contained Windows x64 test candidate
+        shell: pwsh
+        run: ./windows/package-native-test.ps1
+      - name: Upload tested development package
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Windows-x64-TEST
+          path: |
+            native-test-dist/GameLingo-Windows-x64-TEST.zip
+            native-test-dist/GameLingo-Windows-x64-TEST.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GameLingo-native-UI-evidence
+          path: |
+            GameLingo-UI*.png
+            GameLingo-UI-error.txt
+            native-test-smoke/*.png
+            native-test-smoke/*error.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+  all_four:
+    name: Validate four-platform development candidate
+    needs: [package, windows_native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read shared version
+        run: python3 tools/sync_version.py --github-env
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameLingo-v${{ env.GAMELINGO_VERSION }}-dev-all-installers
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameLingo-Windows-x64-TEST
+          path: candidate
+      - name: Verify four packages and Windows source provenance
+        run: |
+          set -euo pipefail
+          cd candidate
+          sha256sum -c SHA256SUMS.txt
+          sha256sum -c GameLingo-Windows-x64-TEST.zip.sha256
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile
+          with zipfile.ZipFile("GameLingo-Windows-x64-TEST.zip") as archive:
+              root = "GameLingo/"
+              names = archive.namelist()
+              assert len(names) == len(set(names))
+              p = json.loads(archive.read(root + "WindowsNativeProvenance.json"))
+              assert p["commit"] == os.environ["GITHUB_SHA"]
+              assert str(p["run"]) == os.environ["GITHUB_RUN_ID"]
+              assert p["version"] == os.environ["GAMELINGO_VERSION"]
+              assert p["architecture"] == "win-x64" and p["selfContained"] is True and p["developmentOnly"] is True
+              listed = {root + f["path"]: f for f in p["files"]}
+              assert len(listed) == len(p["files"])
+              assert set(listed) == {n for n in names if not n.endswith("/")} - {root + "WindowsNativeProvenance.json"}
+              assert root + "GameLingo.Windows.exe" in listed
+              for name, f in listed.items():
+                  data = archive.read(name)
+                  assert len(data) == f["bytes"] and hashlib.sha256(data).hexdigest() == f["sha256"], name
+          PY
+          mv SHA256SUMS.txt SHA256SUMS-mobile.txt
+          sha256sum GameLingo-iOS-*.ipa GameLingo-Android-*.apk GameLingo-GoogleTV-*.apk GameLingo-Windows-x64-TEST.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-v${{ env.GAMELINGO_VERSION }}-dev-four-platforms
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
   build_status:
     name: Report candidate build result
-    needs: [run_link, quick, package]
+    needs: [run_link, quick, package, all_four]
     if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all') }}
     runs-on: ubuntu-latest
     permissions:
@@ -673,7 +784,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           QUICK_RESULT: ${{ needs.quick.result }}
-          NATIVE_RESULT: ${{ needs.package.result }}
+          NATIVE_RESULT: ${{ needs.all_four.result }}
         run: |
           state=failure
           if [ "$QUICK_RESULT" = success ] && [ "$NATIVE_RESULT" = success ]; then state=success; fi

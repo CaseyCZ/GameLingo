@@ -8,7 +8,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "shared/release-notes.json"
-PLATFORMS = {"common", "ios", "android", "tv"}
+PLATFORMS = {"common", "ios", "android", "tv", "windows"}
 ASSET = "GameLingoReleaseNotes.json"
 
 

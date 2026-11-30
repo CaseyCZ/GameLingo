@@ -2384,7 +2384,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertEqual(workflow.count("github.ref == 'refs/heads/Master' || github.event_name != 'workflow_dispatch' || inputs.platform == 'all'"), 5)
         self.assertNotIn("feature/independence", workflow.split("  push:", 1)[1].split("  pull_request:", 1)[0])
         self.assertGreaterEqual(workflow.count("github.event_name != 'pull_request'"), 5)
-        self.assertIn("needs: [run_link, quick, package]", workflow)
+        self.assertIn("needs: [run_link, quick, package, all_four]", workflow)
+        self.assertIn("needs: [package, windows_native]", workflow)
+        self.assertIn("GameLingo-v${{ env.GAMELINGO_VERSION }}-dev-four-platforms", workflow)
+        self.assertNotIn("translumo-patches/prepare.py", workflow)
         self.assertIn("actions/workflows/audit-0.5-ci.yml/runs", publisher)
 
     def test_updater_discards_obsolete_share_link_and_bounds_metadata_reads(self):
