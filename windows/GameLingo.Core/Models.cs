@@ -58,6 +58,11 @@ public class Profile
     public bool FullScreenAutomatic { get; set; } = false;
     public AutomaticOcrStability Stability { get; set; } = AutomaticOcrStability.Balanced;
     public bool CompareSimilarText { get; set; } = true;
+    public bool PreferTesseract { get; set; }
+    public bool AllowOcrFallback { get; set; } = true;
+    public bool ProtectDropout { get; set; } = true;
+    public bool ReconstructBackground { get; set; } = true;
+    public bool StabilizePlacement { get; set; } = true;
     public bool Cache { get; set; } = true;
     // Existing profiles keep memory-only caching until the user explicitly opts in.
     public bool PersistentCache { get; set; } = false;

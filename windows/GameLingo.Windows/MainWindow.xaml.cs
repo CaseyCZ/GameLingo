@@ -182,6 +182,18 @@ public partial class MainWindow : Window
         if(!OutputRegion.IsEnabled)throw new InvalidOperationException("Output selection not restored");
         RemoveZoneClicked(RemoveZone,new RoutedEventArgs());
         if(zones.Count!=before)throw new InvalidOperationException("Remove zone failed");
+        // Exercise real dashboard settings and keep choices across mode changes.
+        OcrModule.SelectedIndex=1;FallbackOcr.IsChecked=false;
+        AutoTile.IsChecked=true;
+        FixedDropout.IsChecked=false;FixedBackground.IsChecked=false;FixedPlacement.IsChecked=false;
+        var options=Current();
+        if(!OcrModule.IsEnabled||!FixedDropout.IsEnabled||!FixedBackground.IsEnabled||!FixedPlacement.IsEnabled||
+            !options.PreferTesseract||options.AllowOcrFallback||options.ProtectDropout||options.ReconstructBackground||options.StabilizePlacement)
+            throw new InvalidOperationException("OCR settings are not connected");
+        StandardTile.IsChecked=true;
+        if(FixedDropout.IsEnabled||FixedBackground.IsEnabled||FixedPlacement.IsEnabled||OcrModule.SelectedIndex!=1)
+            throw new InvalidOperationException("Mode-specific settings regression");
+        ApplyProfileSettings(originalProfiles[0]);
         // No real capture or external translation in this smoke test.
         var priorSource=Display.SelectedItem;
         Display.SelectedItem=null;
@@ -323,6 +335,8 @@ public partial class MainWindow : Window
         ForegroundChoice.SelectedItem=fg.FirstOrDefault(c=>string.Equals(c,p.Foreground,StringComparison.OrdinalIgnoreCase))??p.Foreground;BackgroundChoice.SelectedItem=bg.FirstOrDefault(c=>string.Equals(c,p.Background,StringComparison.OrdinalIgnoreCase))??p.Background;
         AutoTile.IsChecked=p.FullScreenAutomatic;StandardTile.IsChecked=!p.FullScreenAutomatic;
         switch(p.Stability){case AutomaticOcrStability.Fast:FastTile.IsChecked=true;break;case AutomaticOcrStability.Stable:StableTile.IsChecked=true;break;default:BalancedTile.IsChecked=true;break;}
+        OcrModule.SelectedIndex=p.PreferTesseract?1:0;FallbackOcr.IsChecked=p.AllowOcrFallback;
+        FixedDropout.IsChecked=p.ProtectDropout;FixedBackground.IsChecked=p.ReconstructBackground;FixedPlacement.IsChecked=p.StabilizePlacement;
         CompareSimilar.IsChecked=p.CompareSimilarText;ModeChanged(this,new RoutedEventArgs());
         Glossary.Text=string.Join(Environment.NewLine,p.Glossary.Select(g=>$"{g.Original} | {g.Incorrect} | {g.Correct}"));
         zones=[..p.Zones];RefreshZones(0);
@@ -339,6 +353,8 @@ public partial class MainWindow : Window
         var p=new Profile{Name=ProfileName.Text.Trim(),Source=(string)GameLanguage.SelectedItem,Target=(string)TargetLanguage.SelectedItem,
             Ui=ui,GpuCapture=GpuCapture.IsChecked==true,Automatic=Automatic.IsChecked==true,Cache=Cache.IsChecked==true,PersistentCache=PersistentCache.IsChecked==true,History=History.IsChecked==true,FontSize=FontSizeSlider.Value,
             FullScreenAutomatic=AutoTile.IsChecked==true,Stability=FastTile.IsChecked==true?AutomaticOcrStability.Fast:StableTile.IsChecked==true?AutomaticOcrStability.Stable:AutomaticOcrStability.Balanced,
+            PreferTesseract=OcrModule.SelectedIndex==1,AllowOcrFallback=FallbackOcr.IsChecked==true,
+            ProtectDropout=FixedDropout.IsChecked==true,ReconstructBackground=FixedBackground.IsChecked==true,StabilizePlacement=FixedPlacement.IsChecked==true,
             CompareSimilarText=CompareSimilar.IsChecked==true,Foreground=(string)ForegroundChoice.SelectedItem,Background=(string)BackgroundChoice.SelectedItem,Zones=[..zones],Glossary=rules};
         if(!p.Valid)throw new UiError(T("Neplatný profil.","Invalid profile.","Neplatný profil."));
         return p;
@@ -450,6 +466,7 @@ public partial class MainWindow : Window
             Status.Text=T("Vyber jazyk rozpoznávání.","Select the recognition language.","Vyber jazyk rozpoznávania.");return;
         }
         int index=ZoneList.SelectedIndex;bool useGpu=GpuCapture.IsChecked==true;
+        bool preferTesseract=OcrModule.SelectedIndex==1,allowFallback=FallbackOcr.IsChecked==true;
         if(MessageBox.Show(T("Zobraz ve hře původní titulky. GameLingo během několika sekund prohledá spodní polovinu vybraného zdroje pouze lokálně. Výsledek před uložením potvrdíš.",
             "Show original subtitles in the game. GameLingo will locally scan the lower half of the selected source for a few seconds. Confirm the result before saving.",
             "Zobraz v hre pôvodné titulky. GameLingo niekoľko sekúnd lokálne preskúma spodnú polovicu zdroja. Výsledok pred uložením potvrdíš."),
@@ -459,7 +476,7 @@ public partial class MainWindow : Window
         try{
             var candidate=await Task.Run(async()=>{
                 var token=cts.Token;await Task.Delay(1500,token);
-                using var capture=new Capture(language,initial,useGpu);
+                using var capture=new Capture(language,initial,useGpu,preferTesseract,allowFallback);
                 var samples=new List<IReadOnlyList<TextLine>>();
                 for(int i=0;i<5;i++){
                     token.ThrowIfCancellationRequested();
@@ -539,7 +556,7 @@ public partial class MainWindow : Window
     }
     private async Task Run(CaptureSource source,Profile profile,CancellationToken token)
     {
-        using var capture=new Capture(profile.Source,source.Bounds(),profile.GpuCapture);
+        using var capture=new Capture(profile.Source,source.Bounds(),profile.GpuCapture,profile.PreferTesseract,profile.AllowOcrFallback);
         using var translator=new FallbackTranslator(profile.Cache&&profile.PersistentCache?diskCache:null);
         Dispatcher.Invoke(()=>{CaptureState.Text=capture.Backend.Split('·')[0].Trim();OcrState.Text=capture.Backend.Contains("Windows OCR")?"Windows OCR":"Tesseract";TranslationState.Text=T("Spuštěno","Running","Spustené");Status.Text=T("Snímání: ","Capture: ","Snímanie: ")+capture.Backend;if(tray!=null)tray.Text="GameLingo · "+capture.Backend;});
         var states=profile.Zones.Select(_=>new ZoneState()).ToArray();

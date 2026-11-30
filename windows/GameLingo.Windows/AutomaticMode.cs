@@ -19,46 +19,35 @@ public partial class MainWindow
         if(!ready)return;
         bool enabled=AutoTile.IsChecked==true;
         FastTile.IsEnabled=enabled;BalancedTile.IsEnabled=enabled;StableTile.IsEnabled=enabled;CompareSimilar.IsEnabled=enabled;
-        FallbackOcr.IsChecked=!enabled;
-        FixedDropout.IsChecked=enabled;FixedBackground.IsChecked=enabled;FixedPlacement.IsChecked=enabled;
+        OcrModule.IsEnabled=true;FallbackOcr.IsEnabled=OcrModule.SelectedIndex==0;
+        FixedDropout.IsEnabled=enabled;FixedBackground.IsEnabled=enabled;FixedPlacement.IsEnabled=enabled;
         Automatic.IsEnabled=!enabled;History.IsEnabled=!enabled;
         ForegroundChoice.IsEnabled=!enabled;BackgroundChoice.IsEnabled=!enabled;
         SyncZoneControls();
         // Keep the stored automatic speed when temporarily using standard mode.
     }
 
+    private void OcrModuleChanged(object sender,RoutedEventArgs e)
+    {
+        if(ready)FallbackOcr.IsEnabled=OcrModule.SelectedIndex==0;
+    }
+
     private static ScreenRect ScreenBounds(Rectangle r)=>new(r.X,r.Y,r.Width,r.Height);
     private static Rectangle PixelBounds(ScreenRect r)=>new(r.X,r.Y,r.Width,r.Height);
-
-    // OCR geometry is mapped back to physical screen pixels, including negative monitor origins.
-    private static IReadOnlyList<PositionedText> ReadPositioned(WindowsOcr engine,Bitmap original,ScreenRect screen)
-    {
-        double scale=Math.Min(1.0,(double)global::Windows.Media.Ocr.OcrEngine.MaxImageDimension/Math.Max(original.Width,original.Height));
-        using var resized=scale<1?new Bitmap(original,Math.Max(1,(int)(original.Width*scale)),Math.Max(1,(int)(original.Height*scale))):null;
-        var image=resized??original;
-        var result=new List<PositionedText>();
-        foreach(var line in engine.Read(image).Lines){
-            if(line.Words.Count==0)continue;
-            var text=Regex.Replace(line.Text.Trim(),@"\s+"," ");
-            int left=Math.Max(0,(int)Math.Floor(line.Words.Min(w=>w.BoundingRect.X)*original.Width/image.Width)-2);
-            int top=Math.Max(0,(int)Math.Floor(line.Words.Min(w=>w.BoundingRect.Y)*original.Height/image.Height)-2);
-            int right=Math.Min(original.Width,(int)Math.Ceiling(line.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width)*original.Width/image.Width)+2);
-            int bottom=Math.Min(original.Height,(int)Math.Ceiling(line.Words.Max(w=>w.BoundingRect.Y+w.BoundingRect.Height)*original.Height/image.Height)+2);
-            if(right-left<8||bottom-top<8)continue;
-            result.Add(new(new ScreenRect(screen.X+left,screen.Y+top,right-left,bottom-top),text));
-        }
-        return TextPlacement.Select(result,screen);
-    }
 
     // One capture worker and one network request at a time. No wall-clock expiry of confirmed text.
     private async Task RunAutomatic(CaptureSource source,Profile profile,AutomaticOcrStability stability,bool compare,CancellationToken token)
     {
-        var engine=WindowsOcr.TryCreate(profile.Source)??throw new UiError(T("Nainstaluj jazyk Windows OCR pro automatický režim.","Install the Windows OCR language for automatic mode.","Nainštaluj jazyk Windows OCR pre automatický režim."));
+        using var engine=new Capture(profile.Source,Rectangle.Empty,false,profile.PreferTesseract,profile.AllowOcrFallback);
         var initial=source.Bounds();
         if(!ScreenBounds(initial).ValidPositioned||!Forms.SystemInformation.VirtualScreen.Contains(initial))throw new UiError(T("Neplatný zdroj automatického snímání.","Invalid automatic capture source.","Neplatný zdroj automatického snímania."));
-        using var gpu=new DesktopGpuCapture(initial);
+        DesktopGpuCapture OpenGpu(){
+            try{return new DesktopGpuCapture(initial);}
+            catch(Exception ex){throw new CaptureStartupException("DXGI",ex);}
+        }
+        using var gpu=OpenGpu();
         using var translator=new FallbackTranslator(profile.Cache&&profile.PersistentCache?diskCache:null);
-        var tracker=new AutomaticPlacementTracker(stability,compare);
+        var tracker=new AutomaticPlacementTracker(stability,compare,profile.ProtectDropout);
         var book=new AutomaticTranslationBook(profile.Cache);
         var pacing=new AutomaticRuntimePolicy(stability);
         var clock=Stopwatch.StartNew();
@@ -80,12 +69,12 @@ public partial class MainWindow
             });
         }
         void Reset(){
-            ClearVisible();tracker=new(stability,compare);book.ClearLive();gpu.ResetFrame();previous=Rectangle.Empty;
+            ClearVisible();tracker=new(stability,compare,profile.ProtectDropout);book.ClearLive();gpu.ResetFrame();previous=Rectangle.Empty;
             retainedFrame?.Dispose();retainedFrame=null;
             frameMemo.Clear();patches.Clear();lastVersion=-1;fingerprint="";priorStable=Array.Empty<PositionedText>();
         }
         Dispatcher.Invoke(()=>{
-            CaptureState.Text="DXGI / D3D11";OcrState.Text="Windows OCR";TranslationState.Text=T("Spuštěno","Running","Spustené");
+            CaptureState.Text="DXGI / D3D11";OcrState.Text=engine.Backend.Split('·')[1].Trim();TranslationState.Text=T("Spuštěno","Running","Spustené");
             Status.Text=T("Automatický režim běží.","Automatic mode running.","Automatický režim beží.");
             if(tray!=null)tray.Text="GameLingo · "+T("Automatický režim","Automatic mode","Automatický režim");
         });
@@ -113,7 +102,7 @@ public partial class MainWindow
                 if(!frameMemo.TryGet(screen,fingerprint,out var detected)){
                     long ocrStart=clock.ElapsedMilliseconds;
                     diagnosticOcrCalls++;
-                    detected=ReadPositioned(engine,frame,screen);ocrReads++;ocrMilliseconds+=clock.ElapsedMilliseconds-ocrStart;
+                    detected=engine.ReadPositioned(frame,screen);ocrReads++;ocrMilliseconds+=clock.ElapsedMilliseconds-ocrStart;
                     frameMemo.Put(screen,fingerprint,detected);
                 }
                 token.ThrowIfCancellationRequested();
@@ -146,12 +135,14 @@ public partial class MainWindow
                 }
                 var wanted=new HashSet<PositionedText>(stable.Where(x=>book.TryGet(x,out var value)&&value!=x.Text),ReferenceEqualityComparer.Instance);
                 foreach(var key in patches.Keys.Where(k=>!wanted.Contains(k)).ToArray())patches.Remove(key);
-                var updates=new Dictionary<PositionedText,(ScreenRect Bounds,BackgroundPatch Patch,string Value)>(ReferenceEqualityComparer.Instance);
+                var updates=new Dictionary<PositionedText,(ScreenRect Bounds,BackgroundPatch? Patch,string Value)>(ReferenceEqualityComparer.Instance);
                 foreach(var key in observed){
                     if(!wanted.Contains(key)||!book.TryGet(key,out var value))continue;
-                    var area=BackgroundReconstruction.Expand(key.Bounds,screen,stable.Where(x=>!ReferenceEquals(x,key)).Select(x=>x.Bounds));
+                    var geometry=profile.StabilizePlacement?key:detected.FirstOrDefault(x=>TextPlacement.SameSource(key,x))??key;
+                    if(!profile.ReconstructBackground){updates[key]=(geometry.Bounds,null,value);continue;}
+                    var area=BackgroundReconstruction.Expand(geometry.Bounds,screen,stable.Where(x=>!ReferenceEquals(x,key)).Select(x=>x.Bounds));
                     if(!patches.TryGetValue(key,out var cachedPatch)||cachedPatch.Area!=area||cachedPatch.Fingerprint!=fingerprint){
-                        var patch=BackgroundReconstruction.Build(area,key.Bounds,screen,(x,y)=>frame.GetPixel(x-screen.X,y-screen.Y).ToArgb(),true);
+                        var patch=BackgroundReconstruction.Build(area,geometry.Bounds,screen,(x,y)=>frame.GetPixel(x-screen.X,y-screen.Y).ToArgb(),true);
                         cachedPatch=(area,fingerprint,patch);patches[key]=cachedPatch;patchReads++;
                     }
                     updates[key]=(area,cachedPatch.Patch,value);
@@ -164,12 +155,13 @@ public partial class MainWindow
                     }
                     foreach(var entry in updates){
                         if(!visible.TryGetValue(entry.Key,out var existing)){
-                            var window=new Overlay(profile,true,true){Width=1,Height=1};
+                            var window=new Overlay(profile,profile.ReconstructBackground,true){Width=1,Height=1};
                             overlays.Add(window);window.Show();
                             if(!window.ExcludedFromCapture){window.Close();overlays.Remove(window);throw new UiError(T("Windows nedokáže vyloučit automatický překryv ze snímání.","Windows cannot exclude automatic overlay from capture.","Windows nedokáže vylúčiť automatický prekryv zo snímania."));}
                             existing=(window,entry.Value.Value);visible[entry.Key]=existing;
                         }
-                        existing.Window.RenderAutomatic(entry.Value.Value,PixelBounds(entry.Value.Bounds),entry.Value.Patch);
+                        if(entry.Value.Patch is { } patch)existing.Window.RenderAutomatic(entry.Value.Value,PixelBounds(entry.Value.Bounds),patch);
+                        else existing.Window.Render(entry.Value.Value,PixelBounds(entry.Value.Bounds));
                     }
                 });
                 await Task.Delay(pacing.DelayMs(clock.ElapsedMilliseconds-started,changed),token);

@@ -84,9 +84,9 @@ public sealed class AutomaticPlacementTracker
     private sealed record Track(PositionedText Source,int Hits,int Required,int Misses,long MissingAt);
     private List<Track> tracks=new();
     private readonly AutomaticOcrStability stability;
-    private readonly bool compareSimilar;
-    public AutomaticPlacementTracker(AutomaticOcrStability stability=AutomaticOcrStability.Balanced,bool compareSimilar=true)
-    {this.stability=stability;this.compareSimilar=compareSimilar;}
+    private readonly bool compareSimilar,protectDropout;
+    public AutomaticPlacementTracker(AutomaticOcrStability stability=AutomaticOcrStability.Balanced,bool compareSimilar=true,bool protectDropout=true)
+    {this.stability=stability;this.compareSimilar=compareSimilar;this.protectDropout=protectDropout;}
     public IReadOnlyList<PositionedText> Current=>tracks.Where(x=>x.Hits>=x.Required).Select(x=>x.Source).ToArray();
     // A temporarily missing confirmed source may retain its existing overlay,
     // but must not launch a new translation or receive a late response.
@@ -115,7 +115,7 @@ public sealed class AutomaticPlacementTracker
         }
         var observed=next.ToArray();
         foreach(var old in previous){
-            if(old.Hits<old.Required)continue;
+            if(!protectDropout||old.Hits<old.Required)continue;
             if(observed.Any(x=>x.Hits>=x.Required && x.Source.Bounds.Overlaps(old.Source.Bounds)))continue;
             int misses=old.Misses+1;
             long since=old.Misses==0?nowMs:old.MissingAt;

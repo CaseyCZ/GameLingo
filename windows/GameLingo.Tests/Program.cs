@@ -4,6 +4,12 @@ using GameLingo.Core;
 
 static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 Check(new Profile().Valid,"Default profile invalid");
+var ocrOptions=System.Text.Json.JsonSerializer.Deserialize<Profile>(System.Text.Json.JsonSerializer.Serialize(new Profile{PreferTesseract=true,AllowOcrFallback=false,ProtectDropout=false,ReconstructBackground=false,StabilizePlacement=false}))!;
+Check(ocrOptions.PreferTesseract&&!ocrOptions.AllowOcrFallback&&!ocrOptions.ProtectDropout&&!ocrOptions.ReconstructBackground&&!ocrOptions.StabilizePlacement,"OCR options roundtrip");
+var noDropout=new AutomaticPlacementTracker(protectDropout:false);
+var sampleLine=new PositionedText(new ScreenRect(10,10,120,24),"Test game");
+noDropout.Observe(new[]{sampleLine},0);
+Check(noDropout.Observe(new[]{sampleLine},100).Count==1&&noDropout.Observe(Array.Empty<PositionedText>(),200).Count==0,"Disabled dropout retains missing caption");
 Check(new Profile().GpuCapture,"Default GPU capture not enabled");
 Check(System.Text.Json.JsonSerializer.Deserialize<Profile>("{}")!.GpuCapture,"Old profiles lack default capture backend");
 Check(!System.Text.Json.JsonSerializer.Deserialize<Profile>("{\"GpuCapture\":false}")!.GpuCapture,"Explicit GDI mode not restored");
