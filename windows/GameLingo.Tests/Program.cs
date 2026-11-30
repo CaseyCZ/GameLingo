@@ -251,6 +251,27 @@ Check(runtimePolicy.FailureDelayMs()==1000,"Successful recovery did not reset ba
 Check(new AutomaticRuntimePolicy(AutomaticOcrStability.Fast).DelayMs(0,true)==180,"Fast pace wrong");
 Check(new AutomaticRuntimePolicy(AutomaticOcrStability.Stable).DelayMs(0,true)==330,"Stable pace wrong");
 Check(AutomaticDiagnostics.Empty.Phase=="idle"&&AutomaticDiagnostics.Empty.Frames==0,"Initial diagnostics wrong");
+var profileFolder=Path.Combine(Path.GetTempPath(),"GameLingo-tests-"+Guid.NewGuid().ToString("N"));
+try{
+    var profileStore=new GameProfileStore(Path.Combine(profileFolder,"profiles.json"));
+    var game=new GameProfile("Fortnite",new TranslumoZoneOptions([],Mode:1),"en","cs",new GameOverlayStyle(),@"C:\Games\Fortnite.exe",true);
+    Check(game.Valid&&profileStore.Load().Count==0,"Initial profile store");
+    profileStore.Save([game]);
+    Check(profileStore.Load().Single().Name=="Fortnite","Profile roundtrip failed");
+    Check(GameProfileStore.Match(profileStore.Load(),@"c:\games\fortnite.exe")?.Name=="Fortnite","Exact executable association failed");
+    Check(GameProfileStore.Match(profileStore.Load(),@"D:\Other\Fortnite.exe")==null,"Executable basename matched unsafe path");
+    Check(GameProfileStore.Match([game,game with{Name="Duplicate"}],game.Executable)==null,"Ambiguous association accepted");
+    Check(!(game with {Options=new TranslumoZoneOptions([],Mode:2)}).Valid,"Manual profile without zones accepted");
+    Check(!(game with {Style=new GameOverlayStyle(FontSize:1000)}).Valid,"Invalid style accepted");
+    var profileExport=Path.Combine(profileFolder,"export.json");GameProfileStore.Export(profileExport,game);
+    var imported=GameProfileStore.Import(profileExport);
+    Check(imported.Valid&&!imported.AutoApply&&imported.Executable==null&&imported.Options.Mode==1,"Portable profile carried auto association");
+    try{profileStore.Save([game,game with{Name="FORTNITE",AutoApply=false}]);throw new Exception("Duplicate profile accepted");}catch(InvalidDataException){}
+    Check(profileStore.Load().Count==1,"Failed save damaged profile store");
+    File.WriteAllText(Path.Combine(profileFolder,"profiles.json"),"not json");
+    try{profileStore.Save([game]);throw new Exception("Corrupt profile overwritten");}catch(System.Text.Json.JsonException){}
+    Check(File.ReadAllText(Path.Combine(profileFolder,"profiles.json"))=="not json","Corrupt original not preserved");
+}finally{if(Directory.Exists(profileFolder))Directory.Delete(profileFolder,true);}
 Console.WriteLine("Windows core tests passed");
 
 sealed class Stub:HttpMessageHandler

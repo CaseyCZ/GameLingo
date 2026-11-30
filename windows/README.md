@@ -32,3 +32,5 @@ Automatic translation uses the existing GameLingo Google POST client, with optio
 Automatic appearance offers Natural (local approximate edge reconstruction with feathered margin), Solid (median sampled color) and Custom (configured colors). Natural does not recover arbitrary hidden texture. Changes stay within the optional automatic mode.
 
 Automatic runtime diagnostics are available in the same optional settings panel. Capture/OCR retries back off up to 8 seconds; individual overlay rendering errors retry separately. The automatic loop adapts processing delay to work cost and idle image content. Unsafe monitor feedback still stops translation.
+
+The optional settings panel now stores named game profiles locally (automatic/manual GameLingo modes), including language and appearance. Explicitly associated foreground executable paths can select an automatic profile when translation is started. Import/export omits executable bindings. Original Translumo hotkeys remain available.

@@ -45,10 +45,10 @@ public sealed class ZoneProcessingService : IProcessingService
         consent=MessageBox.Show(UiText.T("Only selected OCR text and language codes are sent to Google over HTTPS. Do not capture sensitive content. Continue?","Google obdrží přes HTTPS pouze rozpoznaný text a kódy jazyků. Nesnímejte citlivý obsah. Pokračovat?"),"GameLingo",MessageBoxButton.OKCancel)==MessageBoxResult.OK;
         return consent;
     }
-    private (LanguageDescriptor Descriptor,string Source,string Target) LanguagesForSession()
+    private (LanguageDescriptor Descriptor,string Source,string Target) LanguagesForSession(GameProfile profile=null)
     {
-        var desc=languageService.GetLanguageDescriptor(languages.TranslateFromLang);
-        var target=languageService.GetLanguageDescriptor(languages.TranslateToLang).IsoCode;
+        var desc=languageService.GetLanguageDescriptor(profile==null?languages.TranslateFromLang:ZoneSettings.Language(profile.Source));
+        var target=languageService.GetLanguageDescriptor(profile==null?languages.TranslateToLang:ZoneSettings.Language(profile.Target)).IsoCode;
         if(!Profile.Sources.Contains(desc.IsoCode)||!Profile.Targets.Contains(target))
             throw new InvalidOperationException(UiText.T("Select a supported source and target language.","Vyberte podporovaný jazyk hry a překladu."));
         var installed=OcrEngine.AvailableRecognizerLanguages.FirstOrDefault(l=>l.LanguageTag.Split('-')[0].Equals(desc.IsoCode,StringComparison.OrdinalIgnoreCase));
@@ -61,11 +61,11 @@ public sealed class ZoneProcessingService : IProcessingService
     {
         if(!Application.Current.Dispatcher.CheckAccess()){Application.Current.Dispatcher.Invoke(StartProcessing);return;}
         if(session!=null)return;
-        var config=settings.Snapshot();
+        var config=settings.SessionOptions();
         if(!config.Valid||config.Mode==2&&config.Zones.Count==0)return;
         if(!AllowOnline())return;
         try{
-            var lang=LanguagesForSession();
+            var lang=LanguagesForSession(settings.SessionProfile);
             appearance.ExcludeFromCaptue=true;
             foreach(var zone in config.Mode==1?Enumerable.Empty<ScreenZone>():config.Zones){
                 var overlay=new ZoneOverlay(zone,appearance);overlays.Add(overlay);overlay.Show();
@@ -104,9 +104,10 @@ public sealed class ZoneProcessingService : IProcessingService
         try{
             var snapshot=new TranslationConfiguration{TranslateFromLang=languages.TranslateFromLang,TranslateToLang=languages.TranslateToLang,Translator=Translators.Google};
             if(config.Mode==1&&!once){
-                var source=settings.AutomaticTarget;
+                var source=settings.SessionTarget;
                 if(source==null)throw new InvalidOperationException(UiText.T("Select and save a capture source in OCR settings.","Vyberte a uložte zdroj snímání v nastavení OCR."));
-                await Task.Run(()=>RunAutomatic(source,lang.Descriptor,lang.Source,lang.Target,config,cts.Token));
+                var runAppearance=settings.SessionProfile==null?appearance:ZoneSettings.Style(settings.SessionProfile.Style);
+                await Task.Run(()=>RunAutomatic(source,lang.Descriptor,lang.Source,lang.Target,config,runAppearance,cts.Token));
             }
             else{
                 var originalTranslator=translatorFactory.CreateTranslator(snapshot);
@@ -195,7 +196,7 @@ public sealed class ZoneProcessingService : IProcessingService
     }
 
     // Automatic capture is separate from the original and manual modes.
-    private async Task RunAutomatic(CaptureTarget source,LanguageDescriptor descriptor,string sourceLanguage,string targetLanguage,TranslumoZoneOptions config,CancellationToken token)
+    private async Task RunAutomatic(CaptureTarget source,LanguageDescriptor descriptor,string sourceLanguage,string targetLanguage,TranslumoZoneOptions config,ChatWindowConfiguration runAppearance,CancellationToken token)
     {
         GraphicsSourceCapture capture=null;
         ScreenRect screen=null;
@@ -364,7 +365,7 @@ public sealed class ZoneProcessingService : IProcessingService
                             if(!updates.TryGetValue(key,out var prepared)||!translations.TryGet(key,out var value))continue;
                             var zone=new ScreenZone(prepared.Bounds,prepared.Bounds,true);
                             int? fallback=config.Background==AutomaticBackground.Custom?null:key.BackgroundRgb;
-                            overlay=new ZoneOverlay(zone,appearance,fallback,prepared.Patch,key.Bounds);
+                            overlay=new ZoneOverlay(zone,runAppearance,fallback,prepared.Patch,key.Bounds);
                             overlays.Add(overlay);overlay.Show();
                             // Never retry unsafe monitor capture with a visible overlay.
                             if(source.Monitor&&!overlay.Excluded){

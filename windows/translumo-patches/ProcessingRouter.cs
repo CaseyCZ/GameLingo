@@ -14,7 +14,9 @@ public sealed class ProcessingRouter : IProcessingService
     public bool IsStarted=>active?.IsStarted==true;
     public void StartProcessing(){
         if(IsStarted)return;
-        active=options.Snapshot().Mode==0?services.GetRequiredService<TranslationProcessingService>():services.GetRequiredService<ZoneProcessingService>();
+        if(!System.Windows.Application.Current.Dispatcher.CheckAccess()){System.Windows.Application.Current.Dispatcher.Invoke(StartProcessing);return;}
+        options.PrepareStart();
+        active=options.SessionOptions().Mode==0?services.GetRequiredService<TranslationProcessingService>():services.GetRequiredService<ZoneProcessingService>();
         active.StartProcessing();
     }
     public void ProcessOnce(RectangleF area){

@@ -9,17 +9,56 @@ using System.Windows.Controls;
 using GameLingo.Core;
 using Translumo.Configuration;
 using Translumo.Processing;
+using Translumo.Infrastructure.Language;
+using Translumo.Translation.Configuration;
+using System.Windows.Media;
 namespace Translumo.GameLingo;
 public sealed class ZoneSettings
 {
     private readonly string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Translumo","zones.json");
     private TranslumoZoneOptions options=new(new List<ScreenZone>());
     private bool invalid;
+    private readonly GameProfileStore profiles=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Translumo","profiles.json"));
+    private readonly TranslationConfiguration languages;
+    private readonly ChatWindowConfiguration appearance;
+    private readonly LanguageService languageService;
+    internal GameProfile SessionProfile {get;private set;}
+    internal CaptureTarget SessionTarget {get;private set;}
+    internal TranslumoZoneOptions SessionOptions()=>SessionProfile?.Options??Snapshot();
+    internal void PrepareStart()
+    {
+        SessionProfile=null;SessionTarget=AutomaticTarget;
+        // Explicit opt-in profile association and exact foreground executable path only.
+        // Never start capture merely because a process launches.
+        try{
+            var target=CaptureSources.ForegroundTarget();
+            var matched=GameProfileStore.Match(profiles.Load(),CaptureSources.Executable(target));
+            if(matched!=null){SessionProfile=matched;SessionTarget=target;}
+        }catch(Exception){/* A broken profile file must not overwrite settings or broaden capture. */}
+    }
+    internal static Languages Language(string iso)=>iso switch{
+        "en"=>Languages.English,"de"=>Languages.German,"fr"=>Languages.French,"es"=>Languages.Spanish,
+        "it"=>Languages.Italian,"pt"=>Languages.Portuguese,"cs"=>Languages.Czech,"sk"=>Languages.Slovak,"pl"=>Languages.Polish,
+        _=>throw new InvalidDataException("Unsupported profile language.")
+    };
+    private static int Rgb(Color color)=>(color.R<<16)|(color.G<<8)|color.B;
+    private static Color ColorFrom(int rgb)=>Color.FromRgb((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb);
+    internal static ChatWindowConfiguration Style(GameOverlayStyle style)=>new(){
+        FontSize=style.FontSize,FontBold=style.Bold,FontColor=ColorFrom(style.Ink),BackgroundColor=ColorFrom(style.Background),
+        BackgroundOpacity=style.Opacity,TextAlignment=(TextAlignment)style.Alignment,ExcludeFromCaptue=true
+    };
+    private GameOverlayStyle CurrentStyle()=>new(appearance.FontSize,appearance.FontBold,Rgb(appearance.FontColor),Rgb(appearance.BackgroundColor),appearance.BackgroundOpacity,(int)appearance.TextAlignment);
+    private void ApplyStyle(GameOverlayStyle style)
+    {
+        appearance.FontSize=style.FontSize;appearance.FontBold=style.Bold;appearance.FontColor=ColorFrom(style.Ink);
+        appearance.BackgroundColor=ColorFrom(style.Background);appearance.BackgroundOpacity=style.Opacity;appearance.TextAlignment=(TextAlignment)style.Alignment;
+    }
     private AutomaticDiagnostics diagnostics=AutomaticDiagnostics.Empty;
     internal void PublishDiagnostics(AutomaticDiagnostics value)=>System.Threading.Volatile.Write(ref diagnostics,value);
     internal AutomaticDiagnostics Diagnostics=>System.Threading.Volatile.Read(ref diagnostics);
-    public ZoneSettings()
+    public ZoneSettings(TranslationConfiguration languages,ChatWindowConfiguration appearance,LanguageService languageService)
     {
+        this.languages=languages;this.appearance=appearance;this.languageService=languageService;
         try{if(File.Exists(path)){
             if(new FileInfo(path).Length>65536)throw new InvalidDataException();
             options=JsonSerializer.Deserialize<TranslumoZoneOptions>(File.ReadAllText(path))??throw new InvalidDataException();
@@ -128,12 +167,99 @@ public sealed class ZoneSettings
         });
         RefreshDiagnostics();
         root.Children.Add(diagnosticPanel);
+        var profilePanel=new StackPanel{Margin=new Thickness(0,6,0,6)};
+        profilePanel.Children.Add(new TextBlock{Text=UiText.T("Game profiles","Herní profily"),FontWeight=FontWeights.Bold});
+        var profileList=new ComboBox{DisplayMemberPath="Name",Margin=new Thickness(0,4,0,4)};
+        var profileName=new TextBox{MaxLength=80,Margin=new Thickness(0,4,0,4)};
+        var autoProfile=new CheckBox{Content=UiText.T("Load for selected game when translation starts","Načíst pro vybranou hru při spuštění překladu")};
+        profilePanel.Children.Add(profileList);profilePanel.Children.Add(profileName);profilePanel.Children.Add(autoProfile);
+        List<GameProfile> availableProfiles=new();
+        bool CanEdit(){if(!service.IsStarted)return true;status.Text=UiText.T("Stop translation first.","Nejprve zastavte překlad.");return false;}
+        void RefreshProfiles(string selected=null){
+            availableProfiles=profiles.Load();
+            profileList.ItemsSource=availableProfiles;
+            profileList.SelectedItem=availableProfiles.FirstOrDefault(p=>string.Equals(p.Name,selected,StringComparison.OrdinalIgnoreCase));
+        }
+        profileList.SelectionChanged+=(_,_)=>{
+            if(profileList.SelectedItem is GameProfile selected){profileName.Text=selected.Name;autoProfile.IsChecked=selected.AutoApply;}
+        };
+        try{RefreshProfiles();}catch(Exception ex){status.Text=ex.Message;}
+        TranslumoZoneOptions EditorOptions()=>draft with{Mode=mode.SelectedIndex,OriginalHistory=history.IsChecked==true,
+            Gpu=gpu.IsChecked==true,History=manualHistory.IsChecked==true,Stability=(AutomaticOcrStability)stability.SelectedIndex,
+            CompareSimilarText=similar.IsChecked==true,UseTranslationCache=translationCache.IsChecked==true,Background=(AutomaticBackground)background.SelectedIndex};
+        void LoadOptions(TranslumoZoneOptions value){
+            draft=value with{Zones=new List<ScreenZone>(value.Zones)};
+            mode.SelectedIndex=draft.Mode;history.IsChecked=draft.OriginalHistory;gpu.IsChecked=draft.Gpu;manualHistory.IsChecked=draft.History;
+            stability.SelectedIndex=(int)draft.Stability;similar.IsChecked=draft.CompareSimilarText;
+            translationCache.IsChecked=draft.UseTranslationCache;background.SelectedIndex=(int)draft.Background;Refresh();
+        }
+        var profileButtons=new WrapPanel();profilePanel.Children.Add(profileButtons);
+        AddButton(profileButtons,UiText.T("Save profile","Uložit profil"),()=>{
+            if(!CanEdit())return;
+            try{
+                var current=profiles.Load();var next=EditorOptions();
+                bool automatic=autoProfile.IsChecked==true;
+                string executable=automatic?CaptureSources.Executable(source.SelectedItem as CaptureTarget):null;
+                if(automatic&&string.IsNullOrEmpty(executable))throw new InvalidDataException(UiText.T("Select a running game window first.","Nejprve vyberte okno spuštěné hry."));
+                var p=new GameProfile(profileName.Text.Trim(),next,
+                    languageService.GetLanguageDescriptor(languages.TranslateFromLang).IsoCode,
+                    languageService.GetLanguageDescriptor(languages.TranslateToLang).IsoCode,CurrentStyle(),executable,automatic);
+                if(!p.Valid)throw new InvalidDataException(UiText.T("Invalid profile. Select automatic or manual zones mode and supported languages.","Neplatný profil. Vyberte automatický režim nebo ruční zóny a podporované jazyky."));
+                var existing=current.FindIndex(x=>string.Equals(x.Name,p.Name,StringComparison.OrdinalIgnoreCase));
+                if(existing>=0){
+                    if(MessageBox.Show(UiText.T("Replace existing profile?","Přepsat stávající profil?"),"GameLingo",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+                    current[existing]=p;
+                }else current.Add(p);
+                profiles.Save(current);RefreshProfiles(p.Name);status.Text=UiText.T("Profile saved.","Profil uložen.");
+            }catch(Exception ex){status.Text=ex.Message;}
+        });
+        AddButton(profileButtons,UiText.T("Load profile","Načíst profil"),()=>{
+            if(!CanEdit()||profileList.SelectedItem is not GameProfile p)return;
+            try{
+                LoadOptions(p.Options);languages.TranslateFromLang=Language(p.Source);languages.TranslateToLang=Language(p.Target);ApplyStyle(p.Style);
+                if(p.Executable!=null){
+                    RefreshSources();var matches=CaptureSources.List().Where(x=>!x.Monitor&&string.Equals(CaptureSources.Executable(x),p.Executable,StringComparison.OrdinalIgnoreCase)).ToArray();
+                    if(matches.Length==1){source.ItemsSource=CaptureSources.List();source.SelectedItem=matches[0];}
+                    else source.SelectedIndex=-1;
+                }
+                status.Text=UiText.T("Profile loaded. Select capture source if needed and save options.","Profil načten. Podle potřeby vyberte zdroj a uložte úpravy.");
+            }catch(Exception ex){status.Text=ex.Message;}
+        });
+        AddButton(profileButtons,UiText.T("Delete profile","Smazat profil"),()=>{
+            if(!CanEdit()||profileList.SelectedItem is not GameProfile p)return;
+            if(MessageBox.Show(UiText.T("Delete selected profile?","Smazat vybraný profil?"),"GameLingo",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            try{var current=profiles.Load();current.RemoveAll(x=>string.Equals(x.Name,p.Name,StringComparison.OrdinalIgnoreCase));profiles.Save(current);RefreshProfiles();profileName.Clear();}
+            catch(Exception ex){status.Text=ex.Message;}
+        });
+        AddButton(profileButtons,UiText.T("Import","Importovat"),()=>{
+            if(!CanEdit())return;
+            try{
+                var dialog=new Microsoft.Win32.OpenFileDialog{Filter="GameLingo profile (*.json)|*.json",CheckFileExists=true};
+                if(dialog.ShowDialog()!=true)return;
+                var p=GameProfileStore.Import(dialog.FileName);var current=profiles.Load();
+                if(current.Any(x=>string.Equals(x.Name,p.Name,StringComparison.OrdinalIgnoreCase)))throw new InvalidDataException(UiText.T("Profile name already exists.","Profil s tímto názvem již existuje."));
+                current.Add(p);profiles.Save(current);RefreshProfiles(p.Name);status.Text=UiText.T("Imported; automatic association disabled.","Importováno; automatické přiřazení je vypnuto.");
+            }catch(Exception ex){status.Text=ex.Message;}
+        });
+        AddButton(profileButtons,UiText.T("Export","Exportovat"),()=>{
+            if(profileList.SelectedItem is not GameProfile p)return;
+            try{
+                var dialog=new Microsoft.Win32.SaveFileDialog{Filter="GameLingo profile (*.json)|*.json",FileName="GameLingo-profile.json",AddExtension=true,DefaultExt=".json"};
+                if(dialog.ShowDialog()==true){GameProfileStore.Export(dialog.FileName,p);status.Text=UiText.T("Exported without executable association.","Exportováno bez přiřazení spustitelného souboru.");}
+            }catch(Exception ex){status.Text=ex.Message;}
+        });
+        AddButton(profileButtons,UiText.T("Reset draft","Obnovit výchozí"),()=>{
+            if(!CanEdit())return;
+            LoadOptions(new TranslumoZoneOptions(new List<ScreenZone>()));source.SelectedIndex=-1;
+            status.Text=UiText.T("Default options loaded; save to apply. Profiles are preserved.","Výchozí úpravy načteny; potvrďte uložením. Profily zůstaly zachovány.");
+        });
+        root.Children.Add(profilePanel);
         root.Children.Add(status);
         AddButton(root,UiText.T("Save options","Uložit úpravy"),()=>{
             if(service.IsStarted){status.Text=UiText.T("Stop translation first.","Nejprve zastavte překlad.");return;}
             try{
                 if(invalid)throw new InvalidDataException(UiText.T("Invalid settings preserved: ","Neplatné nastavení zachováno: ")+path);
-                var next=draft with{Mode=mode.SelectedIndex,OriginalHistory=history.IsChecked==true,Gpu=gpu.IsChecked==true,History=manualHistory.IsChecked==true,Stability=(AutomaticOcrStability)stability.SelectedIndex,CompareSimilarText=similar.IsChecked==true,UseTranslationCache=translationCache.IsChecked==true,Background=(AutomaticBackground)background.SelectedIndex};
+                var next=EditorOptions();
                 if(!next.Valid||next.Mode==2&&next.Zones.Count==0)throw new InvalidDataException(UiText.T("Select at least one manual zone.","Vyberte alespoň jednu ruční zónu."));
                 if(next.Mode==1&&source.SelectedItem is not CaptureTarget)throw new InvalidDataException(UiText.T("Select a capture source.","Vyberte zdroj snímání."));
                 Directory.CreateDirectory(Path.GetDirectoryName(path));

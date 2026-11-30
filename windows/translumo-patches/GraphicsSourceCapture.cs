@@ -46,6 +46,19 @@ internal static class CaptureSources
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     private static ScreenRect Convert(Rect r)=>new(r.L,r.T,r.R-r.L,r.B-r.T);
     internal static bool Foreground(CaptureTarget target)=>target.Monitor||GetForegroundWindow()==target.Handle;
+    internal static string Executable(CaptureTarget target)
+    {
+        if(target==null||target.Monitor||target.Bounds()==null)return null;
+        try{
+            using var process=System.Diagnostics.Process.GetProcessById(checked((int)target.ProcessId));
+            return process.MainModule?.FileName;
+        }catch(Exception){return null;}
+    }
+    internal static CaptureTarget ForegroundTarget()
+    {
+        var handle=GetForegroundWindow();
+        return List().Find(x=>!x.Monitor&&x.Handle==handle);
+    }
     internal static ScreenRect Bounds(CaptureTarget target)
     {
         if(target.Monitor){
