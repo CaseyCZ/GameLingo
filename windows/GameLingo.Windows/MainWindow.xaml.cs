@@ -20,6 +20,7 @@ public partial class MainWindow : Window
 {
     private readonly Profiles store=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","profiles.json"));
     private readonly TranslationMemory memory=new();
+    private readonly PersistentTranslationCache diskCache;
     private List<Profile> profiles=[];
     private Profile active=new();
     private List<Zone> zones=[];
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
     internal MainWindow(bool previewSmoke)
     {
         this.previewSmoke=previewSmoke;
+        diskCache=new PersistentTranslationCache(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","translation-cache.json"));
         InitializeComponent();
         VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · DEV";
         RefreshCacheCaption();
@@ -217,6 +219,7 @@ public partial class MainWindow : Window
         GpuCapture.Content=T("GPU snímání (DXGI / D3D11)","GPU capture (DXGI / D3D11)","GPU snímanie (DXGI / D3D11)");
         Automatic.Content=T("Automatický OCR (stabilizace textu)","Automatic OCR (text stabilization)","Automatické OCR (stabilizácia textu)");
         Cache.Content=T("Překladová cache v paměti","In-memory translation cache","Prekladová cache v pamäti");
+        PersistentCache.Content=T("Ukládat překlady také na disk (volitelné)","Also save translations to disk (optional)","Ukladať preklady aj na disk (voliteľné)");
         History.Content=T("Historie dialogu (poslední 3 překlady)","Dialogue history (last 3 translations)","História dialógu (posledné 3 preklady)");
         ReplaceOriginal.Content=T("Překrýt původní text v této oblasti","Replace original text in this region","Prekryť pôvodný text v tejto oblasti");
         RegionsLabel.Text=T("Oblasti překladu (1–10)","Translation regions (1–10)","Oblasti prekladu (1–10)");
@@ -227,7 +230,7 @@ public partial class MainWindow : Window
         SizeLabel.Text=T("Velikost písma","Font size","Veľkosť písma");
         ForegroundLabel.Text=T("Barva textu","Text color","Farba textu");BackgroundLabel.Text=T("Pozadí","Background","Pozadie");
         GlossaryLabel.Text=T("Slovník: originál | chybný překlad | správný překlad","Glossary: original | wrong translation | corrected translation","Slovník: originál | chybný preklad | správny preklad");
-        ConsentText.Text=T("Povolím odesílat OCR text a jazyky službě Google přes HTTPS. Nesnímej citlivý obsah.","Allow OCR text and language codes to be sent to Google over HTTPS. Avoid sensitive content.","Povolím odosielať OCR text a jazyky službe Google cez HTTPS. Nesnímaj citlivý obsah.");
+        ConsentText.Text=T("Povolím odesílat OCR text a jazyky službám Google, Microsoft a MyMemory přes HTTPS. Nesnímej citlivý obsah.","Allow OCR text and languages to be sent to Google, Microsoft and MyMemory over HTTPS. Avoid sensitive content.","Povolím odosielať OCR text a jazyky službám Google, Microsoft a MyMemory cez HTTPS. Nesnímaj citlivý obsah.");
         CaptureState.Text=T("Zastaveno","Stopped","Zastavené");OcrState.Text=T("Neaktivní","Inactive","Neaktívne");TranslationState.Text=T("Zastaveno","Stopped","Zastavené");StatusHeading.Text=T("Stav","Status","Stav");
         LaunchCaption.Text=T("Spustit překlad","Start translation","Spustiť preklad");StopButton.Content=T("■ Zastavit","■ Stop","■ Zastaviť");HeaderStop.Content=StopButton.Content;
         ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");UpdateButtonCaption();
@@ -260,7 +263,7 @@ public partial class MainWindow : Window
     private void ApplyProfileSettings(Profile p)
     {
         ProfileName.Text=p.Name;GameLanguage.SelectedItem=p.Source;TargetLanguage.SelectedItem=p.Target;
-        Ui.SelectedItem=p.Ui;GpuCapture.IsChecked=p.GpuCapture;Automatic.IsChecked=p.Automatic;Cache.IsChecked=p.Cache;History.IsChecked=p.History;FontSizeSlider.Value=p.FontSize;
+        Ui.SelectedItem=p.Ui;GpuCapture.IsChecked=p.GpuCapture;Automatic.IsChecked=p.Automatic;Cache.IsChecked=p.Cache;PersistentCache.IsChecked=p.PersistentCache;History.IsChecked=p.History;FontSizeSlider.Value=p.FontSize;
         ForegroundChoice.SelectedItem=p.Foreground;BackgroundChoice.SelectedItem=p.Background;
         AutoTile.IsChecked=p.FullScreenAutomatic;StandardTile.IsChecked=!p.FullScreenAutomatic;
         switch(p.Stability){case AutomaticOcrStability.Fast:FastTile.IsChecked=true;break;case AutomaticOcrStability.Stable:StableTile.IsChecked=true;break;default:BalancedTile.IsChecked=true;break;}
@@ -278,7 +281,7 @@ public partial class MainWindow : Window
             rules.Add(new(parts[0],parts[1],parts[2]));
         }
         var p=new Profile{Name=ProfileName.Text.Trim(),Source=(string)GameLanguage.SelectedItem,Target=(string)TargetLanguage.SelectedItem,
-            Ui=ui,GpuCapture=GpuCapture.IsChecked==true,Automatic=Automatic.IsChecked==true,Cache=Cache.IsChecked==true,History=History.IsChecked==true,FontSize=FontSizeSlider.Value,
+            Ui=ui,GpuCapture=GpuCapture.IsChecked==true,Automatic=Automatic.IsChecked==true,Cache=Cache.IsChecked==true,PersistentCache=PersistentCache.IsChecked==true,History=History.IsChecked==true,FontSize=FontSizeSlider.Value,
             FullScreenAutomatic=AutoTile.IsChecked==true,Stability=FastTile.IsChecked==true?AutomaticOcrStability.Fast:StableTile.IsChecked==true?AutomaticOcrStability.Stable:AutomaticOcrStability.Balanced,
             CompareSimilarText=CompareSimilar.IsChecked==true,Foreground=(string)ForegroundChoice.SelectedItem,Background=(string)BackgroundChoice.SelectedItem,Zones=[..zones],Glossary=rules};
         if(!p.Valid)throw new UiError(T("Neplatný profil.","Invalid profile.","Neplatný profil."));
@@ -433,7 +436,7 @@ public partial class MainWindow : Window
             if(automatic&&!p.GpuCapture)throw new UiError(T("Automatický režim vyžaduje GPU snímání.","Automatic mode requires GPU capture.","Automatický režim vyžaduje GPU snímanie."));
             if(!automatic&&!RegionLayout.Compatible(p.Zones,p.GpuCapture))throw new UiError(T("Zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU snímání.","Zones must not overlap. Replacing original text requires GPU capture.","Zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU snímanie."));
         }catch(Exception ex){Status.Text=LocalError(ex);return;}
-        if(automatic&&MessageBox.Show(T("Automatický režim čte celý vybraný zdroj. Rozpoznaný text může být odeslán Googlu. Nezobrazuj citlivý obsah. Pokračovat?","Automatic mode reads the entire selected source. Recognized text may be sent to Google. Do not show sensitive content. Continue?","Automatický režim číta celý vybraný zdroj. Rozpoznaný text môže byť odoslaný Googlu. Nezobrazuj citlivý obsah. Pokračovať?"),"GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(automatic&&MessageBox.Show(T("Automatický režim čte celý vybraný zdroj. Rozpoznaný text může být odeslán Googlu, Microsoftu nebo MyMemory. Nezobrazuj citlivý obsah. Pokračovat?","Automatic mode reads the entire selected source. Recognized text may be sent to Google, Microsoft or MyMemory. Do not show sensitive content. Continue?","Automatický režim číta celý vybraný zdroj. Rozpoznaný text môže byť odoslaný Googlu, Microsoftu alebo MyMemory. Nezobrazuj citlivý obsah. Pokračovať?"),"GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         if(!p.Cache)memory.Clear();
         CaptureState.Text=T("Spouští se","Starting","Spúšťa sa");OcrState.Text=T("Spouští se","Starting","Spúšťa sa");TranslationState.Text=T("Spouští se","Starting","Spúšťa sa");
         Status.Text=automatic?T("Spouštím automatický režim…","Starting automatic mode…","Spúšťam automatický režim…"):T("Spouštím standardní režim…","Starting standard mode…","Spúšťam štandardný režim…");
@@ -456,7 +459,7 @@ public partial class MainWindow : Window
     private async Task Run(CaptureSource source,Profile profile,CancellationToken token)
     {
         using var capture=new Capture(profile.Source,source.Bounds(),profile.GpuCapture);
-        using var translator=new GoogleTranslator();
+        using var translator=new FallbackTranslator(profile.Cache&&profile.PersistentCache?diskCache:null);
         Dispatcher.Invoke(()=>{CaptureState.Text=capture.Backend.Split('·')[0].Trim();OcrState.Text=capture.Backend.Contains("Windows OCR")?"Windows OCR":"Tesseract";TranslationState.Text=T("Spuštěno","Running","Spustené");Status.Text=T("Snímání: ","Capture: ","Snímanie: ")+capture.Backend;if(tray!=null)tray.Text="GameLingo · "+capture.Backend;});
         var states=profile.Zones.Select(_=>new ZoneState()).ToArray();
         var text=new string[states.Length];Array.Fill(text,"");
@@ -516,7 +519,7 @@ public partial class MainWindow : Window
                     try{
                         var translated=await pending;
                         var z=pendingZone;var candidate=pendingSource;
-                        if(pendingEpoch==epoch&&states[z].Matches(candidate,pendingRevision)&&Stopwatch.GetElapsedTime(requestedAt)<=TimeSpan.FromSeconds(5)&&SourceValid(bounds)){
+                        if(pendingEpoch==epoch&&states[z].Matches(candidate,pendingRevision)&&Stopwatch.GetElapsedTime(requestedAt)<=FallbackTranslator.RequestBudget+TimeSpan.FromSeconds(1)&&SourceValid(bounds)){
                             // Recheck the exact OCR crop after the request, not just a stale observation.
                             var confirmed=capture.Read(Native.Pixels(bounds,profile.Zones[z].Input),profile.Automatic);
                             if(confirmed!=null&&SourceValid(bounds)){
@@ -534,7 +537,7 @@ public partial class MainWindow : Window
                 if(pending==null&&SourceValid(bounds)&&ReferenceEquals(state,states[i])&&state.CanTranslate(profile.Automatic)){
                     var candidate=state.Candidate;
                     var key=profile.Source+"|"+profile.Target+"|"+candidate;
-                    if(profile.Cache&&memory.TryGet(key,out var cached)){
+                    if((profile.Cache&&memory.TryGet(key,out var cached))||translator.TryCached(candidate,profile.Source,profile.Target,out cached)){
                         if(state.Accept(candidate)){text[i]=history[i].Add(profile.ApplyGlossary(candidate,cached),profile.History);last[i]=Stopwatch.GetTimestamp();}
                     }else if(translator.CanRequest){
                         pendingZone=i;pendingSource=candidate;pendingEpoch=epoch;pendingRevision=state.Revision;requestedAt=Stopwatch.GetTimestamp();
@@ -551,7 +554,7 @@ public partial class MainWindow : Window
     }
     private void Stop(){updateSession?.Cancel();session?.Cancel();if(regionDialog is {IsDisposed:false} dialog){dialog.DialogResult=Forms.DialogResult.Cancel;dialog.Close();}foreach(var overlay in overlays)overlay.Render("",Rectangle.Empty);}
     private void StopClicked(object s,RoutedEventArgs e)=>Stop();
-    private void ClearClicked(object s,RoutedEventArgs e){if(session!=null||updateSession!=null)return;memory.Clear();RefreshCacheCaption();Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}
+    private void ClearClicked(object s,RoutedEventArgs e){if(session!=null||updateSession!=null||previewSmoke)return;try{diskCache.Clear();memory.Clear();RefreshCacheCaption();Status.Text=T("Cache vymazána.","Cache cleared.","Cache vymazaná.");}catch(IOException){Status.Text=T("Cache nelze vymazat.","Could not clear cache.","Cache nemožno vymazať.");}catch(UnauthorizedAccessException){Status.Text=T("Cache nelze vymazat.","Could not clear cache.","Cache nemožno vymazať.");}}
     private static Version CurrentVersion()
     {
         var assembly=typeof(MainWindow).Assembly.GetName().Version??new Version(0,0,0);

@@ -59,6 +59,8 @@ public class Profile
     public AutomaticOcrStability Stability { get; set; } = AutomaticOcrStability.Balanced;
     public bool CompareSimilarText { get; set; } = true;
     public bool Cache { get; set; } = true;
+    // Existing profiles keep memory-only caching until the user explicitly opts in.
+    public bool PersistentCache { get; set; } = false;
     public bool History { get; set; } = false;
     public double FontSize { get; set; } = 36;
     public string Foreground { get; set; } = "#FFFFFF";

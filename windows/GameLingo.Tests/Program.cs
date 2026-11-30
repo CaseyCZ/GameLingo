@@ -91,6 +91,7 @@ using(var failing=new GoogleTranslator(new RateLimitedStub())){
     Check(!failing.CanRequest,"Rate limit cooldown not exposed");
     try{await failing.TranslateAsync("Hello","en","cs",CancellationToken.None);throw new Exception("Cooldown bypassed");}catch(InvalidOperationException ex) when(ex.Message=="Translation service cooling down."){}
 }
+await FallbackAndCacheChecks.Run();
 var retryClock=new RetryTestClock();
 var retryPolicy=new TranslationRetryPolicy(retryClock);
 Check(retryPolicy.TryBegin()&&!retryPolicy.TryBegin(),"Request pacing not enforced");

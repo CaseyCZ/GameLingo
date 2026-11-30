@@ -57,7 +57,7 @@ public partial class MainWindow
         var initial=source.Bounds();
         if(!ScreenBounds(initial).ValidPositioned||!Forms.SystemInformation.VirtualScreen.Contains(initial))throw new UiError(T("Neplatný zdroj automatického snímání.","Invalid automatic capture source.","Neplatný zdroj automatického snímania."));
         using var gpu=new DesktopGpuCapture(initial);
-        using var translator=new GoogleTranslator();
+        using var translator=new FallbackTranslator(profile.Cache&&profile.PersistentCache?diskCache:null);
         var tracker=new AutomaticPlacementTracker(stability,compare);
         var book=new AutomaticTranslationBook(profile.Cache);
         var pacing=new AutomaticRuntimePolicy(stability);
@@ -135,8 +135,13 @@ public partial class MainWindow
                     catch(Exception){/* Provider retry policy controls cooldown; never display an invalid result. */}
                     finally{pending=null;requested=null;}
                 }
-                if(pending==null&&translator.CanRequest&&(requested=book.Next())!=null)
-                    pending=translator.TranslateAsync(requested.Text,profile.Source,profile.Target,token);
+                if(pending==null&&(requested=book.Next())!=null){
+                    if(translator.TryCached(requested.Text,profile.Source,profile.Target,out var cached)){
+                        changed=book.Complete(requested,profile.ApplyGlossary(requested.Text,cached))||changed;requested=null;
+                    }else if(translator.CanRequest)
+                        pending=translator.TranslateAsync(requested.Text,profile.Source,profile.Target,token);
+                    else requested=null;
+                }
                 var wanted=new HashSet<PositionedText>(stable.Where(x=>book.TryGet(x,out var value)&&value!=x.Text),ReferenceEqualityComparer.Instance);
                 foreach(var key in patches.Keys.Where(k=>!wanted.Contains(k)).ToArray())patches.Remove(key);
                 var updates=new Dictionary<PositionedText,(ScreenRect Bounds,BackgroundPatch Patch,string Value)>(ReferenceEqualityComparer.Instance);

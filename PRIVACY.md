@@ -47,3 +47,9 @@ Stop capture at any time and avoid sensitive content. Do not use online translat
 - Vlastní aktualizace nadále používají systémový instalátor. Mikrofon a široký přístup k souborům nejsou požadovány. Oznámení a služby v popředí slouží ke stavu relace.
 
 Mobile: camera for OCR and QR pairing, network for consoles, translation, TV and updates; no usage-history or boot permission. TV: subtitle overlay, system-consented screen capture, optional usage access to identify the foreground input (local memory only), boot restoration only after a stored enabled state. Existing stored choices are preserved. The system package installer remains in use for updates. No microphone or broad file permissions are requested. Foreground services and notifications indicate session state.
+
+### Windows – volitelná cache / optional cache
+
+Windows může po výslovném zapnutí v profilu ukládat nejvýše 2 000 překladů do místního souboru `%LOCALAPPDATA%/GameLingo/Windows/translation-cache.json`. Klíč obsahuje SHA-256 zdrojového textu, poskytovatele a jazyků; přeložený text není šifrován. Vypnutí ukládání soubor neodstraní; použijte Vymazat cache. Google a Microsoft používají POST pro překlad, MyMemory předává text v HTTPS URL. Nepoužívejte citlivý obsah. Podmínky poskytovatelů nadále vyžadují ověření.
+
+Windows can optionally retain up to 2,000 translations in the local file above after explicit opt-in in the profile. Input keys are SHA-256 digests of the provider, languages and original text; translated values are not encrypted. Disabling retention does not delete the file; use Clear cache. Google and Microsoft use POST for translation; MyMemory sends text in the HTTPS URL. Avoid sensitive content. Provider authorization remains unverified.

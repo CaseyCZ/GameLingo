@@ -20,7 +20,7 @@ public sealed class GoogleTranslator : IDisposable
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
         http.DefaultRequestHeaders.CacheControl=new(){NoStore=true};
     }
-    public async Task<string> TranslateAsync(string text,string source,string target,CancellationToken token)
+    public async Task<string> TranslateAsync(string text,string source,string target,CancellationToken token,TimeSpan? budget=null)
     {
         if(!Profile.Sources.Contains(source)||!Profile.Targets.Contains(target)||text.Length is <1 or >500)
             throw new ArgumentException("Invalid translation request.");
@@ -35,7 +35,7 @@ public sealed class GoogleTranslator : IDisposable
         if(!retry.TryBegin())throw new InvalidOperationException("Translation service cooling down.");
         var url="https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&ie=UTF-8&oe=UTF-8&sl="+source+"&tl="+target;
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        deadline.CancelAfter(budget??TimeSpan.FromSeconds(5));
         var requestToken=deadline.Token;
         try {
             using var request=new HttpRequestMessage(HttpMethod.Post,url){Content=new FormUrlEncodedContent(new[]{new KeyValuePair<string,string>("q",shielded)})};
