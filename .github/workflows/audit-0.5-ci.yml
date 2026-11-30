@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - Master
+      - test/windows-runtime-0.5.14
     paths:
       - "ios/**"
       - "android/**"
@@ -76,7 +77,12 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_select_build_platforms.py' -v
       - name: Determine changed paths
         id: select
-        run: python3 tools/select_build_platforms.py
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == "refs/heads/test/windows-runtime-0.5.14" ]]; then
+            printf 'ios=false\nandroid=false\ntv=false\nwindows=true\nall=false\nmobile=false\n' >> "$GITHUB_OUTPUT"
+          else
+            python3 tools/select_build_platforms.py
+          fi
 
   run_link:
     name: Record current build link
