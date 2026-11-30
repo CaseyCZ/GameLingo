@@ -363,6 +363,12 @@ class GameLingoScreenTranslationService : Service() {
             ).also{automaticReader=it}
         }
         val now=SystemClock.elapsedRealtime()
+        if(engine.stalled(now)) {
+            watchdogState = "OCR bez odpovědi – další čtení nespouštím"
+            setSource(watchdogState)
+            stopSelf()
+            return
+        }
         if(!capturePending&&wantFrame.get()!=0&&sampleRequestedAt!=0L&&now-sampleRequestedAt>=1500L)cancelSample()
         if(engine.readyForFrame()&&!capturePending&&wantFrame.get()==0)requestSample(3)
     }
@@ -393,6 +399,11 @@ class GameLingoScreenTranslationService : Service() {
                 val frameAt = lastFrameReceivedAt.get().takeIf { it > 0L } ?: startedAt
                 watchdogState = GameLingoCaptureWatchdog.state(now - frameAt, ocrBusy,
                     if (ocrBusy) now - ocrInFlightAt else 0L)
+                if (GameLingoCaptureWatchdog.mustStop(ocrBusy, now - ocrInFlightAt)) {
+                    setSource(watchdogState)
+                    stopSelf()
+                    return
+                }
                 // Retry a lost sampling opportunity, not an active ML Kit call.
                 if (!ocrBusy && !capturePending && wantFrame.get() != 0 &&
                     sampleRequestedAt != 0L && now - sampleRequestedAt >= 1500L) cancelSample()

@@ -61,6 +61,8 @@ internal class GameLingoAutomaticOCR(
     }
     init { ui.post(tick) }
     fun alive()=!closed.get() && valid()
+    // The service may stop the entire session; never unlock busy from a timer.
+    fun stalled(now: Long) = alive() && GameLingoCaptureWatchdog.mustStop(busy.get(), now-lastAttempt.get())
     fun readyForFrame() = alive() && enabled.isNotEmpty() && !busy.get() &&
         SystemClock.elapsedRealtime().let { it-lastAttempt.get() >= intervalMs(it) }
     fun close() {

@@ -1326,7 +1326,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("timestamp < now - FRESHNESS_MS || timestamp > now + FRESHNESS_MS", receiver)
         self.assertIn('val slot = sequenceSlot(phoneId, lane)', receiver)
         self.assertIn("sequence <= p.getLong(slot, 0L)", receiver)
-        self.assertIn("if (!p.edit().putLong(slot, sequence).commit())", receiver)
+        self.assertIn("if (!p.edit().putLong(slot, sequence).commit()) return false", receiver)
         self.assertEqual(patch.count("IPhoneTVPairing.verifyFresh(c, id,"), 2)
         self.assertIn("IPhoneTVPairing.openFreshText(c, id, encoded", patch)
         self.assertIn("textLane(decoded)", receiver)
@@ -1347,7 +1347,12 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn('"TEXT2" -> {', patch)
         for sender in (ios, android, patch):
             self.assertIn("PCZ2E", sender)
-        self.assertIn("verifyFresh(ctx, phoneId, content, timestamp, sequence, signature, lane)", receiver)
+        self.assertIn("persistAuthenticatedSequence(ctx, phoneId, time,", receiver)
+        encrypted = receiver.split("internal fun openFreshText", 1)[1].split("fun verifyFresh", 1)[0]
+        self.assertEqual(encrypted.count("loadSecret(ctx, phoneId)"), 1)
+        self.assertEqual(encrypted.count("verifySecret(secret,"), 1)
+        self.assertLess(encrypted.index("verifySecret(secret,"), encrypted.index("GameLingoWireCrypto.open"))
+        self.assertLess(encrypted.index("GameLingoWireCrypto.open"), encrypted.index("persistAuthenticatedSequence"))
         self.assertIn("GameLingoWireCrypto.kt", code(TOOLS/"wire_android_devices.py"))
 
     def test_p0_3_receiver_key_is_encrypted_and_fresh(self):
@@ -1829,11 +1834,21 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("GameLingoCaptureWatchdog.state(now - frameAt, ocrBusy", tick)
         self.assertIn("now - sampleRequestedAt >= 1500L", tick)
         self.assertNotIn("ocrBusy = false", tick)
+        self.assertIn("GameLingoCaptureWatchdog.mustStop(ocrBusy, now - ocrInFlightAt)", tick)
+        self.assertIn("if(engine.stalled(now))", capture)
+        self.assertIn("busy && ocrAgeMs >= 30_000L", code(TOOLS/"GameLingoOCRCadence.kt"))
         self.assertIn("lastFrameReceivedAt.set(SystemClock.elapsedRealtime())", capture)
         self.assertIn("ocrInFlightAt = ocrStarted", capture)
         self.assertIn("ocrInFlightAt = started", capture)
         self.assertIn("watchdogState", capture)
         self.assertIn("processingOCR && now - ocrStartedAt >= 5", code(IOS/"GameLingoIOSApp.swift"))
+
+    def test_native_windows_dependency_inventory_is_in_packaged_provenance(self):
+        package = code(ROOT/"windows/package-native-test.ps1")
+        self.assertIn("-p:NuGetAudit=true -p:NuGetAuditMode=all", package)
+        self.assertIn("WindowsNuGetPackages.json", package)
+        self.assertIn("$assets.libraries.PSObject.Properties", package)
+        self.assertLess(package.index("WindowsNuGetPackages.json"), package.index("$files = @("))
 
     def test_point14_xbox_reconnect_is_bounded_same_console_and_cancellable(self):
         model = code(IOS/"GameLingoIOSApp.swift")

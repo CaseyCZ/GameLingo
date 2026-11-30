@@ -67,6 +67,11 @@ class GameLingoOCRCadenceTest {
         assertTrue(GameLingoCaptureWatchdog.state(100,true,5000).contains("déle"))
         assertTrue(GameLingoCaptureWatchdog.state(10000,true,15000).contains("další čtení nespouštím"))
     }
+    @Test fun stalledOcrRequiresSafeStopNotReaderReuse() {
+        assertFalse(GameLingoCaptureWatchdog.mustStop(false, 60_000))
+        assertFalse(GameLingoCaptureWatchdog.mustStop(true, 29_999))
+        assertTrue(GameLingoCaptureWatchdog.mustStop(true, 30_000))
+    }
     @Test fun standalonePrioritizesDialogueWithoutStarvingGameText() {
         assertEquals(1, GameLingoOCRCadence.standaloneRegion(true,true,0,0))
         assertEquals(1, GameLingoOCRCadence.standaloneRegion(true,true,1,300))

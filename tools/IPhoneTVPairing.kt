@@ -351,11 +351,13 @@ object IPhoneTVPairing {
         val now = System.currentTimeMillis()
         if (time < now - FRESHNESS_MS || time > now + FRESHNESS_MS || (sequence.toLongOrNull() ?: 0L) <= 0L) return@synchronized null
         val content = "TEXT2\t$phoneId\t$encoded"
-        if (!verify(ctx, phoneId, "$content\t$timestamp\t$sequence", signature)) return@synchronized null
         val secret = loadSecret(ctx, phoneId) ?: return@synchronized null
+        if (!verifySecret(secret, "$content\t$timestamp\t$sequence", signature)) return@synchronized null
         val decoded = GameLingoWireCrypto.open(secret, phoneId, encoded)?.toString(Charsets.UTF_8) ?: return@synchronized null
         val lane = textLane(decoded) ?: return@synchronized null
-        if (!verifyFresh(ctx, phoneId, content, timestamp, sequence, signature, lane)) return@synchronized null
+        // Same authenticated bytes, same key, same receiver lock. No second
+        // Keystore decrypt or HMAC is necessary before persisting the sequence.
+        if (!persistAuthenticatedSequence(ctx, phoneId, time, sequence.toLongOrNull() ?: return@synchronized null, lane)) return@synchronized null
         decoded
     }
 
@@ -368,17 +370,25 @@ object IPhoneTVPairing {
         val now = System.currentTimeMillis()
         if (timestamp < now - FRESHNESS_MS || timestamp > now + FRESHNESS_MS || sequence <= 0)
             return@synchronized false
-        val p = prefs(ctx)
-        val slot = sequenceSlot(phoneId, lane)
-        if (sequence <= p.getLong(slot, 0L)) return@synchronized false
         val signed = "$content\t$timestampText\t$sequenceText"
         if (!verify(ctx, phoneId, signed, signatureHex)) return@synchronized false
+        persistAuthenticatedSequence(ctx, phoneId, timestamp, sequence, lane)
+    }
+
+    // Private: callers hold lock and have authenticated exactly this packet.
+    private fun persistAuthenticatedSequence(ctx: Context, phoneId: String, timestamp: Long,
+                                             sequence: Long, lane: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (lane !in replayLanes || timestamp < now - FRESHNESS_MS || timestamp > now + FRESHNESS_MS || sequence <= 0) return false
+        val p = prefs(ctx)
+        val slot = sequenceSlot(phoneId, lane)
+        if (sequence <= p.getLong(slot, 0L)) return false
         // Persist before dispatch, so captured traffic cannot be reused after
         // a receiver restart. A failed write is fail-closed.
-        if (!p.edit().putLong(slot, sequence).commit()) return@synchronized false
+        if (!p.edit().putLong(slot, sequence).commit()) return false
         lastAuthenticatedMs = SystemClock.elapsedRealtime()
         authenticatedAt[phoneId] = lastAuthenticatedMs
-        true
+        return true
     }
 
     fun pongSignature(ctx: Context, phoneId: String, nonce: String): String? = synchronized(lock) {
@@ -393,6 +403,11 @@ object IPhoneTVPairing {
     private fun verify(ctx: Context, phoneId: String, content: String, signatureHex: String): Boolean {
         if (phoneId.isBlank() || signatureHex.length != 64) return false
         val keyHex = loadSecret(ctx, phoneId) ?: return false
+        return verifySecret(keyHex, content, signatureHex)
+    }
+
+    private fun verifySecret(keyHex: String, content: String, signatureHex: String): Boolean {
+        if (signatureHex.length != 64) return false
         val key = hexBytes(keyHex) ?: return false
         val expected = Mac.getInstance("HmacSHA256").run {
             init(SecretKeySpec(key, "HmacSHA256"))

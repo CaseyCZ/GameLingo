@@ -13,10 +13,21 @@ foreach ($dir in @($dist,$smoke)) {
 }
 # The existing fetch script pins upstream revision and verifies each Git blob hash.
 & (Join-Path $PSScriptRoot 'fetch-models.ps1')
-dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false "-p:Version=$version" -o $stage
+dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false -p:NuGetAudit=true -p:NuGetAuditMode=all "-p:Version=$version" -o $stage
 if ($LASTEXITCODE -ne 0) { throw 'Native publish failed' }
+# Record exact restored NuGet package identities, including transitive packages.
+# Do not copy project.assets.json itself (it can contain machine-local paths).
+$assets = Get-Content (Join-Path $PSScriptRoot 'GameLingo.Windows/obj/project.assets.json') -Raw | ConvertFrom-Json
+$packages = @($assets.libraries.PSObject.Properties | Where-Object { $_.Value.type -eq 'package' } |
+    Sort-Object Name | ForEach-Object {
+        $identity = $_.Name -split '/', 2
+        [ordered]@{ id = $identity[0]; version = $identity[1]; sha512 = $_.Value.sha512 }
+    })
+if ($packages.Count -eq 0) { throw 'Missing resolved NuGet package inventory' }
+[ordered]@{ scope = 'Resolved NuGet packages; not a complete native/runtime SBOM'; packages = $packages } |
+    ConvertTo-Json -Depth 5 | Set-Content (Join-Path $stage 'WindowsNuGetPackages.json') -Encoding utf8
 $exe = Join-Path $stage 'GameLingo.Windows.exe'
-$required = @('GameLingo.Windows.exe','GameLingo.Windows.dll','GameLingo.Core.dll','coreclr.dll','PresentationFramework.dll','GameLingoReleaseNotes.json','LICENSE','ATTRIBUTION.md','licenses/Translumo-Apache-2.0.txt','licenses/Vortice-MIT.txt','tessdata/LICENSE')
+$required = @('GameLingo.Windows.exe','GameLingo.Windows.dll','GameLingo.Core.dll','coreclr.dll','PresentationFramework.dll','GameLingoReleaseNotes.json','WindowsNuGetPackages.json','LICENSE','ATTRIBUTION.md','licenses/Translumo-Apache-2.0.txt','licenses/Vortice-MIT.txt','tessdata/LICENSE')
 $required += @('eng','deu','fra','spa','ita','por') | ForEach-Object { "tessdata/$_.traineddata" }
 foreach ($item in $required) {
     if (!(Test-Path (Join-Path $stage $item) -PathType Leaf)) { throw "Missing published file: $item" }

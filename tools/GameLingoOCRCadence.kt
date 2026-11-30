@@ -44,6 +44,8 @@ internal object GameLingoOCRCadence {
 
 /** Only reports absence or a slow operation; it never releases an active reader. */
 internal object GameLingoCaptureWatchdog {
+    // Stop the session rather than release/reuse a reader with work in flight.
+    fun mustStop(busy: Boolean, ocrAgeMs: Long) = busy && ocrAgeMs >= 30_000L
     fun state(frameAgeMs: Long, busy: Boolean, ocrAgeMs: Long): String = when {
         busy && ocrAgeMs >= 15000L -> "OCR bez odpovědi – další čtení nespouštím"
         frameAgeMs >= 5000L -> "Nepřicházejí snímky (obraz může být neměnný)"
