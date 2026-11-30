@@ -2146,6 +2146,18 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn("+error.Message", shell)
         self.assertIn("error.HResult", shell)
 
+    def test_windows_standard_ocr_activation_falls_back_and_package_exercises_it(self):
+        capture = code(ROOT/"windows/GameLingo.Windows/Capture.cs")
+        app = code(ROOT/"windows/GameLingo.Windows/App.xaml.cs")
+        packaging = code(ROOT/"windows/package-native-test.ps1")
+        self.assertIn("windowsOcr=createWindowsOcr(source)", capture)
+        self.assertIn("ex is InvalidOperationException or System.Runtime.InteropServices.COMException", capture)
+        self.assertIn("if(windowsOcr==null)", capture)
+        self.assertIn("RunOcrStartupSmoke", app)
+        self.assertIn("--ocr-startup-smoke-test", packaging)
+        self.assertIn("Synthetic OCR activation failure", capture)
+        self.assertIn("Packaged fallback OCR did not recognize synthetic test text.", capture)
+
     def test_android_diagnostics_drop_raw_exception_messages_and_bound_phase_names(self):
         for capture in (code(TOOLS/"GameLingoScreenTranslationService.kt"),
                         code(ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoScreenTranslationService.kt")):

@@ -32,6 +32,14 @@ $required += @('eng','deu','fra','spa','ita','por') | ForEach-Object { "tessdata
 foreach ($item in $required) {
     if (!(Test-Path (Join-Path $stage $item) -PathType Leaf)) { throw "Missing published file: $item" }
 }
+# Test real OCR initialization and fallback with synthetic pixels in the final package.
+$ocrProcess = Start-Process $exe -ArgumentList '--ocr-startup-smoke-test' -WorkingDirectory $smoke -PassThru
+if (!$ocrProcess.WaitForExit(90000)) { $ocrProcess.Kill(); throw 'Packaged OCR startup smoke timeout' }
+if ($ocrProcess.ExitCode -ne 0) {
+    $ocrError = Join-Path $smoke 'GameLingo-OCR-error.txt'
+    if (Test-Path $ocrError) { Get-Content $ocrError }
+    throw 'Packaged OCR startup smoke failed'
+}
 # The staged candidate, not the build-tree executable, must start and render.
 $process = Start-Process $exe -ArgumentList '--ui-smoke-test' -WorkingDirectory $smoke -PassThru
 if (!$process.WaitForExit(90000)) { $process.Kill(); throw 'Published app smoke timeout' }

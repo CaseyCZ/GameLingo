@@ -87,6 +87,8 @@ public partial class MainWindow
     private string LocalError(Exception error)
     {
         if(error is UiError)return error.Message;
+        if(error is CaptureStartupException startup && startup.InnerException is { } cause)
+            return T("Inicializace ","Initialization of ","Inicializácia ")+startup.Phase+": "+LocalError(cause);
         return error.Message switch
         {
             "Invalid profile." or "Invalid profiles."=>T("Neplatný profil.","Invalid profile.","Neplatný profil."),

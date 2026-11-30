@@ -12,6 +12,12 @@ public partial class App : Application
         base.OnStartup(e);
         bool smoke=e.Args.Contains("--ui-smoke-test");
         bool candidate=e.Args.Contains("--update-handoff");
+        if(e.Args.Length==1&&e.Args[0]=="--ocr-startup-smoke-test"){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            try{await Task.Run(Capture.RunOcrStartupSmoke);Shutdown(0);}
+            catch(Exception ex){File.WriteAllText("GameLingo-OCR-error.txt",ex.ToString());Shutdown(1);}
+            return;
+        }
         try{
             if(candidate&&(smoke||e.Args.Length!=2||e.Args[0]!="--update-handoff")){Shutdown(1);return;}
             using var handoff=candidate?new UpdateHandoff(e.Args[1]):null;

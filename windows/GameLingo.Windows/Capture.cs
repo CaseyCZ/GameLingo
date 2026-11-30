@@ -6,6 +6,10 @@ using Tesseract;
 using GameLingo.Core;
 
 namespace GameLingo.Windows;
+internal sealed class CaptureStartupException(string phase, Exception inner) : Exception(phase, inner)
+{
+    internal string Phase { get; } = phase;
+}
 internal sealed class Capture : IDisposable
 {
     private readonly TesseractEngine? engine;
@@ -32,11 +36,50 @@ internal sealed class Capture : IDisposable
     }
     public string Backend => (gpu == null ? "GDI" : "DXGI / D3D11") + (windowsOcr!=null?" · Windows OCR":" · Tesseract");
     public Capture(string source, Rectangle bounds, bool useGpu)
+        : this(source,bounds,useGpu,WindowsOcr.TryCreate) {}
+    private Capture(string source, Rectangle bounds, bool useGpu, Func<string,WindowsOcr?> createWindowsOcr)
     {
         var language=source switch{"en"=>"eng","de"=>"deu","fr"=>"fra","es"=>"spa","it"=>"ita","pt"=>"por",_=>throw new ArgumentException()};
-        windowsOcr=WindowsOcr.TryCreate(source);
-        if(windowsOcr==null)engine=new TesseractEngine(Path.Combine(AppContext.BaseDirectory,"tessdata"),language,EngineMode.LstmOnly);
-        try { if(useGpu) gpu=new DesktopGpuCapture(bounds); } catch { engine?.Dispose(); throw; }
+        // WinRT OCR can throw during activation on unpackaged desktop systems,
+        // not just return null when a recognition language is unavailable.
+        try { windowsOcr=createWindowsOcr(source); }
+        catch(Exception ex) when(ex is InvalidOperationException or System.Runtime.InteropServices.COMException
+            or NotSupportedException or UnauthorizedAccessException or TypeLoadException or DllNotFoundException)
+        { windowsOcr=null; }
+        catch(Exception ex) { throw new CaptureStartupException("Windows OCR",ex); }
+        if(windowsOcr==null){
+            try { engine=new TesseractEngine(Path.Combine(AppContext.BaseDirectory,"tessdata"),language,EngineMode.LstmOnly); }
+            catch(Exception ex) { throw new CaptureStartupException("Tesseract",ex); }
+        }
+        try { if(useGpu) gpu=new DesktopGpuCapture(bounds); }
+        catch(Exception ex) { engine?.Dispose(); throw new CaptureStartupException("DXGI",ex); }
+    }
+    // Package smoke: test both the real activation path and injected failures
+    // using synthetic local pixels, without desktop capture or online translation.
+    internal static void RunOcrStartupSmoke()
+    {
+        using var bitmap=new Bitmap(320,100,PixelFormat.Format32bppArgb);
+        using(var graphics=Graphics.FromImage(bitmap)){
+            graphics.Clear(Color.White);
+            using var font=new Font("Arial",28,FontStyle.Regular,GraphicsUnit.Pixel);
+            graphics.DrawString("TEST GAME",font,Brushes.Black,12,24);
+        }
+        using(var capture=new Capture("en",Rectangle.Empty,false)){
+            if(capture.windowsOcr!=null) _=capture.windowsOcr.Read(bitmap);
+            else _=capture.Recognize(bitmap,PageSegMode.SingleBlock);
+        }
+        foreach(var factory in new Func<string,WindowsOcr?>[]{
+            _=>null,
+            _=>throw new InvalidOperationException("Synthetic OCR activation failure"),
+            _=>throw new System.Runtime.InteropServices.COMException("Synthetic OCR activation failure")
+        }){
+            using var capture=new Capture("en",Rectangle.Empty,false,factory);
+            if(capture.windowsOcr!=null||capture.engine==null||!capture.Backend.Contains("Tesseract"))
+                throw new InvalidOperationException("Standard OCR fallback was not initialized.");
+            var recognized=capture.Recognize(bitmap,PageSegMode.SingleBlock);
+            if(!recognized.Text.Contains("TEST",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Packaged fallback OCR did not recognize synthetic test text.");
+        }
     }
     public string? Read(Rectangle rect,bool automatic)
     {
