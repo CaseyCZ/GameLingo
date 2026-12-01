@@ -735,6 +735,10 @@ jobs:
           sudo chmod a+rw /dev/kvm
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$SDK/sdkmanager" "platform-tools" "emulator" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;android-tv;x86"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          printf "%s\n" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          adb version
           echo no | "$SDK/avdmanager" create avd --force -n gamelingo-tv -k "system-images;android-34;android-tv;x86"
           "$ANDROID_HOME/emulator/emulator" -avd gamelingo-tv -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/tv-emulator.log" 2>&1 &
           timeout 180 adb wait-for-device
