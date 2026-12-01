@@ -7,7 +7,6 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -234,11 +233,8 @@ object GameLingoTVUpdater {
     private fun install(a: Activity, apk: File) {
         if (!alive(a)) return
         if (busy()) { message(a, tr(a, "Nejdříve zastav překlad.")); return }
-        // Check permission before opening the system APK installer.
-        if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
-            requestInstallPermission(a, apk)
-            return
-        }
+        // Android handles unknown-source permission and installation confirmation.
+        // Do not preflight or open Settings ourselves (same handoff as SmartTube).
         confirmInstall(a, apk)
     }
 
@@ -305,25 +301,6 @@ object GameLingoTVUpdater {
                 a.window.decorView.postDelayed({ retry(remaining - 1) }, 500L)
         }
         retry(10)
-    }
-
-    private fun requestInstallPermission(a: Activity, apk: File) {
-        if (!alive(a) || busy()) return
-        AlertDialog.Builder(a).setTitle(tr(a, "Povolení instalace"))
-            .setMessage(tr(a, "Povol instalaci z GameLingo v nastavení zařízení. Po návratu bude možné pokračovat bez dalšího stahování."))
-            .setNegativeButton(tr(a, "Zrušit")) { _, _ -> clearPending(a, apk) }
-            .setNeutralButton(tr(a, "Pokračovat")) { _, _ -> confirmInstall(a, apk) }
-            .setPositiveButton(tr(a, "Otevřít nastavení")) { _, _ ->
-                if (!alive(a) || busy()) return@setPositiveButton
-                if (!pendingPrefs(a).edit().putString(PENDING, apk.name).commit()) {
-                    message(a, tr(a, "Neznámá chyba."))
-                    return@setPositiveButton
-                }
-                runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.packageName))) }
-                    .onFailure {
-                        message(a, tr(a, "Systémové nastavení instalace nelze otevřít."))
-                    }
-            }.setOnCancelListener { clearPending(a, apk) }.show()
     }
 
     // Hand off the verified APK to the platform installer (ACTION_VIEW),

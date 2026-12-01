@@ -2476,7 +2476,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                            "Intent.FLAG_GRANT_READ_URI_PERMISSION", "FileProvider.getUriForFile",
                            "hex(digest.digest()) == expectedHash", "signers(archive) == signers(current)",
                            "code(archive) > code(current)", "a.applicationContext.startActivity(intent)",
-                           "canRequestPackageInstalls()", "requestInstallPermission(a, apk)"):
+                           "confirmInstall(a, apk)", "Intent.FLAG_ACTIVITY_NEW_TASK"):
                 self.assertIn(marker, updater)
             for marker in ("PackageInstaller.SessionParams", "session.commit(", "GameLingoInstallReceiver"):
                 self.assertNotIn(marker, updater)
@@ -2513,10 +2513,10 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                      ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt",
                      ROOT/"android/mobile/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt"):
             source = code(path)
-            install = source.split("private fun install(a:", 1)[1].split("private fun requestInstallPermission", 1)[0]
-            self.assertLess(install.index("canRequestPackageInstalls()"), install.index("confirmInstall(a, apk)"))
-            permission = source.split("private fun requestInstallPermission", 1)[1].split("private fun confirmInstall", 1)[0]
-            self.assertIn("ACTION_MANAGE_UNKNOWN_APP_SOURCES", permission)
+            install = source.split("private fun install(a:", 1)[1].split("private fun pendingPrefs", 1)[0]
+            self.assertIn("confirmInstall(a, apk)", install)
+            for forbidden in ("canRequestPackageInstalls()", "ACTION_MANAGE_UNKNOWN_APP_SOURCES", "requestInstallPermission"):
+                self.assertNotIn(forbidden, source)
             self.assertIn('putString(PENDING, apk.name).commit()', permission)
             pending = source.split("private fun pendingPrefs", 1)[1].split("private fun confirmInstall", 1)[0]
             for marker in ("pendingApk", "canonicalFile.parentFile == root.canonicalFile",
@@ -2551,7 +2551,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         publisher = code(ROOT/".github/workflows/publish-gamelingo-current.yml")
         for marker in ("code(archive) > code(current)", "archive.packageName == ID",
                        "signers(archive) == setOf(next.cert)", "signers(current) == setOf(next.cert)",
-                       "hex(digest.digest()) == next.hash", "canRequestPackageInstalls()",
+                       "hex(digest.digest()) == next.hash", "confirmInstall(a, apk)",
                        "Intent.ACTION_VIEW", "MAX_APK", "instanceFollowRedirects = false"):
             self.assertIn(marker, updater)
         self.assertIn("GameLingoTVUpdater.checkAtStartup", TV_HOME)
