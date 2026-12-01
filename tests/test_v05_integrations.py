@@ -2700,6 +2700,15 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertNotIn("translumo-patches/prepare.py", workflow)
         self.assertIn("actions/workflows/audit-0.5-ci.yml/runs", publisher)
 
+    def test_czech_workflow_titles_preserve_release_correlation(self):
+        workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
+        publisher = code(ROOT/".github/workflows/publish-gamelingo-current.yml")
+        self.assertIn("name: GameLingo · Kompletní test a sestavení", workflow)
+        self.assertIn("name: GameLingo · Publikování vydání", publisher)
+        self.assertIn("format('Sestavení pro vydání {0}', inputs.release_request)", workflow)
+        self.assertIn('--arg title "Sestavení pro vydání $RELEASE_REQUEST"', publisher)
+        self.assertIn("select(.display_title == $title)", publisher)
+
     def test_batched_platform_workflow_and_release_timeout(self):
         folder = ROOT/".github/workflows"
         workflow = code(folder/"audit-0.5-ci.yml")
@@ -2711,14 +2720,14 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("format('manual-{0}', github.run_id)", workflow)
         self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", workflow)
         quick = workflow.split("  quick:", 1)[1].split("  ps_native_rebuild:", 1)[0]
-        self.assertIn("Shared source regression checks", quick)
+        self.assertIn("Společné regresní testy zdrojového kódu", quick)
         self.assertNotIn("if: needs.scope.outputs.mobile", quick)
         windows = workflow.split("  windows_native:", 1)[1].split("  all_four:", 1)[0]
         self.assertIn("needs: [scope, quick]", windows)
-        for title in ("Build standalone WPF application",
-                      "Show real window and render comparison screenshot",
-                      "Publish self-contained Windows x64 test candidate",
-                      "Upload tested development package"):
+        for title in ("Sestavení samostatné aplikace WPF",
+                      "Zobrazení skutečného okna a vytvoření porovnávacího snímku",
+                      "Vytvoření samostatného testovacího instalátoru Windows x64",
+                      "Uložení otestovaného vývojového balíčku"):
             self.assertIn("- name: " + title + "\n        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository", windows)
         self.assertIn("timeout-minutes: 220", publisher)
         self.assertIn("seq 1 360", publisher)
@@ -2747,8 +2756,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
 
     def test_android_ci_executes_all_game_lingo_jvm_test_classes(self):
         workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
-        mobile = workflow.split("name: Run Android phone native regression tests", 1)[1].split("name: Verify Android mobile identity", 1)[0]
-        tv = workflow.split("name: Run Google TV native regression tests", 1)[1].split("name: Compile receiver Keystore device tests", 1)[0]
+        mobile = workflow.split("name: Nativní regresní testy pro Android telefon", 1)[1].split("name: Ověření identity mobilní aplikace Android", 1)[0]
+        tv = workflow.split("name: Nativní regresní testy pro Google TV", 1)[1].split("name: Kompilace testů úložiště klíčů přijímače pro zařízení", 1)[0]
         # Device/instrumentation tests are not JVM tests; the zone packet is TV-only.
         device_only = {"GameLingoTranslationCacheTest", "IPhoneTVPairingKeystoreTest"}
         shared = {path.stem for path in TOOLS.glob("GameLingo*Test.kt")} - device_only - {"GameLingoZonePacketTest"}
@@ -3318,7 +3327,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         workflow=code(ROOT/".github/workflows/audit-0.5-ci.yml")
         project=code(ROOT/"ios/GameLingoIOS/project.yml")
         self.assertIn('482611539977496cad047560c9bc1ebc5809a566',workflow)
-        self.assertIn('Build native PlayStation',workflow)
+        self.assertIn('Sestavení nativního jádra Chiaki pro PlayStation',workflow)
         self.assertIn('GameLingoPSBridge.h',project)
         self.assertIn('CFBundleShortVersionString: "$(MARKETING_VERSION)"', project)
 

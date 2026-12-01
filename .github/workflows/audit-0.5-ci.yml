@@ -1,5 +1,5 @@
-name: GameLingo · Build & Test
-run-name: ${{ inputs.release_request && format('Release candidate {0}', inputs.release_request) || format('Build & Test · {0}', github.ref_name) }}
+name: GameLingo · Kompletní test a sestavení
+run-name: ${{ inputs.release_request && format('Sestavení pro vydání {0}', inputs.release_request) || format('Test a sestavení · {0}', github.ref_name) }}
 
 on:
   push:
@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       platform:
-        description: "Select build scope (all required before integration/release)"
+        description: "Vyber rozsah sestavení (all pro všechny platformy)"
         type: choice
         required: true
         default: all
@@ -39,7 +39,7 @@ on:
           - tv
           - windows
       release_request:
-        description: Internal release correlation ID
+        description: Interní identifikátor sestavení pro vydání
         type: string
         required: false
 
@@ -57,7 +57,7 @@ permissions:
 
 jobs:
   scope:
-    name: Select affected platforms
+    name: Výběr dotčených platforem
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -72,21 +72,21 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Test platform selection rules
+      - name: Test pravidel výběru platforem
         run: python3 -m unittest discover -s tests -p 'test_select_build_platforms.py' -v
-      - name: Determine changed paths
+      - name: Zjištění změněných souborů
         id: select
         run: python3 tools/select_build_platforms.py
 
   run_link:
-    name: Record current build link
+    name: Uložení odkazu na aktuální sestavení
     needs: scope
     if: github.event_name != 'pull_request' && needs.scope.outputs.all == 'true'
     runs-on: ubuntu-latest
     permissions:
       statuses: write
     steps:
-      - name: Record build run on commit
+      - name: Přiřazení sestavení ke commitu
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -97,93 +97,93 @@ jobs:
 
   quick:
     needs: scope
-    name: Shared source regression checks
+    name: Společné regresní testy zdrojového kódu
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Python integration contracts
+      - name: Integrační testy v Pythonu
         run: python3 -m unittest discover -s tests -p 'test_v05_integrations.py' -v
-      - name: Release localization contracts
+      - name: Kontrola lokalizace vydání
         run: |
           python3 -m unittest discover -s tests -p 'test_release_localization.py' -v
           python3 -m unittest discover -s tests -p 'test_release_notes.py' -v
           python3 tools/release_notes.py --check
-      - name: Test dynamic UI status localization
+      - name: Test lokalizace dynamických stavů rozhraní
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/GameLingoAppLanguage.swift tests/InterfaceStatusTests.swift -o "$RUNNER_TEMP/interface-status-tests"
           "$RUNNER_TEMP/interface-status-tests"
-      - name: Test Android SDK and ELF compatibility audit
+      - name: Test kompatibility Android SDK a ELF
         if: needs.scope.outputs.android == 'true' || needs.scope.outputs.tv == 'true'
         run: |
           python3 -m unittest discover -s tests -p 'test_android_sdk_policy.py' -v
           python3 -m unittest discover -s tests -p 'test_package_license_notices.py' -v
           python3 -m unittest discover -s tests -p 'test_stage_ps_native.py' -v
           python3 -m unittest discover -s tests -p 'test_ps_native_candidate.py' -v
-      - name: Audit staged Google TV UI before native builds
+      - name: Kontrola rozhraní Google TV před nativním sestavením
         if: needs.scope.outputs.tv == 'true'
         run: |
           python3 tools/prepare_android_project.py tv "$RUNNER_TEMP/tv-ui-preflight"
           python3 tools/audit_tv_ui.py "$RUNNER_TEMP/tv-ui-preflight" --output "$RUNNER_TEMP/tv-ui-preflight.md"
-      - name: Python tooling syntax
+      - name: Kontrola syntaxe nástrojů v Pythonu
         run: python3 -m compileall -q tools tests
-      - name: Run latest-frame mailbox tests
+      - name: Test předávání nejnovějšího snímku
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/LatestFrameMailbox.swift tests/LatestFrameMailboxTests.swift -o "$RUNNER_TEMP/latest-frame-tests"
           "$RUNNER_TEMP/latest-frame-tests"
-      - name: Test explicit translation outcomes
+      - name: Test výsledků překladu
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/TranslationOutcome.swift tests/TranslationOutcomeTests.swift -o "$RUNNER_TEMP/translation-outcome-tests"
           "$RUNNER_TEMP/translation-outcome-tests"
-      - name: Test dialogue and game text stabilization
+      - name: Test stabilizace dialogů a herního textu
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/CaptionStability.swift tests/CaptionStabilityTests.swift -o "$RUNNER_TEMP/caption-stability-tests"
           "$RUNNER_TEMP/caption-stability-tests"
-      - name: Test translation circuit breaker
+      - name: Test ochrany při výpadku překladače
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/TranslationOutcome.swift ios/GameLingoIOS/App/TranslationCircuitBreaker.swift tests/TranslationCircuitBreakerTests.swift -o "$RUNNER_TEMP/translation-breaker-tests"
           "$RUNNER_TEMP/translation-breaker-tests"
-      - name: Test bounded diagnostic performance window
+      - name: Test omezeného okna měření výkonu
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/PerformanceWindow.swift tests/PerformanceWindowTests.swift -o "$RUNNER_TEMP/performance-window-tests"
           "$RUNNER_TEMP/performance-window-tests"
-      - name: Test bounded OCR preprocessing analysis
+      - name: Test omezené analýzy předzpracování OCR
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/GameLingoOCRPreprocessor.swift tests/OCRPreprocessorTests.swift -o "$RUNNER_TEMP/ocr-preprocessor-tests"
           "$RUNNER_TEMP/ocr-preprocessor-tests"
-      - name: Test independent adaptive OCR cadence
+      - name: Test nezávislé adaptivní frekvence OCR
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/OCRCadence.swift ios/GameLingoIOS/App/YellowOCRFilter.swift ios/GameLingoIOS/App/DialogueWindow.swift tests/OCRCadenceTests.swift -o "$RUNNER_TEMP/ocr-cadence-tests"
           "$RUNNER_TEMP/ocr-cadence-tests"
-      - name: Test independent translation generations
+      - name: Test nezávislých generací překladu
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/TranslationRevision.swift tests/TranslationRevisionTests.swift -o "$RUNNER_TEMP/translation-revision-tests"
           "$RUNNER_TEMP/translation-revision-tests"
-      - name: Test local pairing QR validation
+      - name: Test ověření QR kódu místního párování
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/PairingQRCode.swift tests/PairingQRCodeTests.swift -o "$RUNNER_TEMP/pairing-qr-tests"
           "$RUNNER_TEMP/pairing-qr-tests"
-      - name: Test bounded opt-in translation history
+      - name: Test omezené volitelné historie překladu
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/TranslationHistory.swift tests/TranslationHistoryTests.swift -o "$RUNNER_TEMP/translation-history-tests"
           "$RUNNER_TEMP/translation-history-tests"
-      - name: Test profile-local glossary rules
+      - name: Test pravidel slovníku v profilu
         if: needs.scope.outputs.ios == 'true'
         run: |
           swiftc ios/GameLingoIOS/App/GameGlossary.swift tests/GameGlossaryTests.swift -o "$RUNNER_TEMP/game-glossary-tests"
           "$RUNNER_TEMP/game-glossary-tests"
-      - name: Parse every iOS Swift source
+      - name: Kontrola syntaxe všech souborů Swift pro iOS
         if: needs.scope.outputs.ios == 'true'
         shell: bash
         run: |
@@ -194,7 +194,7 @@ jobs:
           done < <(find ios/GameLingoIOS/App -type f -name '*.swift' -print0)
 
   ps_native_rebuild:
-    name: PlayStation · pinned 16 KB native rebuild
+    name: PlayStation · nativní sestavení pro 16 KB
     needs: [scope, quick]
     if: github.event_name != 'pull_request' && (needs.scope.outputs.android == 'true' || needs.scope.outputs.tv == 'true')
     runs-on: ubuntu-24.04
@@ -208,9 +208,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Test native candidate build contracts
+      - name: Test pravidel nativního sestavení
         run: python -m unittest discover -s tests -p 'test_ps_native_candidate.py' -v
-      - name: Prepare pinned source and toolchain
+      - name: Příprava připnutých zdrojů a nástrojů
         run: |
           set -euo pipefail
           python -m pip install cmake==3.27.9 ninja==1.11.1.3 protobuf==3.20.3
@@ -223,7 +223,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
           echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
           python tools/prepare_ps_sources.py f814cf69d636f149ad5a3cfffd19cb22da90beda "$RUNNER_TEMP/chiaki-source"
-      - name: Build and validate native candidate
+      - name: Sestavení a kontrola nativního balíčku
         run: |
           set -euo pipefail
           python tools/build_ps_native_candidate.py "$RUNNER_TEMP/chiaki-source" "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/ps-native-candidate"
@@ -241,7 +241,7 @@ jobs:
   ios:
     needs: [scope, quick]
     if: github.event_name != 'pull_request' && needs.scope.outputs.ios == 'true'
-    name: iPhone · unsigned IPA
+    name: iPhone · nepodepsané IPA
     runs-on: macos-15
     timeout-minutes: 120
     steps:
@@ -249,34 +249,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Prepare pinned local iOS PS source
+      - name: Příprava místních připnutých zdrojů PlayStation pro iOS
         run: python tools/prepare_ps_sources.py 482611539977496cad047560c9bc1ebc5809a566 ps-core
-      - name: Read shared version
+      - name: Načtení společné verze
         run: python3 tools/sync_version.py --github-env
-      - name: Check iOS platform routing, device manager and PS4/PS5 OCR source contracts
+      - name: Kontrola výběru platformy iOS, správce zařízení a OCR zdrojů PS4/PS5
         run: python tools/verify_gamelingo.py
-      - name: Run synthetic OCR image fingerprint tests
+      - name: Test otisků syntetických snímků OCR
         run: |
           swiftc ios/GameLingoIOS/App/OCRFrameFingerprint.swift tests/OCRFrameFingerprintTests.swift -o "$RUNNER_TEMP/ocr-fingerprint-tests"
           "$RUNNER_TEMP/ocr-fingerprint-tests"
-      - name: Test encrypted TV wire interoperability
+      - name: Test kompatibility šifrovaného přenosu do TV
         run: |
           swiftc ios/GameLingoIOS/App/GLWireCrypto.swift tests/GLWireCryptoTests.swift -o "$RUNNER_TEMP/wire-crypto-tests"
           "$RUNNER_TEMP/wire-crypto-tests"
-      - name: Run automatic OCR block and zone tests
+      - name: Test bloků a oblastí automatického OCR
         run: |
           xcrun --sdk macosx swiftc -framework CoreGraphics ios/GameLingoIOS/App/AutomaticDialogueLayout.swift ios/GameLingoIOS/App/AutomaticOCRZone.swift ios/GameLingoIOS/App/AutomaticBlockTracker.swift tests/AutomaticDialogueLayoutTests.swift -o "$RUNNER_TEMP/automatic-ocr-tests"
           "$RUNNER_TEMP/automatic-ocr-tests"
-      - name: Run persistent translation cache tests
+      - name: Test trvalé mezipaměti překladu
         run: |
           swiftc ios/GameLingoIOS/App/TranslationOutcome.swift ios/GameLingoIOS/App/TranslationCache.swift tests/TranslationCacheTests.swift -lsqlite3 -o "$RUNNER_TEMP/translation-cache-tests"
           "$RUNNER_TEMP/translation-cache-tests"
-      - name: Generate original GameLingo icon
+      - name: Vytvoření původní ikony GameLingo
         run: |
           python -m pip install pillow
           python tools/create_brand_assets.py ios ios/GameLingoIOS/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           file ios/GameLingoIOS/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
-      - name: Build native PlayStation 4/5 Chiaki streaming core
+      - name: Sestavení nativního jádra Chiaki pro PlayStation 4/5
         run: |
           set -euo pipefail
           brew install cmake ninja protobuf xcodegen
@@ -291,13 +291,13 @@ jobs:
           bash ps-core/ios/scripts/build-core.sh iphoneos
           test -s ps-core/ios/.build/iphoneos/libTPPlayCore.a
           file ps-core/ios/.build/iphoneos/libTPPlayCore.a
-      - name: Prepare Xcode project
+      - name: Příprava projektu Xcode
         run: |
           python3 tools/sync_version.py --prepare-ios
           xcodebuild -version
           cd ios/GameLingoIOS
           xcodegen generate
-      - name: Build iOS app
+      - name: Sestavení aplikace pro iOS
         run: |
           set -o pipefail
           xcodebuild -project ios/GameLingoIOS/GameLingoIOS.xcodeproj \
@@ -307,7 +307,7 @@ jobs:
             -clonedSourcePackagesDirPath "$PWD/.build/SourcePackages" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee "$PWD/.build-ios.log"
-      - name: Record resolved Swift packages
+      - name: Záznam použitých balíčků Swift
         run: |
           set -euo pipefail
           RESOLVED=$(find ios/GameLingoIOS -type f -name Package.resolved -print -quit)
@@ -320,7 +320,7 @@ jobs:
           name: GameLingo-dependencies-ios
           path: dependency-evidence-ios/
           if-no-files-found: error
-      - name: Verify GameLingo identity and package IPA
+      - name: Ověření identity GameLingo a vytvoření IPA
         run: |
           set -euo pipefail
           APP="$PWD/.build/DerivedData/Build/Products/Release-iphoneos/GameLingoIOS.app"
@@ -350,7 +350,7 @@ jobs:
           path: GameLingo-iOS-v${{ env.GAMELINGO_VERSION }}-dev-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
-      - name: Preserve Xcode log if failed
+      - name: Uložení protokolu Xcode při chybě
         if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -361,7 +361,7 @@ jobs:
   android_mobile:
     needs: [scope, quick, ps_native_rebuild]
     if: github.event_name != 'pull_request' && needs.scope.outputs.android == 'true'
-    name: Android phone · PS5 / PS4 foundation
+    name: Android telefon · základ PS5 / PS4
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -376,13 +376,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Read shared version
+      - name: Načtení společné verze
         run: python3 kit/tools/sync_version.py --github-env
       - uses: actions/download-artifact@v4
         with:
           name: GameLingo-PS-native-rebuild
           path: ${{ runner.temp }}/ps-native-rebuild
-      - name: Prepare GameLingo mobile project
+      - name: Příprava mobilního projektu GameLingo
         run: |
           set -euo pipefail
           python kit/tools/prepare_android_project.py mobile upstream
@@ -398,7 +398,7 @@ jobs:
           "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;35.0.0"
           test -f "$SDK_ROOT/platforms/android-36/android.jar"
           test -x "$SDK_ROOT/build-tools/35.0.0/zipalign"
-      - name: Record resolved Android runtime dependencies (mobile)
+      - name: Záznam použitých závislostí Androidu pro telefon
         working-directory: upstream
         run: |
           set -euo pipefail
@@ -412,12 +412,12 @@ jobs:
           name: GameLingo-dependencies-mobile
           path: dependencies-mobile.txt
           if-no-files-found: error
-      - name: Build Android phone APK
+      - name: Sestavení APK pro telefon
         working-directory: upstream
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
-      - name: Run Android phone native regression tests
+      - name: Nativní regresní testy pro Android telefon
         working-directory: upstream
         run: >-
           ./gradlew :app:testDebugUnitTest
@@ -433,7 +433,7 @@ jobs:
           --tests 'cz.caseycz.gamelingo.GameLingoDialogueTextTest'
           --tests 'cz.caseycz.gamelingo.GameLingoFrameGateTest'
           --no-daemon --stacktrace
-      - name: Verify Android mobile identity
+      - name: Ověření identity mobilní aplikace Android
         run: |
           set -euo pipefail
           APK=$(find upstream/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
@@ -444,13 +444,13 @@ jobs:
           python kit/tools/android_sdk_policy.py mobile --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-mobile.json --strict
           python kit/tools/package_license_notices.py mobile --verify "$APK"
           cp "$APK" GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk
-      - name: Upload Android SDK and 16 KB audit (mobile)
+      - name: Uložení kontroly Android SDK a 16 KB pro telefon
         uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Android-SDK-mobile
           path: android-sdk-mobile.json
           if-no-files-found: error
-      - name: Sign mobile APK with persistent private update key
+      - name: Podepsání mobilního APK trvalým soukromým aktualizačním klíčem
         env:
           GAMELINGO_MOBILE_KEYSTORE_B64: ${{ secrets.GAMELINGO_MOBILE_KEYSTORE_B64 }}
           GAMELINGO_MOBILE_KEYSTORE_PASSWORD: ${{ secrets.GAMELINGO_MOBILE_KEYSTORE_PASSWORD }}
@@ -494,7 +494,7 @@ jobs:
   google_tv:
     needs: [scope, quick, ps_native_rebuild]
     if: github.event_name != 'pull_request' && needs.scope.outputs.tv == 'true'
-    name: Google TV · Orange V5 receiver
+    name: Google TV · přijímač Orange V5
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -509,13 +509,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Read shared version
+      - name: Načtení společné verze
         run: python3 kit/tools/sync_version.py --github-env
       - uses: actions/download-artifact@v4
         with:
           name: GameLingo-PS-native-rebuild
           path: ${{ runner.temp }}/ps-native-rebuild
-      - name: Prepare GameLingo TV project
+      - name: Příprava projektu GameLingo pro TV
         run: |
           set -euo pipefail
           python kit/tools/prepare_android_project.py tv upstream
@@ -536,7 +536,7 @@ jobs:
           "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;35.0.0"
           test -f "$SDK_ROOT/platforms/android-36/android.jar"
           test -x "$SDK_ROOT/build-tools/35.0.0/zipalign"
-      - name: Record resolved Android runtime dependencies (tv)
+      - name: Záznam použitých závislostí Androidu pro TV
         working-directory: upstream
         run: |
           set -euo pipefail
@@ -550,12 +550,12 @@ jobs:
           name: GameLingo-dependencies-tv
           path: dependencies-tv.txt
           if-no-files-found: error
-      - name: Build Google TV APK
+      - name: Sestavení APK pro Google TV
         working-directory: upstream
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
-      - name: Run Google TV native regression tests
+      - name: Nativní regresní testy pro Google TV
         working-directory: upstream
         run: >-
           ./gradlew :app:testDebugUnitTest
@@ -572,10 +572,10 @@ jobs:
           --tests 'cz.caseycz.gamelingo.GameLingoFrameGateTest'
           --tests 'cz.caseycz.gamelingo.GameLingoZonePacketTest'
           --no-daemon --stacktrace
-      - name: Compile receiver Keystore device tests
+      - name: Kompilace testů úložiště klíčů přijímače pro zařízení
         working-directory: upstream
         run: ./gradlew :app:assembleDebugAndroidTest --no-daemon --stacktrace
-      - name: Verify Google TV identity
+      - name: Ověření identity aplikace Google TV
         run: |
           set -euo pipefail
           APK=$(find upstream/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
@@ -590,13 +590,13 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep "package: name='cz.caseycz.gamelingo.tv'" | grep -F "versionName='${GAMELINGO_VERSION}-dev."
           python kit/tools/package_license_notices.py tv --verify "$APK"
           cp "$APK" GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk
-      - name: Upload Android SDK and 16 KB audit (tv)
+      - name: Uložení kontroly Android SDK a 16 KB pro TV
         uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Android-SDK-tv
           path: android-sdk-tv.json
           if-no-files-found: error
-      - name: Sign TV APK with persistent private update key
+      - name: Podepsání TV APK trvalým soukromým aktualizačním klíčem
         env:
           GAMELINGO_TV_KEYSTORE_B64: ${{ secrets.GAMELINGO_TV_KEYSTORE_B64 }}
           GAMELINGO_TV_KEYSTORE_PASSWORD: ${{ secrets.GAMELINGO_TV_KEYSTORE_PASSWORD }}
@@ -630,7 +630,7 @@ jobs:
           name: GameLingo-Android-SDK-tv-signed
           path: android-sdk-tv-signed.json
           if-no-files-found: error
-      - name: Upload generated TV UI inventory
+      - name: Uložení přehledu vytvořeného rozhraní TV
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -645,20 +645,20 @@ jobs:
           retention-days: 30
 
   package:
-    name: Validate all packages and checksums
+    name: Ověření všech balíčků a kontrolních součtů
     needs: [ios, android_mobile, google_tv]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Read shared version
+      - name: Načtení společné verze
         run: python3 tools/sync_version.py --github-env
       - uses: actions/download-artifact@v4
         with:
           pattern: GameLingo-*-v${{ env.GAMELINGO_VERSION }}-dev
           merge-multiple: true
           path: release
-      - name: Verify all outputs and calculate SHA-256
+      - name: Ověření výstupů a výpočet SHA-256
         run: |
           set -euo pipefail
           test -s release/GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa
@@ -666,13 +666,13 @@ jobs:
           test -s release/GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk
           (cd release && sha256sum "GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" "GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk" "GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk" > SHA256SUMS.txt)
           cat release/SHA256SUMS.txt
-      - name: Record license and native binary evidence
+      - name: Záznam licencí a nativních binárních souborů
         run: |
           set -euo pipefail
           python3 tools/package_license_notices.py ios --verify "release/GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" --expected-kit "$GITHUB_SHA" --evidence release/LICENSE-EVIDENCE-ios.json
           python3 tools/package_license_notices.py mobile --verify "release/GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk" --expected-kit "$GITHUB_SHA" --evidence release/LICENSE-EVIDENCE-mobile.json
           python3 tools/package_license_notices.py tv --verify "release/GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk" --expected-kit "$GITHUB_SHA" --evidence release/LICENSE-EVIDENCE-tv.json
-      - name: Record package identity and signing evidence
+      - name: Záznam identity a podpisů balíčků
         run: |
           set -euo pipefail
           SDK_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
@@ -715,7 +715,7 @@ jobs:
 
 
   tv_update_emulator:
-    name: Android TV · system updater emulator
+    name: Android TV · test systémové aktualizace v emulátoru
     needs: [scope, quick]
     if: needs.scope.outputs.tv == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
@@ -728,7 +728,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Prepare official Android TV emulator
+      - name: Příprava oficiálního emulátoru Android TV
         run: |
           set -euo pipefail
           test -e /dev/kvm
@@ -761,9 +761,9 @@ jobs:
           timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
           adb shell input keyevent 82
           adb shell pm list features | grep -E 'android.software.leanback|android.hardware.type.television'
-      - name: Exercise actual updater code and Android installer
+      - name: Test skutečného aktualizátoru a instalátoru Androidu
         run: python3 tools/test_tv_update_emulator.py
-      - name: Save emulator evidence
+      - name: Uložení výsledků testu emulátoru
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -773,12 +773,12 @@ jobs:
             ${{ runner.temp }}/tv-emulator.log
           if-no-files-found: warn
           retention-days: 14
-      - name: Stop emulator
+      - name: Ukončení emulátoru
         if: always()
         run: adb emu kill || true
 
   windows_native:
-    name: Windows · native x64 installer
+    name: Windows · nativní instalátor x64
     needs: [scope, quick]
     if: needs.scope.outputs.windows == 'true'
     runs-on: windows-latest
@@ -788,17 +788,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Test Windows core (including automatic placement and reconstruction)
+      - name: Test jádra Windows včetně automatického umístění a rekonstrukce pozadí
         shell: pwsh
         run: dotnet run --project windows/GameLingo.Tests/GameLingo.Tests.csproj -c Release
-      - name: Build standalone WPF application
+      - name: Sestavení samostatné aplikace WPF
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: |
           $version = (Get-Content shared/version.json | ConvertFrom-Json).version
           dotnet build windows/GameLingo.Windows/GameLingo.Windows.csproj -c Release -p:Version=$version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Show real window and render comparison screenshot
+      - name: Zobrazení skutečného okna a vytvoření porovnávacího snímku
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: |
@@ -811,11 +811,11 @@ jobs:
             throw 'Native UI smoke failed'
           }
           foreach ($image in @('GameLingo-UI.png','GameLingo-UI-en.png','GameLingo-UI-sk.png')) { if (!(Test-Path $image)) { throw "Screenshot missing: $image" } }
-      - name: Publish self-contained Windows x64 test candidate
+      - name: Vytvoření samostatného testovacího instalátoru Windows x64
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: ./windows/package-native-test.ps1
-      - name: Upload tested development package
+      - name: Uložení otestovaného vývojového balíčku
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
@@ -841,14 +841,14 @@ jobs:
           retention-days: 14
 
   all_four:
-    name: Validate four-platform development candidate
+    name: Ověření vývojového sestavení všech čtyř platforem
     needs: [package, windows_native]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Read shared version
+      - name: Načtení společné verze
         run: python3 tools/sync_version.py --github-env
       - uses: actions/download-artifact@v4
         with:
@@ -858,7 +858,7 @@ jobs:
         with:
           name: GameLingo-Windows-x64-Setup
           path: candidate
-      - name: Verify four packages and Windows source provenance
+      - name: Ověření čtyř balíčků a původu sestavení Windows
         run: |
           set -euo pipefail
           cd candidate
@@ -892,14 +892,14 @@ jobs:
           compression-level: 0
 
   build_status:
-    name: Report candidate build result
+    name: Zveřejnění výsledku sestavení
     needs: [scope, run_link, quick, package, all_four]
     if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && needs.scope.outputs.all == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       statuses: write
     steps:
-      - name: Record final build state
+      - name: Záznam konečného stavu sestavení
         env:
           GH_TOKEN: ${{ github.token }}
           QUICK_RESULT: ${{ needs.quick.result }}

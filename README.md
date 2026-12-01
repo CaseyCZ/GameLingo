@@ -8,7 +8,7 @@
 
 <p align="center">
   Hraj své oblíbené hry bez jazykové bariéry.<br>
-  GameLingo rozpoznává text z obrazu, překládá ho a zobrazuje titulky na telefonu nebo kompatibilní TV.
+  GameLingo rozpoznává text z obrazu, překládá ho a zobrazuje titulky na telefonu, kompatibilní TV nebo přímo na počítači s Windows.
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
   <a href="#english">🇬🇧 ENGLISH</a>
 </p>
 
-<p align="center">🎮 Xbox &nbsp;·&nbsp; 📱 iPhone a Android &nbsp;·&nbsp; 📺 Google TV &nbsp;·&nbsp; ❤️ Open source</p>
+<p align="center">🎮 Xbox &nbsp;·&nbsp; 📱 iPhone a Android &nbsp;·&nbsp; 📺 Google TV &nbsp;·&nbsp; 💻 Windows &nbsp;·&nbsp; ❤️ Otevřený kód</p>
 
 ---
 
@@ -27,7 +27,7 @@
 
 Hra nemá české titulky? GameLingo pomocí OCR rozpoznává dialogy a další herní text přímo z obrazu. Nastavíš si oblast, kterou má aplikace číst, a překlad se zobrazí během hraní — bez úprav samotné hry.
 
-Překládej do češtiny, slovenštiny a dalších podporovaných jazyků. Text můžeš číst na telefonu nebo přímo na spárované kompatibilní televizi.
+Překládej do češtiny, slovenštiny a dalších podporovaných jazyků. Text můžeš číst na telefonu, přímo na spárované kompatibilní televizi nebo v překryvu na počítači s Windows.
 
 ## 🕹️ Vyber si, jak chceš hrát
 
@@ -37,12 +37,13 @@ Překládej do češtiny, slovenštiny a dalších podporovaných jazyků. Text 
 | 🎮 **PlayStation 4 / 5** | Experimentální Remote Play; ověření na konzoli zatím čeká. |
 | 📷 **Kamera** | Rozpoznávání textu z obrazu snímaného telefonem. |
 | 📺 **Google TV / Android TV** | Příjem přeložených titulků z telefonu nebo přímé OCR podporovaného obrazu. |
+| 💻 **Windows (x64)** | Přímé OCR a překlad na počítači, standardní i automatický režim, klasický instalátor. |
 
 <a id="jak-zacit"></a>
 
 ## 📖 Jak začít?
 
-1. **Nainstaluj GameLingo** na telefon nebo kompatibilní TV.
+1. **Nainstaluj GameLingo** na telefon, kompatibilní TV nebo počítač s Windows.
 2. **Vyber zdroj obrazu** a nastav jazyk hry i jazyk překladu.
 3. **Nastav oblast OCR** a vyber, kde se mají titulky zobrazovat. Pro výstup na TV spáruj zařízení ve stejné důvěryhodné síti.
 4. **Spusť překlad a hraj.**
@@ -53,7 +54,7 @@ Překládej do češtiny, slovenštiny a dalších podporovaných jazyků. Text 
 - 🎯 **Standardní a automatický režim OCR** s nastavitelnými oblastmi.
 - 🎨 **Vlastní vzhled titulků** — velikost, barva, pozadí a umístění.
 - 📁 **Herní profily a vlastní slovníky** pro oblíbené hry.
-- 📱 **Výstup na telefonu nebo TV** s párováním zařízení.
+- 📱 **Výstup na telefonu, TV nebo Windows** s párováním telefonu a TV podle potřeby.
 - 🌍 **České, slovenské a anglické rozhraní**.
 - 🔄 **Aktualizace v aplikaci** a technická diagnostika.
 
@@ -74,8 +75,9 @@ Překládej do češtiny, slovenštiny a dalších podporovaných jazyků. Text 
 | 🍎 **iPhone** | `GameLingo-iOS-…-unsigned.ipa` — vyžaduje vlastní podpis. |
 | 🤖 **Android** | `GameLingo-Android-…-TEST.apk` |
 | 📺 **Google TV / Android TV** | `GameLingo-GoogleTV-…-TEST.apk` |
+| 💻 **Windows (x64)** | `GameLingo-Windows-x64-Setup.exe` — nepodepsaný klasický instalátor. |
 
-Soubory najdeš v sekci **Assets** aktuálního vydání na GitHubu. Dostupná vydání jsou testovací, nikoliv potvrzené stabilní verze.
+Soubory najdeš mezi přílohami (**Assets**) aktuálního vydání na GitHubu. Dostupná vydání jsou testovací, nikoliv potvrzené stabilní verze.
 
 ## 🔒 Soukromí a otevřený kód
 
@@ -89,7 +91,7 @@ OCR probíhá na zařízení. Online překlad může odesílat rozpoznaný text 
 
 ## 🇬🇧 Play. Understand. Enjoy the story.
 
-GameLingo recognizes and translates on-screen game text in real time. Read translated subtitles on your phone or a compatible TV without modifying the game.
+GameLingo recognizes and translates on-screen game text in real time. Read translated subtitles on your phone, a compatible TV or directly on Windows without modifying the game.
 
 | Platform | Availability |
 | :--- | :--- |
@@ -97,16 +99,17 @@ GameLingo recognizes and translates on-screen game text in real time. Read trans
 | 🎮 **PlayStation 4 / 5** | Experimental Remote Play; console validation pending. |
 | 📷 **Camera** | Text recognition from the phone camera. |
 | 📺 **Google TV / Android TV** | Phone subtitle receiver or direct OCR of supported content. |
+| 💻 **Windows (x64)** | Direct on-screen OCR and translation, standard and automatic modes, conventional installer. |
 
 **Features:** standard and automatic OCR modes, adjustable recognition regions, customizable subtitles, game profiles, personal glossaries, in-app updates, diagnostics and Czech, Slovak and English interface languages.
 
-**Getting started:** install GameLingo, select an image source and translation languages, configure the OCR area, and choose phone or TV output. Pair the devices on the same trusted local network before using TV output.
+**Getting started:** install GameLingo, select an image source and translation languages, configure the OCR area, and choose phone, TV or Windows output. Pair the devices on the same trusted local network before using TV output.
 
 <p align="center">
   <a href="https://github.com/CaseyCZ/GameLingo/releases"><strong>📥 DOWNLOAD GAMELINGO</strong></a>
 </p>
 
-Choose the iOS IPA (requires signing), Android APK or Google TV APK from the release assets. Current releases are test builds, not confirmed stable releases. Compatibility varies by device and source. Protected content may be unavailable to OCR. GameLingo does not translate audio or microphone input.
+Choose the iOS IPA (requires signing), Android APK, Google TV APK or Windows Setup.exe (unsigned installer) from the release assets. Current releases are test builds, not confirmed stable releases. Compatibility varies by device and source. Protected content may be unavailable to OCR. GameLingo does not translate audio or microphone input.
 
 **Privacy:** OCR runs locally; online translation may send recognized text to external providers. The local cache can be disabled and cleared. New paired subtitle payloads use AES-GCM encryption; legacy receiver mode is unencrypted. Update both phone and TV. TV has no offline translation model. Avoid sensitive text.
 
