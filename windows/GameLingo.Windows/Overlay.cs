@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -14,11 +16,17 @@ internal sealed class Overlay : Window
     private readonly Border panel;
     private Rectangle lastBounds;
     private BackgroundPatch? lastPatch;
+    private readonly bool opaqueFallback;
+    private const uint ExcludeAffinity=0x11;
+    private const int Layered=0x80000, Transparent=0x20, ToolWindow=0x80, NoActivate=0x08000000;
     public bool ExcludedFromCapture {get;private set;}
-    public Overlay(Profile profile,bool replaceOriginal,bool automatic=false)
+    public int ExclusionError {get;private set;}
+    private Overlay(Profile profile,bool replaceOriginal,bool automatic=false,bool opaqueFallback=false)
     {
-        WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize; AllowsTransparency=true;
-        Background=System.Windows.Media.Brushes.Transparent; Topmost=true; ShowActivated=false; ShowInTaskbar=false;
+        this.opaqueFallback=opaqueFallback;
+        WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize; AllowsTransparency=!opaqueFallback;
+        Background=opaqueFallback?System.Windows.Media.Brushes.Black:System.Windows.Media.Brushes.Transparent;
+        Topmost=true; ShowActivated=false; ShowInTaskbar=false;
         text=new TextBlock{TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,
             VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center,
             FontWeight=FontWeights.SemiBold,FontSize=profile.FontSize,
@@ -28,15 +36,69 @@ internal sealed class Overlay : Window
         if(replaceOriginal){panel.Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0,0,0));panel.VerticalAlignment=VerticalAlignment.Stretch;panel.CornerRadius=new CornerRadius(0);}
         if(automatic){panel.Padding=new Thickness(0);panel.Child=new Viewbox{Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,Child=text};text.TextWrapping=TextWrapping.NoWrap;}
         else panel.Child=text;
+        if(opaqueFallback){panel.VerticalAlignment=VerticalAlignment.Stretch;panel.CornerRadius=new CornerRadius(0);}
         // WPF Window rejects ClipToBounds. Clip only its content.
         panel.ClipToBounds=true;
         Content=panel;panel.Visibility=Visibility.Hidden;
         SourceInitialized+=(_,_)=>
         {
             var hwnd=new WindowInteropHelper(this).Handle;
-            Native.SetWindowLongPtr(hwnd,-20,Native.GetWindowLongPtr(hwnd,-20)|0x20|0x80|0x08000000);
-            ExcludedFromCapture=Native.SetWindowDisplayAffinity(hwnd,0x11)&&Native.GetWindowDisplayAffinity(hwnd,out uint affinity)&&affinity==0x11;
+            Native.SetWindowLongPtr(hwnd,-20,Native.GetWindowLongPtr(hwnd,-20)|Transparent|ToolWindow|NoActivate);
         };
+    }
+    // Per-pixel transparent WPF windows use UpdateLayeredWindow, which can
+    // conflict with WDA_EXCLUDEFROMCAPTURE. Try the original look first, then
+    // use a regular WPF HWND with Win32 constant-alpha layering for click-through.
+    // Never mark an unverified HWND as excluded or feed it back into OCR.
+    internal static Overlay Create(Profile profile,bool replaceOriginal,bool automatic=false,bool forceFallback=false)
+    {
+        Overlay Open(bool fallback)
+        {
+            var window=new Overlay(profile,replaceOriginal,automatic,fallback){Width=1,Height=1};
+            try{
+                window.Show();window.UpdateLayout();
+                window.ConfigureExclusion();
+                if(fallback)window.Hide();
+                return window;
+            }catch{window.Close();throw;}
+        }
+        var first=Open(forceFallback);
+        if(forceFallback||(!replaceOriginal&&!automatic)||first.ExcludedFromCapture)return first;
+        Trace.WriteLine($"GameLingo layered overlay exclusion failed: Win32 {first.ExclusionError}; trying constant-alpha HWND.");
+        first.Close();
+        return Open(true);
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct StyleChange { public uint Old,New; }
+    private static nint KeepClickThroughStyle(nint hwnd,int message,nint wParam,nint lParam,ref bool handled)
+    {
+        if(message==0x007C&&wParam==new nint(-20)&&lParam!=0){
+            var style=Marshal.PtrToStructure<StyleChange>(lParam);
+            style.New|=Layered|Transparent|ToolWindow|NoActivate;
+            Marshal.StructureToPtr(style,lParam,false);
+        }
+        return 0;
+    }
+    private void ConfigureExclusion()
+    {
+        var hwnd=new WindowInteropHelper(this).Handle;
+        ExcludedFromCapture=false;ExclusionError=0;
+        // Set affinity while the fallback is still an ordinary WPF window.
+        bool set=Native.SetWindowDisplayAffinity(hwnd,ExcludeAffinity);
+        if(!set)ExclusionError=Marshal.GetLastWin32Error();
+        if(opaqueFallback){
+            HwndSource.FromHwnd(hwnd).AddHook(KeepClickThroughStyle);
+            Native.SetWindowLongPtr(hwnd,-20,Native.GetWindowLongPtr(hwnd,-20)|Layered|Transparent|ToolWindow|NoActivate);
+            if(!Native.SetLayeredWindowAttributes(hwnd,0,255,2)){
+                ExclusionError=Marshal.GetLastWin32Error();return;
+            }
+            // WPF is not using UpdateLayeredWindow in this variant.
+            if(!set){set=Native.SetWindowDisplayAffinity(hwnd,ExcludeAffinity);if(!set)ExclusionError=Marshal.GetLastWin32Error();}
+        }
+        if(!set)return;
+        if(!Native.GetWindowDisplayAffinity(hwnd,out uint affinity)){ExclusionError=Marshal.GetLastWin32Error();return;}
+        ExcludedFromCapture=affinity==ExcludeAffinity;
+        if(ExcludedFromCapture)ExclusionError=0;
+        Trace.WriteLine($"GameLingo overlay: fallback={opaqueFallback}; excluded={ExcludedFromCapture}; Win32={ExclusionError}");
     }
     // Real WPF regression test: instantiate every overlay variant, attach it to
     // a native window, exercise render and hide, and close it on the UI thread.
@@ -44,9 +106,8 @@ internal sealed class Overlay : Window
     {
         foreach(bool automatic in new[]{false,true})
         foreach(bool replace in new[]{false,true}){
-            var overlay=new Overlay(new Profile(),replace,automatic){Width=1,Height=1};
+            var overlay=Create(new Profile(),replace,automatic);
             try{
-                overlay.Show();
                 var bounds=new Rectangle(24,24,240,64);
                 if(automatic&&replace){
                     var patch=new BackgroundPatch(2,2,new byte[]{0,0,0,255,0,0,0,255,0,0,0,255,0,0,0,255},0,0xFFFFFF);
@@ -74,9 +135,25 @@ internal sealed class Overlay : Window
     }
     public void Render(string value,Rectangle r)
     {
-        if(string.IsNullOrWhiteSpace(value)){if(panel.Visibility!=Visibility.Hidden)panel.Visibility=Visibility.Hidden;return;}
+        if(string.IsNullOrWhiteSpace(value)){
+            if(panel.Visibility!=Visibility.Hidden)panel.Visibility=Visibility.Hidden;
+            if(opaqueFallback&&IsVisible)Hide();
+            return;
+        }
         if(text.Text!=value)text.Text=value;
         if(panel.Visibility!=Visibility.Visible)panel.Visibility=Visibility.Visible;
-        if(lastBounds!=r){Native.Place(this,r);lastBounds=r;}
+        bool show=opaqueFallback&&!IsVisible;
+        if(show)Show();
+        if(show||lastBounds!=r){Native.Place(this,r);lastBounds=r;}
+        // WPF can change HWND styles when showing a previously hidden window.
+        // Confirm that both exclusion and click-through survived the transition.
+        if(show){
+            var hwnd=new WindowInteropHelper(this).Handle;
+            if(!Native.GetWindowDisplayAffinity(hwnd,out uint affinity)||affinity!=ExcludeAffinity||
+                (Native.GetWindowLongPtr(hwnd,-20)&(Layered|Transparent))!=(Layered|Transparent)){
+                Hide();ExcludedFromCapture=false;
+                throw new InvalidOperationException("Overlay exclusion was lost when showing the window.");
+            }
+        }
     }
 }

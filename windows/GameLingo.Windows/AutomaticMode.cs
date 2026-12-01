@@ -168,9 +168,9 @@ public partial class MainWindow
                     }
                     foreach(var entry in updates){
                         if(!visible.TryGetValue(entry.Key,out var existing)){
-                            var window=new Overlay(profile,profile.ReconstructBackground,true){Width=1,Height=1};
-                            overlays.Add(window);window.Show();
-                            if(!window.ExcludedFromCapture){window.Close();overlays.Remove(window);throw new UiError(T("Windows nedokáže vyloučit automatický překryv ze snímání.","Windows cannot exclude automatic overlay from capture.","Windows nedokáže vylúčiť automatický prekryv zo snímania."));}
+                            var window=Overlay.Create(profile,profile.ReconstructBackground,true);
+                            overlays.Add(window);
+                            if(!window.ExcludedFromCapture){window.Close();overlays.Remove(window);throw new UiError(T("Windows nedokáže vyloučit automatický překryv ze snímání.","Windows cannot exclude automatic overlay from capture.","Windows nedokáže vylúčiť automatický prekryv zo snímania.")+" (Win32 "+window.ExclusionError+")");}
                             existing=(window,entry.Value.Value);visible[entry.Key]=existing;
                         }
                         if(entry.Value.Patch is { } patch)existing.Window.RenderAutomatic(entry.Value.Value,PixelBounds(entry.Value.Bounds),patch);

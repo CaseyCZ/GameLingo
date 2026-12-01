@@ -608,7 +608,7 @@ public partial class MainWindow : Window
         var cts=new CancellationTokenSource();session=cts;
         Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;
         try{
-            if(!automatic)foreach(var zone in p.Zones){var overlay=new Overlay(p,zone.ReplaceOriginal);overlay.Width=1;overlay.Height=1;overlays.Add(overlay);overlay.Show();if(zone.ReplaceOriginal&&!overlay.ExcludedFromCapture)throw new UiError(T("Windows nedokáže vyloučit překryv ze snímání. Použij samostatný výstup.","Windows cannot exclude the overlay from capture. Use separate output.","Windows nedokáže vylúčiť prekrytie zo snímania. Použi samostatný výstup."));}
+            if(!automatic)foreach(var zone in p.Zones){var overlay=Overlay.Create(p,zone.ReplaceOriginal);overlays.Add(overlay);if(zone.ReplaceOriginal&&!overlay.ExcludedFromCapture)throw new UiError(T("Windows nedokáže vyloučit překryv ze snímání. Použij samostatný výstup.","Windows cannot exclude the overlay from capture. Use separate output.","Windows nedokáže vylúčiť prekrytie zo snímania. Použi samostatný výstup.")+" (Win32 "+overlay.ExclusionError+")");}
             Hide();
             await Task.Delay(200,cts.Token);
             if(automatic)await Task.Run(()=>RunAutomatic(source,p,p.Stability,p.CompareSimilarText,cts.Token),cts.Token);
