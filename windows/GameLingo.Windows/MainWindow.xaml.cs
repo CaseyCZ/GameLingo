@@ -135,6 +135,32 @@ public partial class MainWindow : Window
         }
         public object ConvertBack(object value,Type type,object parameter,System.Globalization.CultureInfo culture)=>System.Windows.Data.Binding.DoNothing;
     }
+    // Test the visible control surface, not just assignments to IsChecked.
+    private void AssertInteractive(System.Windows.Controls.Control control)
+    {
+        UpdateLayout();
+        if(!control.IsVisible||!control.IsEnabled||control.ActualWidth<=0||control.ActualHeight<=0)
+            throw new InvalidOperationException("Control not interactive: "+control.Name);
+        var center=control.TranslatePoint(new System.Windows.Point(control.ActualWidth/2,control.ActualHeight/2),DesignSurface);
+        var hit=System.Windows.Media.VisualTreeHelper.HitTest(DesignSurface,center)?.VisualHit;
+        if(hit==null||!(ReferenceEquals(hit,control)||control.IsAncestorOf(hit)))
+            throw new InvalidOperationException("Control hit target obstructed: "+control.Name);
+    }
+    private void SelectSmokeRadio(RadioButton radio)
+    {
+        AssertInteractive(radio);
+        var peer=new System.Windows.Automation.Peers.RadioButtonAutomationPeer(radio);
+        ((System.Windows.Automation.Provider.ISelectionItemProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem)!).Select();
+        if(radio.IsChecked!=true)throw new InvalidOperationException("Radio selection failed: "+radio.Name);
+    }
+    private void ToggleSmokeCheck(CheckBox box)
+    {
+        AssertInteractive(box);
+        bool was=box.IsChecked==true;
+        var peer=new System.Windows.Automation.Peers.CheckBoxAutomationPeer(box);
+        ((System.Windows.Automation.Provider.IToggleProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle)!).Toggle();
+        if((box.IsChecked==true)==was)throw new InvalidOperationException("Switch did not toggle: "+box.Name);
+    }
     internal void RunUiSmoke(string screenshot)
     {
         if(!IsLoaded)throw new InvalidOperationException("Window not loaded");
@@ -185,16 +211,30 @@ public partial class MainWindow : Window
         if(!OutputRegion.IsEnabled)throw new InvalidOperationException("Output selection not restored");
         RemoveZoneClicked(RemoveZone,new RoutedEventArgs());
         if(zones.Count!=before)throw new InvalidOperationException("Remove zone failed");
-        // Exercise real dashboard settings and keep choices across mode changes.
-        OcrModule.SelectedIndex=1;FallbackOcr.IsChecked=false;
-        AutoTile.IsChecked=true;
-        FixedDropout.IsChecked=false;FixedBackground.IsChecked=false;FixedPlacement.IsChecked=false;
+        // Exercise controls on the visible dashboard, including hit testing and UI Automation.
+        Nav0.IsChecked=true;ShowPage(0);UpdateLayout();
+        SelectSmokeRadio(AutoTile);
+        foreach(var speed in new[]{FastTile,BalancedTile,StableTile}){
+            SelectSmokeRadio(speed);
+            var expected=speed==FastTile?AutomaticOcrStability.Fast:speed==StableTile?AutomaticOcrStability.Stable:AutomaticOcrStability.Balanced;
+            if(Current().Stability!=expected)throw new InvalidOperationException("Processing speed not propagated");
+        }
+        foreach(var box in new[]{CompareSimilar,FixedDropout,FixedBackground,FixedPlacement}){
+            if(box.IsChecked!=true)ToggleSmokeCheck(box);
+            ToggleSmokeCheck(box);
+        }
+        AssertInteractive(OcrModule);
+        OcrModule.SelectedIndex=0;
+        if(FallbackOcr.IsChecked==true)ToggleSmokeCheck(FallbackOcr);
+        OcrModule.SelectedIndex=1;
+        if(FallbackOcr.IsEnabled||GpuCapture.IsEnabled||!ForegroundChoice.IsEnabled||!BackgroundChoice.IsEnabled)
+            throw new InvalidOperationException("Automatic mode dependency mismatch");
         var options=Current();
         if(!OcrModule.IsEnabled||!FixedDropout.IsEnabled||!FixedBackground.IsEnabled||!FixedPlacement.IsEnabled||
-            !options.PreferTesseract||options.AllowOcrFallback||options.ProtectDropout||options.ReconstructBackground||options.StabilizePlacement)
+            !options.PreferTesseract||options.AllowOcrFallback||options.CompareSimilarText||options.ProtectDropout||options.ReconstructBackground||options.StabilizePlacement)
             throw new InvalidOperationException("OCR settings are not connected");
-        StandardTile.IsChecked=true;
-        if(FixedDropout.IsEnabled||FixedBackground.IsEnabled||FixedPlacement.IsEnabled||OcrModule.SelectedIndex!=1)
+        SelectSmokeRadio(StandardTile);
+        if(!GpuCapture.IsEnabled||FixedDropout.IsEnabled||FixedBackground.IsEnabled||FixedPlacement.IsEnabled||OcrModule.SelectedIndex!=1)
             throw new InvalidOperationException("Mode-specific settings regression");
         ApplyProfileSettings(originalProfiles[0]);
         // No real capture or external translation in this smoke test.
@@ -206,6 +246,7 @@ public partial class MainWindow : Window
         AutoTile.IsChecked=true;
         if(TryGetRegionSource(out _,out _))throw new InvalidOperationException("Manual region command enabled in automatic mode");
         StandardTile.IsChecked=true;
+        Nav2.IsChecked=true;ShowPage(2);
         Status.Text="UI smoke";UpdateLayout();
         if(PageStatus2.Text!=Status.Text)throw new InvalidOperationException("Status hidden on secondary page");
         Options.IsEnabled=false;StopButton.IsEnabled=true;UpdateLayout();
@@ -531,7 +572,7 @@ public partial class MainWindow : Window
         try{
             p=Current();automatic=p.FullScreenAutomatic;
             if(source.Bounds().IsEmpty)throw new UiError(T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný."));
-            if(automatic&&!p.GpuCapture)throw new UiError(T("Automatický režim vyžaduje GPU snímání.","Automatic mode requires GPU capture.","Automatický režim vyžaduje GPU snímanie."));
+            // Automatic capture always opens DXGI itself; GpuCapture belongs to standard mode.
             if(!automatic&&!RegionLayout.Compatible(p.Zones,p.GpuCapture))throw new UiError(T("Zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU snímání.","Zones must not overlap. Replacing original text requires GPU capture.","Zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU snímanie."));
         }catch(Exception ex){Status.Text=LocalError(ex);return;}
         if(automatic&&MessageBox.Show(T("Automatický režim čte celý vybraný zdroj. Rozpoznaný text může být odeslán Googlu, Microsoftu nebo MyMemory. Nezobrazuj citlivý obsah. Pokračovat?","Automatic mode reads the entire selected source. Recognized text may be sent to Google, Microsoft or MyMemory. Do not show sensitive content. Continue?","Automatický režim číta celý vybraný zdroj. Rozpoznaný text môže byť odoslaný Googlu, Microsoftu alebo MyMemory. Nezobrazuj citlivý obsah. Pokračovať?"),"GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;

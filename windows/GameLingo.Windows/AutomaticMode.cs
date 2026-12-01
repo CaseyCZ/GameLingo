@@ -21,10 +21,21 @@ public partial class MainWindow
         FastTile.IsEnabled=enabled;BalancedTile.IsEnabled=enabled;StableTile.IsEnabled=enabled;CompareSimilar.IsEnabled=enabled;
         OcrModule.IsEnabled=true;FallbackOcr.IsEnabled=OcrModule.SelectedIndex==0;
         FixedDropout.IsEnabled=enabled;FixedBackground.IsEnabled=enabled;FixedPlacement.IsEnabled=enabled;
-        Automatic.IsEnabled=!enabled;History.IsEnabled=!enabled;
-        ForegroundChoice.IsEnabled=!enabled;BackgroundChoice.IsEnabled=!enabled;
+        GpuCapture.IsEnabled=!enabled;Automatic.IsEnabled=!enabled;History.IsEnabled=!enabled;
+        RefreshAutomaticAppearance();
         SyncZoneControls();
         // Keep the stored automatic speed when temporarily using standard mode.
+    }
+
+    private void RefreshAutomaticAppearance()
+    {
+        bool manualColors=AutoTile.IsChecked!=true||FixedBackground.IsChecked!=true;
+        ForegroundChoice.IsEnabled=manualColors;BackgroundChoice.IsEnabled=manualColors;
+    }
+
+    private void ReconstructionChanged(object sender,RoutedEventArgs e)
+    {
+        if(ready)RefreshAutomaticAppearance();
     }
 
     private void OcrModuleChanged(object sender,RoutedEventArgs e)
