@@ -1,0 +1,917 @@
+name: GameLingo · Build & Test
+run-name: ${{ inputs.release_request && format('Release candidate {0}', inputs.release_request) || format('Build & Test · {0}', github.ref_name) }}
+
+on:
+  push:
+    branches:
+      - Master
+    paths:
+      - "ios/**"
+      - "android/**"
+      - "tools/**"
+      - "tests/**"
+      - "shared/**"
+      - "windows/**"
+      - "vendor/**"
+      - ".github/workflows/**"
+  pull_request:
+    branches: [Master]
+    paths:
+      - "ios/**"
+      - "android/**"
+      - "tools/**"
+      - "tests/**"
+      - "shared/**"
+      - "windows/**"
+      - "vendor/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Select build scope (all required before integration/release)"
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - ios
+          - android
+          - tv
+          - windows
+      release_request:
+        description: Internal release correlation ID
+        type: string
+        required: false
+
+
+# Preserve the original workflow identity and versionCode run-number sequence.
+# Master pushes build affected platforms; working branches use manual dispatch after batching fixes.
+# Working/test branches are explicitly dispatched after a batch, not built on every push.
+# Same-repository PRs may also run Windows UI and installer tests with read-only permissions. Fork PRs retain core tests; mobile builds and release remain restricted.
+concurrency:
+  group: gamelingo-audit-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}', github.run_id) || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: Select affected platforms
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.select.outputs.ios }}
+      android: ${{ steps.select.outputs.android }}
+      tv: ${{ steps.select.outputs.tv }}
+      windows: ${{ steps.select.outputs.windows }}
+      all: ${{ steps.select.outputs.all }}
+      mobile: ${{ steps.select.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test platform selection rules
+        run: python3 -m unittest discover -s tests -p 'test_select_build_platforms.py' -v
+      - name: Determine changed paths
+        id: select
+        run: python3 tools/select_build_platforms.py
+
+  run_link:
+    name: Record current build link
+    needs: scope
+    if: github.event_name != 'pull_request' && needs.scope.outputs.all == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Record build run on commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=pending -f context=gamelingo/audit-0.5 \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f description="GameLingo candidate build started"
+
+  quick:
+    needs: scope
+    name: Shared source regression checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python integration contracts
+        run: python3 -m unittest discover -s tests -p 'test_v05_integrations.py' -v
+      - name: Release localization contracts
+        run: |
+          python3 -m unittest discover -s tests -p 'test_release_localization.py' -v
+          python3 -m unittest discover -s tests -p 'test_release_notes.py' -v
+          python3 tools/release_notes.py --check
+      - name: Test dynamic UI status localization
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/GameLingoAppLanguage.swift tests/InterfaceStatusTests.swift -o "$RUNNER_TEMP/interface-status-tests"
+          "$RUNNER_TEMP/interface-status-tests"
+      - name: Test Android SDK and ELF compatibility audit
+        if: needs.scope.outputs.android == 'true' || needs.scope.outputs.tv == 'true'
+        run: |
+          python3 -m unittest discover -s tests -p 'test_android_sdk_policy.py' -v
+          python3 -m unittest discover -s tests -p 'test_package_license_notices.py' -v
+          python3 -m unittest discover -s tests -p 'test_stage_ps_native.py' -v
+          python3 -m unittest discover -s tests -p 'test_ps_native_candidate.py' -v
+      - name: Audit staged Google TV UI before native builds
+        if: needs.scope.outputs.tv == 'true'
+        run: |
+          python3 tools/prepare_android_project.py tv "$RUNNER_TEMP/tv-ui-preflight"
+          python3 tools/audit_tv_ui.py "$RUNNER_TEMP/tv-ui-preflight" --output "$RUNNER_TEMP/tv-ui-preflight.md"
+      - name: Python tooling syntax
+        run: python3 -m compileall -q tools tests
+      - name: Run latest-frame mailbox tests
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/LatestFrameMailbox.swift tests/LatestFrameMailboxTests.swift -o "$RUNNER_TEMP/latest-frame-tests"
+          "$RUNNER_TEMP/latest-frame-tests"
+      - name: Test explicit translation outcomes
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/TranslationOutcome.swift tests/TranslationOutcomeTests.swift -o "$RUNNER_TEMP/translation-outcome-tests"
+          "$RUNNER_TEMP/translation-outcome-tests"
+      - name: Test dialogue and game text stabilization
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/CaptionStability.swift tests/CaptionStabilityTests.swift -o "$RUNNER_TEMP/caption-stability-tests"
+          "$RUNNER_TEMP/caption-stability-tests"
+      - name: Test translation circuit breaker
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/TranslationOutcome.swift ios/GameLingoIOS/App/TranslationCircuitBreaker.swift tests/TranslationCircuitBreakerTests.swift -o "$RUNNER_TEMP/translation-breaker-tests"
+          "$RUNNER_TEMP/translation-breaker-tests"
+      - name: Test bounded diagnostic performance window
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/PerformanceWindow.swift tests/PerformanceWindowTests.swift -o "$RUNNER_TEMP/performance-window-tests"
+          "$RUNNER_TEMP/performance-window-tests"
+      - name: Test bounded OCR preprocessing analysis
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/GameLingoOCRPreprocessor.swift tests/OCRPreprocessorTests.swift -o "$RUNNER_TEMP/ocr-preprocessor-tests"
+          "$RUNNER_TEMP/ocr-preprocessor-tests"
+      - name: Test independent adaptive OCR cadence
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/OCRCadence.swift ios/GameLingoIOS/App/YellowOCRFilter.swift ios/GameLingoIOS/App/DialogueWindow.swift tests/OCRCadenceTests.swift -o "$RUNNER_TEMP/ocr-cadence-tests"
+          "$RUNNER_TEMP/ocr-cadence-tests"
+      - name: Test independent translation generations
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/TranslationRevision.swift tests/TranslationRevisionTests.swift -o "$RUNNER_TEMP/translation-revision-tests"
+          "$RUNNER_TEMP/translation-revision-tests"
+      - name: Test local pairing QR validation
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/PairingQRCode.swift tests/PairingQRCodeTests.swift -o "$RUNNER_TEMP/pairing-qr-tests"
+          "$RUNNER_TEMP/pairing-qr-tests"
+      - name: Test bounded opt-in translation history
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/TranslationHistory.swift tests/TranslationHistoryTests.swift -o "$RUNNER_TEMP/translation-history-tests"
+          "$RUNNER_TEMP/translation-history-tests"
+      - name: Test profile-local glossary rules
+        if: needs.scope.outputs.ios == 'true'
+        run: |
+          swiftc ios/GameLingoIOS/App/GameGlossary.swift tests/GameGlossaryTests.swift -o "$RUNNER_TEMP/game-glossary-tests"
+          "$RUNNER_TEMP/game-glossary-tests"
+      - name: Parse every iOS Swift source
+        if: needs.scope.outputs.ios == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v swiftc
+          while IFS= read -r -d '' file; do
+            swiftc -frontend -parse "$file"
+          done < <(find ios/GameLingoIOS/App -type f -name '*.swift' -print0)
+
+  ps_native_rebuild:
+    name: PlayStation · pinned 16 KB native rebuild
+    needs: [scope, quick]
+    if: github.event_name != 'pull_request' && (needs.scope.outputs.android == 'true' || needs.scope.outputs.tv == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test native candidate build contracts
+        run: python -m unittest discover -s tests -p 'test_ps_native_candidate.py' -v
+      - name: Prepare pinned source and toolchain
+        run: |
+          set -euo pipefail
+          python -m pip install cmake==3.27.9 ninja==1.11.1.3 protobuf==3.20.3
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "ndk;28.2.13676358"
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 -o "$RUNNER_TEMP/protoc.zip" https://github.com/protocolbuffers/protobuf/releases/download/v3.20.3/protoc-3.20.3-linux-x86_64.zip
+          test "$(stat -c%s "$RUNNER_TEMP/protoc.zip")" = 1713886
+          echo "44a6b498e996b845edef83864734c0e52f42197e85c9d567af55f4e3ff09d755  $RUNNER_TEMP/protoc.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
+          echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
+          python tools/prepare_ps_sources.py f814cf69d636f149ad5a3cfffd19cb22da90beda "$RUNNER_TEMP/chiaki-source"
+      - name: Build and validate native candidate
+        run: |
+          set -euo pipefail
+          python tools/build_ps_native_candidate.py "$RUNNER_TEMP/chiaki-source" "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/ps-native-candidate"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-PS-native-rebuild
+          path: |
+            ${{ runner.temp }}/ps-native-candidate/jniLibs/
+            ${{ runner.temp }}/ps-native-candidate/manifest.json
+            ${{ runner.temp }}/ps-native-candidate/source-changes.patch
+            ${{ runner.temp }}/ps-native-candidate/oboe-changes.patch
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    needs: [scope, quick]
+    if: github.event_name != 'pull_request' && needs.scope.outputs.ios == 'true'
+    name: iPhone · unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare pinned local iOS PS source
+        run: python tools/prepare_ps_sources.py 482611539977496cad047560c9bc1ebc5809a566 ps-core
+      - name: Read shared version
+        run: python3 tools/sync_version.py --github-env
+      - name: Check iOS platform routing, device manager and PS4/PS5 OCR source contracts
+        run: python tools/verify_gamelingo.py
+      - name: Run synthetic OCR image fingerprint tests
+        run: |
+          swiftc ios/GameLingoIOS/App/OCRFrameFingerprint.swift tests/OCRFrameFingerprintTests.swift -o "$RUNNER_TEMP/ocr-fingerprint-tests"
+          "$RUNNER_TEMP/ocr-fingerprint-tests"
+      - name: Test encrypted TV wire interoperability
+        run: |
+          swiftc ios/GameLingoIOS/App/GLWireCrypto.swift tests/GLWireCryptoTests.swift -o "$RUNNER_TEMP/wire-crypto-tests"
+          "$RUNNER_TEMP/wire-crypto-tests"
+      - name: Run automatic OCR block and zone tests
+        run: |
+          xcrun --sdk macosx swiftc -framework CoreGraphics ios/GameLingoIOS/App/AutomaticDialogueLayout.swift ios/GameLingoIOS/App/AutomaticOCRZone.swift ios/GameLingoIOS/App/AutomaticBlockTracker.swift tests/AutomaticDialogueLayoutTests.swift -o "$RUNNER_TEMP/automatic-ocr-tests"
+          "$RUNNER_TEMP/automatic-ocr-tests"
+      - name: Run persistent translation cache tests
+        run: |
+          swiftc ios/GameLingoIOS/App/TranslationOutcome.swift ios/GameLingoIOS/App/TranslationCache.swift tests/TranslationCacheTests.swift -lsqlite3 -o "$RUNNER_TEMP/translation-cache-tests"
+          "$RUNNER_TEMP/translation-cache-tests"
+      - name: Generate original GameLingo icon
+        run: |
+          python -m pip install pillow
+          python tools/create_brand_assets.py ios ios/GameLingoIOS/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          file ios/GameLingoIOS/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+      - name: Build native PlayStation 4/5 Chiaki streaming core
+        run: |
+          set -euo pipefail
+          brew install cmake ninja protobuf xcodegen
+          export DEVELOPER_DIR="$(xcode-select -p)"
+          # The pinned TP Play script pins Python protobuf 7.36.0, while
+          # Homebrew protoc 36.2 generates code requiring 7.36.2. The core
+          # fails before compilation unless generator/runtime versions match.
+          PROTOC_VERSION="$(protoc --version | awk '{print $2}')"
+          PROTOBUF_RUNTIME="7.$PROTOC_VERSION"
+          echo "Matching protoc $PROTOC_VERSION to protobuf $PROTOBUF_RUNTIME"
+          /usr/bin/sed -i '' "s/7\\.36\\.0/$PROTOBUF_RUNTIME/g" ps-core/ios/scripts/build-core.sh
+          bash ps-core/ios/scripts/build-core.sh iphoneos
+          test -s ps-core/ios/.build/iphoneos/libTPPlayCore.a
+          file ps-core/ios/.build/iphoneos/libTPPlayCore.a
+      - name: Prepare Xcode project
+        run: |
+          python3 tools/sync_version.py --prepare-ios
+          xcodebuild -version
+          cd ios/GameLingoIOS
+          xcodegen generate
+      - name: Build iOS app
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/GameLingoIOS/GameLingoIOS.xcodeproj \
+            -scheme GameLingoIOS -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$PWD/.build/DerivedData" \
+            -clonedSourcePackagesDirPath "$PWD/.build/SourcePackages" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee "$PWD/.build-ios.log"
+      - name: Record resolved Swift packages
+        run: |
+          set -euo pipefail
+          RESOLVED=$(find ios/GameLingoIOS -type f -name Package.resolved -print -quit)
+          test -n "$RESOLVED" && test -s "$RESOLVED"
+          mkdir -p dependency-evidence-ios
+          cp "$RESOLVED" dependency-evidence-ios/Package.resolved
+          git -C ps-core submodule status --recursive > dependency-evidence-ios/native-submodules.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-dependencies-ios
+          path: dependency-evidence-ios/
+          if-no-files-found: error
+      - name: Verify GameLingo identity and package IPA
+        run: |
+          set -euo pipefail
+          APP="$PWD/.build/DerivedData/Build/Products/Release-iphoneos/GameLingoIOS.app"
+          test -f "$APP/GameLingoIOS"
+          ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          LABEL=$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$APP/Info.plist")
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")
+          test "$ID" = "cz.caseycz.gamelingo.ios"
+          test "$LABEL" = "GameLingo"
+          test "$VERSION" = "$GAMELINGO_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Info.plist")" = "$GAMELINGO_BUILD"
+          file "$APP/GameLingoIOS"
+          WEBRTC_LICENSE=$(find .build/SourcePackages/artifacts -type f -path '*/WebRTC.xcframework/LICENSE' -print -quit)
+          WEBRTC_CHECKOUT=$(find .build/SourcePackages/checkouts -mindepth 1 -maxdepth 1 -type d -iname webrtc -print -quit)
+          test -s "$WEBRTC_LICENSE" && test -d "$WEBRTC_CHECKOUT"
+          python tools/package_license_notices.py ios --kit . --upstream ps-core --output "$APP" --swift-resolved dependency-evidence-ios/Package.resolved --webrtc-checkout "$WEBRTC_CHECKOUT" --webrtc-license "$WEBRTC_LICENSE"
+          mkdir -p "$PWD/.build/ipa/Payload"
+          cp -R "$APP" "$PWD/.build/ipa/Payload/"
+          (cd "$PWD/.build/ipa" && zip -qry "$GITHUB_WORKSPACE/GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" Payload)
+          unzip -t GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa >/dev/null
+          python tools/package_license_notices.py ios --verify GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa
+          python tools/permission_policy.py ios --verify GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa
+          python tools/release_notes.py --verify GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-iOS-v${{ env.GAMELINGO_VERSION }}-dev
+          path: GameLingo-iOS-v${{ env.GAMELINGO_VERSION }}-dev-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+      - name: Preserve Xcode log if failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-iOS-build-log
+          path: .build-ios.log
+          if-no-files-found: ignore
+
+  android_mobile:
+    needs: [scope, quick, ps_native_rebuild]
+    if: github.event_name != 'pull_request' && needs.scope.outputs.android == 'true'
+    name: Android phone · PS5 / PS4 foundation
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Read shared version
+        run: python3 kit/tools/sync_version.py --github-env
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameLingo-PS-native-rebuild
+          path: ${{ runner.temp }}/ps-native-rebuild
+      - name: Prepare GameLingo mobile project
+        run: |
+          set -euo pipefail
+          python kit/tools/prepare_android_project.py mobile upstream
+          python kit/tools/stage_ps_native.py upstream "$RUNNER_TEMP/ps-native-rebuild"
+          python kit/tools/verify_gamelingo.py --android-root upstream --mode mobile
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDK_MANAGER" ]]; then
+            SDK_MANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)
+          fi
+          test -x "$SDK_MANAGER"
+          "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;35.0.0"
+          test -f "$SDK_ROOT/platforms/android-36/android.jar"
+          test -x "$SDK_ROOT/build-tools/35.0.0/zipalign"
+      - name: Record resolved Android runtime dependencies (mobile)
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :app:dependencies --configuration debugRuntimeClasspath --no-daemon --console=plain > "$GITHUB_WORKSPACE/dependencies-mobile.txt"
+          test -s "$GITHUB_WORKSPACE/dependencies-mobile.txt"
+          ./gradlew -I ../kit/tools/runtime_artifacts.init.gradle :app:gameLingoRuntimeArtifacts --no-daemon --console=plain
+          python ../kit/tools/package_license_notices.py mobile --kit ../kit --upstream . --output app/src/main/assets --runtime-artifacts app/build/gamelingo-runtime-artifacts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-dependencies-mobile
+          path: dependencies-mobile.txt
+          if-no-files-found: error
+      - name: Build Android phone APK
+        working-directory: upstream
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Run Android phone native regression tests
+        working-directory: upstream
+        run: >-
+          ./gradlew :app:testDebugUnitTest
+          --tests 'cz.caseycz.gamelingo.GameLingoAutomaticTrackerTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoCircuitBreakerTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoPerformanceWindowTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoOCRCadenceTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoOCRPreprocessorTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoPairingQRTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoTranslationHistoryTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoGlossaryTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoWireCryptoTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoDialogueTextTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoFrameGateTest'
+          --no-daemon --stacktrace
+      - name: Verify Android mobile identity
+        run: |
+          set -euo pipefail
+          APK=$(find upstream/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep "package: name='cz.caseycz.gamelingo.mobile'" | grep -F "versionName='${GAMELINGO_VERSION}-dev."
+          python kit/tools/verify_tv_translation_apk.py mobile "$APK"
+          python kit/tools/permission_policy.py mobile --verify "$APK" --aapt "$ANDROID_HOME/build-tools/34.0.0/aapt"
+          python kit/tools/android_sdk_policy.py mobile --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-mobile.json --strict
+          python kit/tools/package_license_notices.py mobile --verify "$APK"
+          cp "$APK" GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk
+      - name: Upload Android SDK and 16 KB audit (mobile)
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Android-SDK-mobile
+          path: android-sdk-mobile.json
+          if-no-files-found: error
+      - name: Sign mobile APK with persistent private update key
+        env:
+          GAMELINGO_MOBILE_KEYSTORE_B64: ${{ secrets.GAMELINGO_MOBILE_KEYSTORE_B64 }}
+          GAMELINGO_MOBILE_KEYSTORE_PASSWORD: ${{ secrets.GAMELINGO_MOBILE_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk
+          SIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          if [[ -z "$GAMELINGO_MOBILE_KEYSTORE_B64" || -z "$GAMELINGO_MOBILE_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Persistent APK signing secrets missing (mobile)."
+            exit 1
+          fi
+          umask 077
+          KEYDIR="$(mktemp -d)"
+          trap 'rm -rf "$KEYDIR"' EXIT
+          printf '%s' "$GAMELINGO_MOBILE_KEYSTORE_B64" | base64 --decode > "$KEYDIR/gamelingo-mobile.p12"
+          "$SIGNER" sign --ks "$KEYDIR/gamelingo-mobile.p12" --ks-type PKCS12 --ks-key-alias gamelingo-mobile \
+            --ks-pass env:GAMELINGO_MOBILE_KEYSTORE_PASSWORD --key-pass env:GAMELINGO_MOBILE_KEYSTORE_PASSWORD \
+            --out "$KEYDIR/signed.apk" "$APK"
+          verified=$("$SIGNER" verify --verbose --print-certs "$KEYDIR/signed.apk")
+          printf '%s\n' "$verified"
+          cert=$(printf '%s\n' "$verified" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+          test "$cert" = "d45ae9b961340c4361bf2b681d57a920493e21adb967d1b311290c609349e0f4"
+          mv "$KEYDIR/signed.apk" "$APK"
+          "$SIGNER" verify --verbose --print-certs "$APK"
+          python kit/tools/android_sdk_policy.py mobile --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-mobile-signed.json --strict
+          python kit/tools/package_license_notices.py mobile --verify "$APK"
+          python kit/tools/release_notes.py --verify "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Android-SDK-mobile-signed
+          path: android-sdk-mobile-signed.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Android-v${{ env.GAMELINGO_VERSION }}-dev
+          path: GameLingo-Android-v${{ env.GAMELINGO_VERSION }}-dev-TEST.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  google_tv:
+    needs: [scope, quick, ps_native_rebuild]
+    if: github.event_name != 'pull_request' && needs.scope.outputs.tv == 'true'
+    name: Google TV · Orange V5 receiver
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Read shared version
+        run: python3 kit/tools/sync_version.py --github-env
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameLingo-PS-native-rebuild
+          path: ${{ runner.temp }}/ps-native-rebuild
+      - name: Prepare GameLingo TV project
+        run: |
+          set -euo pipefail
+          python kit/tools/prepare_android_project.py tv upstream
+          python kit/tools/stage_ps_native.py upstream "$RUNNER_TEMP/ps-native-rebuild"
+          python kit/tools/verify_gamelingo.py --android-root upstream --mode tv
+          python kit/tools/verify_tv_navigation.py upstream
+          python kit/tools/audit_tv_ui.py upstream --output gamelingo-tv-ui-inventory.md
+          grep -q "Připojte svůj telefon" upstream/app/src/main/java/cz/titulky/tv/MainActivity.kt
+          grep -q "IPhoneTVPairing.verify" upstream/app/src/main/java/cz/titulky/tv/Propojeni.kt
+          grep -q "EXTRA_VYSTUP_VOLEB" upstream/app/src/main/java/cz/titulky/tv/OverlayService.kt
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDK_MANAGER" ]]; then
+            SDK_MANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)
+          fi
+          test -x "$SDK_MANAGER"
+          "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;35.0.0"
+          test -f "$SDK_ROOT/platforms/android-36/android.jar"
+          test -x "$SDK_ROOT/build-tools/35.0.0/zipalign"
+      - name: Record resolved Android runtime dependencies (tv)
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :app:dependencies --configuration debugRuntimeClasspath --no-daemon --console=plain > "$GITHUB_WORKSPACE/dependencies-tv.txt"
+          test -s "$GITHUB_WORKSPACE/dependencies-tv.txt"
+          ./gradlew -I ../kit/tools/runtime_artifacts.init.gradle :app:gameLingoRuntimeArtifacts --no-daemon --console=plain
+          python ../kit/tools/package_license_notices.py tv --kit ../kit --upstream . --output app/src/main/assets --runtime-artifacts app/build/gamelingo-runtime-artifacts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-dependencies-tv
+          path: dependencies-tv.txt
+          if-no-files-found: error
+      - name: Build Google TV APK
+        working-directory: upstream
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Run Google TV native regression tests
+        working-directory: upstream
+        run: >-
+          ./gradlew :app:testDebugUnitTest
+          --tests 'cz.caseycz.gamelingo.GameLingoAutomaticTrackerTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoCircuitBreakerTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoPerformanceWindowTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoOCRCadenceTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoOCRPreprocessorTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoPairingQRTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoTranslationHistoryTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoGlossaryTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoWireCryptoTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoDialogueTextTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoFrameGateTest'
+          --tests 'cz.caseycz.gamelingo.GameLingoZonePacketTest'
+          --no-daemon --stacktrace
+      - name: Compile receiver Keystore device tests
+        working-directory: upstream
+        run: ./gradlew :app:assembleDebugAndroidTest --no-daemon --stacktrace
+      - name: Verify Google TV identity
+        run: |
+          set -euo pipefail
+          APK=$(find upstream/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep "package: name='cz.caseycz.gamelingo.tv'"
+          python kit/tools/verify_tv_translation_apk.py tv "$APK"
+          python kit/tools/permission_policy.py tv --verify "$APK" --aapt "$ANDROID_HOME/build-tools/34.0.0/aapt"
+          python kit/tools/android_sdk_policy.py tv --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-tv.json --strict
+          python kit/tools/verify_tv_ui_apk.py "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > tv-manifest.txt
+          python -c 'import pathlib,re; s=pathlib.Path("tv-manifest.txt").read_text(); assert "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" in s; blocks=re.split(r"(?m)^\s*E: service ",s); match=[b for b in blocks[1:] if "GameLingoScreenTranslationService" in b.split("E: ",1)[0]]; assert len(match)==1 and re.search(r"foregroundServiceType.*(?:0x0*20)\b",match[0].split("E: ",1)[0]), "APK missing mediaProjection service type"'
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep "package: name='cz.caseycz.gamelingo.tv'" | grep -F "versionName='${GAMELINGO_VERSION}-dev."
+          python kit/tools/package_license_notices.py tv --verify "$APK"
+          cp "$APK" GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk
+      - name: Upload Android SDK and 16 KB audit (tv)
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Android-SDK-tv
+          path: android-sdk-tv.json
+          if-no-files-found: error
+      - name: Sign TV APK with persistent private update key
+        env:
+          GAMELINGO_TV_KEYSTORE_B64: ${{ secrets.GAMELINGO_TV_KEYSTORE_B64 }}
+          GAMELINGO_TV_KEYSTORE_PASSWORD: ${{ secrets.GAMELINGO_TV_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk
+          SIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          if [[ -z "$GAMELINGO_TV_KEYSTORE_B64" || -z "$GAMELINGO_TV_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Persistent APK signing secrets missing (tv)."
+            exit 1
+          fi
+          umask 077
+          KEYDIR="$(mktemp -d)"
+          trap 'rm -rf "$KEYDIR"' EXIT
+          printf '%s' "$GAMELINGO_TV_KEYSTORE_B64" | base64 --decode > "$KEYDIR/gamelingo-tv.p12"
+          "$SIGNER" sign --ks "$KEYDIR/gamelingo-tv.p12" --ks-type PKCS12 --ks-key-alias gamelingo-tv \
+            --ks-pass env:GAMELINGO_TV_KEYSTORE_PASSWORD --key-pass env:GAMELINGO_TV_KEYSTORE_PASSWORD \
+            --out "$KEYDIR/signed.apk" "$APK"
+          verified=$("$SIGNER" verify --verbose --print-certs "$KEYDIR/signed.apk")
+          printf '%s\n' "$verified"
+          cert=$(printf '%s\n' "$verified" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+          test "$cert" = "f2bdae07378f52642abcec8d55d04f1e6dc688f7e6b12aa39358b227a0fc1423"
+          mv "$KEYDIR/signed.apk" "$APK"
+          "$SIGNER" verify --verbose --print-certs "$APK"
+          python kit/tools/android_sdk_policy.py tv --apk "$APK" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --output android-sdk-tv-signed.json --strict
+          python kit/tools/package_license_notices.py tv --verify "$APK"
+          python kit/tools/release_notes.py --verify "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Android-SDK-tv-signed
+          path: android-sdk-tv-signed.json
+          if-no-files-found: error
+      - name: Upload generated TV UI inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-TV-UI-inventory
+          path: gamelingo-tv-ui-inventory.md
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-GoogleTV-v${{ env.GAMELINGO_VERSION }}-dev
+          path: GameLingo-GoogleTV-v${{ env.GAMELINGO_VERSION }}-dev-TEST.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  package:
+    name: Validate all packages and checksums
+    needs: [ios, android_mobile, google_tv]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read shared version
+        run: python3 tools/sync_version.py --github-env
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: GameLingo-*-v${{ env.GAMELINGO_VERSION }}-dev
+          merge-multiple: true
+          path: release
+      - name: Verify all outputs and calculate SHA-256
+        run: |
+          set -euo pipefail
+          test -s release/GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa
+          test -s release/GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk
+          test -s release/GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk
+          (cd release && sha256sum "GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" "GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk" "GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk" > SHA256SUMS.txt)
+          cat release/SHA256SUMS.txt
+      - name: Record license and native binary evidence
+        run: |
+          set -euo pipefail
+          python3 tools/package_license_notices.py ios --verify "release/GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa" --expected-kit "$GITHUB_SHA" --evidence release/LICENSE-EVIDENCE-ios.json
+          python3 tools/package_license_notices.py mobile --verify "release/GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk" --expected-kit "$GITHUB_SHA" --evidence release/LICENSE-EVIDENCE-mobile.json
+          python3 tools/package_license_notices.py tv --verify "release/GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk" --expected-kit "$GITHUB_SHA" --evidence release/LICENSE-EVIDENCE-tv.json
+      - name: Record package identity and signing evidence
+        run: |
+          set -euo pipefail
+          SDK_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          test -x "$SDK_TOOLS/aapt"
+          test -x "$SDK_TOOLS/apksigner"
+          {
+            printf 'Source commit: %s\nWorkflow run: %s (attempt %s)\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            echo 'IPA: unsigned; requires user signing.'
+            echo 'Certificate continuity is required for signed candidates; physical upgrade QA remains separate.'
+            for kind in Android GoogleTV; do
+              APK="release/GameLingo-${kind}-v${GAMELINGO_VERSION}-dev-TEST.apk"
+              if [[ "$kind" == Android ]]; then expected=cz.caseycz.gamelingo.mobile; else expected=cz.caseycz.gamelingo.tv; fi
+              printf '\n%s\n' "$kind"
+              badging=$("$SDK_TOOLS/aapt" dump badging "$APK")
+              identity=$(printf '%s\n' "$badging" | grep "^package: name='$expected'")
+              printf '%s\n' "$identity"
+              verified=$("$SDK_TOOLS/apksigner" verify --verbose --print-certs "$APK")
+              printf '%s\n' "$verified"
+              # Public certificate fingerprints from the verified 0.5.1 release build, not secrets.
+              if [[ "$kind" == Android ]]; then
+                expected_cert=d45ae9b961340c4361bf2b681d57a920493e21adb967d1b311290c609349e0f4
+              else
+                expected_cert=f2bdae07378f52642abcec8d55d04f1e6dc688f7e6b12aa39358b227a0fc1423
+              fi
+              cert=$(printf '%s\n' "$verified" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+              test "$cert" = "$expected_cert"
+              code=$(printf '%s\n' "$identity" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+              [[ "$code" =~ ^[0-9]+$ ]]
+              (( code > 6019901 ))
+              echo 'Published 0.5.1 signer and minimum version continuity: PASS'
+            done
+          } > release/PACKAGE-EVIDENCE.txt
+          cat release/PACKAGE-EVIDENCE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-v${{ env.GAMELINGO_VERSION }}-dev-all-installers
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+
+  tv_update_emulator:
+    name: Android TV · system updater emulator
+    needs: [scope, quick]
+    if: needs.scope.outputs.tv == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Prepare official Android TV emulator
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$SDK/sdkmanager" "platform-tools" "emulator" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;android-tv;x86"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          printf "%s\n" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          adb version
+          # Both avdmanager and emulator must use the same explicit AVD directory.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf '%s\n' "ANDROID_USER_HOME=$ANDROID_USER_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$SDK/avdmanager" list device
+          printf 'no\n' | "$SDK/avdmanager" create avd --force --name gamelingo-tv --device tv_1080p --package "system-images;android-34;android-tv;x86" --path "$ANDROID_AVD_HOME/gamelingo-tv.avd"
+          "$SDK/avdmanager" list avd
+          ls -la "$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/gamelingo-tv.ini"
+          test -s "$ANDROID_AVD_HOME/gamelingo-tv.avd/config.ini"
+          emulator -list-avds | grep -Fx gamelingo-tv
+          adb start-server
+          emulator -avd gamelingo-tv -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/tv-emulator.log" 2>&1 &
+          EMULATOR_PID=$!
+          if ! timeout 180 bash -c 'until adb devices | grep -q "^emulator-.*device$"; do kill -0 "$1" || exit 1; sleep 3; done' _ "$EMULATOR_PID"; then
+            cat "$RUNNER_TEMP/tv-emulator.log"
+            exit 1
+          fi
+          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell pm list features | grep -E 'android.software.leanback|android.hardware.type.television'
+      - name: Exercise actual updater code and Android installer
+        run: python3 tools/test_tv_update_emulator.py
+      - name: Save emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-TV-updater-emulator
+          path: |
+            tv-update-emulator-evidence/
+            ${{ runner.temp }}/tv-emulator.log
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Stop emulator
+        if: always()
+        run: adb emu kill || true
+
+  windows_native:
+    name: Windows · native x64 ZIP and installer
+    needs: [scope, quick]
+    if: needs.scope.outputs.windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test Windows core (including automatic placement and reconstruction)
+        shell: pwsh
+        run: dotnet run --project windows/GameLingo.Tests/GameLingo.Tests.csproj -c Release
+      - name: Build standalone WPF application
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: pwsh
+        run: |
+          $version = (Get-Content shared/version.json | ConvertFrom-Json).version
+          dotnet build windows/GameLingo.Windows/GameLingo.Windows.csproj -c Release -p:Version=$version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Show real window and render comparison screenshot
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem windows/GameLingo.Windows/bin/Release -Recurse -Filter GameLingo.Windows.exe | Select-Object -First 1
+          if (!$exe) { throw 'Standalone apphost missing' }
+          $process = Start-Process $exe.FullName -ArgumentList '--ui-smoke-test' -PassThru -WorkingDirectory $PWD
+          if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Native UI smoke timeout' }
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path GameLingo-UI-error.txt) { Get-Content GameLingo-UI-error.txt }
+            throw 'Native UI smoke failed'
+          }
+          foreach ($image in @('GameLingo-UI.png','GameLingo-UI-en.png','GameLingo-UI-sk.png')) { if (!(Test-Path $image)) { throw "Screenshot missing: $image" } }
+      - name: Publish self-contained Windows x64 test candidate
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: pwsh
+        run: ./windows/package-native-test.ps1
+      - name: Upload tested development package
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-Windows-x64-TEST
+          path: |
+            native-test-dist/GameLingo-Windows-x64-TEST.zip
+            native-test-dist/GameLingo-Windows-x64-TEST.zip.sha256
+            native-test-dist/GameLingo-Windows-x64-Setup.exe
+            native-test-dist/GameLingo-Windows-x64-Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        with:
+          name: GameLingo-native-UI-evidence
+          path: |
+            GameLingo-UI*.png
+            GameLingo-UI-error.txt
+            native-test-smoke/*.png
+            native-test-smoke/*error.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+  all_four:
+    name: Validate four-platform development candidate
+    needs: [package, windows_native]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read shared version
+        run: python3 tools/sync_version.py --github-env
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameLingo-v${{ env.GAMELINGO_VERSION }}-dev-all-installers
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameLingo-Windows-x64-TEST
+          path: candidate
+      - name: Verify four packages and Windows source provenance
+        run: |
+          set -euo pipefail
+          cd candidate
+          sha256sum -c SHA256SUMS.txt
+          sha256sum -c GameLingo-Windows-x64-TEST.zip.sha256
+          sha256sum -c GameLingo-Windows-x64-Setup.exe.sha256
+          test -s GameLingo-Windows-x64-Setup.exe
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile
+          with zipfile.ZipFile("GameLingo-Windows-x64-TEST.zip") as archive:
+              root = "GameLingo/"
+              names = archive.namelist()
+              assert len(names) == len(set(names))
+              p = json.loads(archive.read(root + "WindowsNativeProvenance.json"))
+              assert p["commit"] == os.environ["GITHUB_SHA"]
+              assert str(p["run"]) == os.environ["GITHUB_RUN_ID"]
+              assert p["version"] == os.environ["GAMELINGO_VERSION"]
+              assert p["architecture"] == "win-x64" and p["selfContained"] is True and p["developmentOnly"] is True
+              listed = {root + f["path"]: f for f in p["files"]}
+              assert len(listed) == len(p["files"])
+              assert set(listed) == {n for n in names if not n.endswith("/")} - {root + "WindowsNativeProvenance.json"}
+              assert root + "GameLingo.Windows.exe" in listed
+              for name, f in listed.items():
+                  data = archive.read(name)
+                  assert len(data) == f["bytes"] and hashlib.sha256(data).hexdigest() == f["sha256"], name
+          PY
+          mv SHA256SUMS.txt SHA256SUMS-mobile.txt
+          sha256sum GameLingo-iOS-*.ipa GameLingo-Android-*.apk GameLingo-GoogleTV-*.apk GameLingo-Windows-x64-TEST.zip GameLingo-Windows-x64-Setup.exe > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-v${{ env.GAMELINGO_VERSION }}-dev-four-platforms
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  build_status:
+    name: Report candidate build result
+    needs: [scope, run_link, quick, package, all_four]
+    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && needs.scope.outputs.all == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Record final build state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUICK_RESULT: ${{ needs.quick.result }}
+          NATIVE_RESULT: ${{ needs.all_four.result }}
+        run: |
+          state=failure
+          if [ "$QUICK_RESULT" = success ] && [ "$NATIVE_RESULT" = success ]; then state=success; fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state="$state" -f context=gamelingo/audit-0.5 \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f description="Quick: $QUICK_RESULT; native: $NATIVE_RESULT"

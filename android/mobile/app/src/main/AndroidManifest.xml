@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='utf-8'?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission-sdk-23 android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" /><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.WRITE_CONTACTS" tools:node="remove" /><uses-permission android:name="android.permission.WRITE_CONTACTS" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.SEND_SMS" tools:node="remove" /><uses-permission android:name="android.permission.SEND_SMS" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.RECORD_AUDIO" tools:node="remove" /><uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" /><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.READ_SMS" tools:node="remove" /><uses-permission android:name="android.permission.READ_SMS" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" tools:node="remove" /><uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" /><uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" /><uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" /><uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" /><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.READ_CONTACTS" tools:node="remove" /><uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.READ_CALL_LOG" tools:node="remove" /><uses-permission android:name="android.permission.READ_CALL_LOG" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" /><uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.PACKAGE_USAGE_STATS" tools:node="remove" /><uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" /><uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" /><uses-permission-sdk-23 android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" /><uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" /><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application android:allowBackup="false" android:icon="@drawable/gamelingo_ikona" android:roundIcon="@drawable/gamelingo_ikona" android:banner="@drawable/gamelingo_banner" android:label="@string/app_name" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:name=".GameLingoApplication">
+
+        <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:label="@string/app_name" android:icon="@drawable/gamelingo_ikona" android:launchMode="singleTop" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".LgExportActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity android:name=".SamsungExportActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity android:name=".VyvojActivity" android:exported="false" />
+
+        <activity android:name=".TelefonActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:exported="false" />
+
+        <service android:name=".OverlayService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Zobrazeni prelozenych titulku pres obraz" />
+        </service>
+        <service android:name=".SnimekService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name=".RemotePlayService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Cteni titulku z PS5 pres Remote Play" />
+        </service>
+        <service android:name=".PrijemService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Zobrazeni titulku poslanych z telefonu" />
+        </service>
+        <activity android:name=".GameLingoCameraActivity" android:exported="false" android:screenOrientation="portrait" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/gamelingo_update_paths" />
+        </provider>
+    </application>
+</manifest>

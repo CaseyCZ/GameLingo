@@ -1,0 +1,6 @@
+# Native Windows test candidate — third-party review
+
+Development only. No public distribution clearance. GameLingo is AGPL-3.0. Adapted Translumo code from pinned revision dc7fe322d68ec5d7d2664a0fa044770bdfe0141d (Apache-2.0); retain original attribution and source. Native WPF uses Tesseract wrapper 5.2.0 / Tesseract OCR (Apache-2.0), Leptonica (BSD-2-Clause), Vortice.Direct3D11 3.8.3 (MIT), .NET 10 self-contained runtime and Windows OCR (OS capability). Models from tessdata_fast pinned commit 65727574dfcd264acbb0c3e07860e4e9e9b22185 (Apache-2.0), verified by fetch-models.ps1. Exact resolved runtime, native and transitive notices, corresponding sources, vulnerability and redistribution review remain open. The old Translumo component archive and installer are not used. Google GTX is an unofficial translation endpoint; provider authorization remains unverified. No new paid service.
+
+
+The test ZIP includes `WindowsNuGetPackages.json` (resolved package IDs, versions and NuGet content hashes) and `WindowsNativeProvenance.json` (SHA-256 inventory of staged files). NuGet audit is enabled for direct and transitive dependencies during publish. Audit warnings require review; they do not prove the absence of vulnerabilities or cover all native binaries. This is not a complete SBOM or legal approval.

@@ -1,0 +1,347 @@
+{
+  "0.5.9": {
+    "cs": {
+      "common": [
+        "Obrázková a interaktivní nápověda",
+        "Hlášení problémů v diagnostice",
+        "Raketa v horní liště otevírá novinky."
+      ],
+      "ios": [],
+      "android": [],
+      "tv": [],
+      "windows": []
+    },
+    "en": {
+      "common": [
+        "Illustrated and interactive help",
+        "Problem reporting in diagnostics",
+        "The rocket in the top bar opens What's new."
+      ],
+      "ios": [],
+      "android": [],
+      "tv": [],
+      "windows": []
+    },
+    "sk": {
+      "common": [
+        "Obrázková a interaktívna pomoc",
+        "Hlásenie problémov v diagnostike",
+        "Raketa v hornej lište otvára novinky."
+      ],
+      "ios": [],
+      "android": [],
+      "tv": [],
+      "windows": []
+    }
+  },
+  "0.5.11": {
+    "cs": {
+      "common": [
+        "Novinky k nainstalované verzi jsou dostupné přímo v aplikaci i bez internetu.",
+        "Překlad při automatickém rozpoznávání lépe seskupuje víceřádkové dialogy a zachovává krátké odpovědi.",
+        "Kontrola překladů chrání čísla a symboly ovladače a odmítá zjevně chybné výstupy."
+      ],
+      "ios": [
+        "Vlastní názvy a struktura zdrojového kódu GameLingo pro iOS; formát komunikace s TV zůstává zachován."
+      ],
+      "android": [
+        "GameLingo se sestavuje z vlastních zdrojů Androidu.",
+        "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
+      ],
+      "tv": [
+        "GameLingo TV se sestavuje z vlastních zdrojů.",
+        "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
+      ],
+      "windows": []
+    },
+    "en": {
+      "common": [
+        "Release notes for the installed version are available in the app, even offline.",
+        "Automatic text recognition groups multiline dialogue more accurately and preserves short replies.",
+        "Translation checks protect numbers and controller symbols and reject clearly invalid outputs."
+      ],
+      "ios": [
+        "GameLingo uses its own iOS source names and structure while retaining the TV communication format."
+      ],
+      "android": [
+        "GameLingo is built from its own Android sources.",
+        "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
+      ],
+      "tv": [
+        "GameLingo TV is built from its own sources.",
+        "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
+      ],
+      "windows": []
+    },
+    "sk": {
+      "common": [
+        "Novinky k nainštalovanej verzii sú dostupné priamo v aplikácii aj bez internetu.",
+        "Preklad pri automatickom rozpoznávaní lepšie zoskupuje viacriadkové dialógy a zachováva krátke odpovede.",
+        "Kontrola prekladov chráni čísla a symboly ovládača a odmieta zjavne chybné výstupy."
+      ],
+      "ios": [
+        "Vlastné názvy a štruktúra zdrojového kódu GameLingo pre iOS; formát komunikácie s TV zostáva zachovaný."
+      ],
+      "android": [
+        "GameLingo sa zostavuje z vlastných zdrojov Androidu.",
+        "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
+      ],
+      "tv": [
+        "GameLingo TV sa zostavuje z vlastných zdrojov.",
+        "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
+      ],
+      "windows": []
+    }
+  },
+  "0.5.12": {
+    "cs": {
+      "common": [
+        "Samostatné sestavování GameLingo bez stahování původního repozitáře PlayCaption.",
+        "Novinky k nainstalované verzi jsou dostupné přímo v aplikaci i bez internetu.",
+        "Překlad při automatickém rozpoznávání lépe seskupuje víceřádkové dialogy a zachovává krátké odpovědi.",
+        "Kontrola překladů chrání čísla a symboly ovladače a odmítá zjevně chybné výstupy."
+      ],
+      "ios": [
+        "Vlastní názvy a struktura zdrojového kódu GameLingo pro iOS; formát komunikace s TV zůstává zachován."
+      ],
+      "android": [
+        "GameLingo se sestavuje z vlastních zdrojů Androidu.",
+        "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
+      ],
+      "tv": [
+        "GameLingo TV se sestavuje z vlastních zdrojů.",
+        "Knihovny PlayStation Remote Play byly sestaveny pro 16KB paměťové stránky; praktický test na zařízení ještě zbývá."
+      ],
+      "windows": []
+    },
+    "en": {
+      "common": [
+        "Independent GameLingo builds without downloading the original PlayCaption repository.",
+        "Release notes for the installed version are available in the app, even offline.",
+        "Automatic text recognition groups multiline dialogue more accurately and preserves short replies.",
+        "Translation checks protect numbers and controller symbols and reject clearly invalid outputs."
+      ],
+      "ios": [
+        "GameLingo uses its own iOS source names and structure while retaining the TV communication format."
+      ],
+      "android": [
+        "GameLingo is built from its own Android sources.",
+        "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
+      ],
+      "tv": [
+        "GameLingo TV is built from its own sources.",
+        "PlayStation Remote Play libraries were rebuilt for 16 KB memory pages; on-device testing is still required."
+      ],
+      "windows": []
+    },
+    "sk": {
+      "common": [
+        "Samostatné zostavovanie GameLingo bez sťahovania pôvodného repozitára PlayCaption.",
+        "Novinky k nainštalovanej verzii sú dostupné priamo v aplikácii aj bez internetu.",
+        "Preklad pri automatickom rozpoznávaní lepšie zoskupuje viacriadkové dialógy a zachováva krátke odpovede.",
+        "Kontrola prekladov chráni čísla a symboly ovládača a odmieta zjavne chybné výstupy."
+      ],
+      "ios": [
+        "Vlastné názvy a štruktúra zdrojového kódu GameLingo pre iOS; formát komunikácie s TV zostáva zachovaný."
+      ],
+      "android": [
+        "GameLingo sa zostavuje z vlastných zdrojov Androidu.",
+        "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
+      ],
+      "tv": [
+        "GameLingo TV sa zostavuje z vlastných zdrojov.",
+        "Knižnice PlayStation Remote Play boli zostavené pre 16KB pamäťové stránky; praktický test na zariadení ešte zostáva."
+      ],
+      "windows": []
+    }
+  },
+  "0.5.13": {
+    "cs": {
+      "common": [
+        "Automatický překlad již nemá pevný pětisekundový limit. Viditelný text zůstává přeložený až do změny nebo potvrzeného zmizení originálu.",
+        "Krátký výpadek OCR ani neúplné rozpoznání zóny již samy o sobě nemažou potvrzený překlad.",
+        "Běžná automatická zóna nyní podporuje až 32 textových bloků; přenos na TV zůstává omezen na 32 bloků."
+      ],
+      "ios": [
+        "Opraveno sledování dlouhodobě viditelných herních textů v automatických zónách."
+      ],
+      "android": [
+        "Stejná logika životnosti automatických překladů jako na iOS."
+      ],
+      "tv": [
+        "Přesnější zakrytí původního textu bez vyhlazených hran výplně.",
+        "Opraveno ruční párování a sestavení obrazovky povolení samostatného překladu TV."
+      ],
+      "windows": [
+        "Nativní GameLingo pro Windows: standardní a automatický režim, stabilizace OCR a vlastní profily.",
+        "Testovací ZIP x64 obsahuje celý běhový adresář; automatické aktualizace jsou vypnuté. Fyzické testy zbývají."
+      ]
+    },
+    "en": {
+      "common": [
+        "Automatic translation no longer has a fixed five-second lifetime. Visible text remains translated until the source changes or its disappearance is confirmed.",
+        "Brief OCR dropouts and partial zone recognition no longer immediately remove confirmed translations.",
+        "A regular automatic zone now supports up to 32 text blocks; TV transmission remains limited to 32 blocks."
+      ],
+      "ios": [
+        "Fixed tracking of persistent in-game text in automatic zones."
+      ],
+      "android": [
+        "Automatic translation lifetime now follows the same logic as on iOS."
+      ],
+      "tv": [
+        "Improved source-text coverage without antialiased fill edges.",
+        "Fixed manual pairing and compilation of the standalone TV translation consent screen."
+      ],
+      "windows": [
+        "Native GameLingo for Windows: standard and automatic modes, OCR stabilization and local profiles.",
+        "The x64 test ZIP contains the full runtime folder; automatic updates are disabled. Physical testing remains outstanding."
+      ]
+    },
+    "sk": {
+      "common": [
+        "Automatický preklad už nemá pevný päťsekundový limit. Viditeľný text zostáva preložený až do zmeny alebo potvrdeného zmiznutia originálu.",
+        "Krátky výpadok OCR ani neúplné rozpoznanie zóny už samy osebe neodstraňujú potvrdený preklad.",
+        "Bežná automatická zóna teraz podporuje až 32 textových blokov; prenos na TV zostáva obmedzený na 32 blokov."
+      ],
+      "ios": [
+        "Opravené sledovanie dlhodobo viditeľných herných textov v automatických zónach."
+      ],
+      "android": [
+        "Rovnaká logika životnosti automatických prekladov ako na iOS."
+      ],
+      "tv": [
+        "Presnejšie zakrytie pôvodného textu bez vyhladených hrán výplne.",
+        "Opravené ručné párovanie a zostavenie obrazovky povolenia samostatného prekladu TV."
+      ],
+      "windows": [
+        "Natívne GameLingo pre Windows: štandardný a automatický režim, stabilizácia OCR a vlastné profily.",
+        "Testovací ZIP x64 obsahuje celý priečinok s runtime; automatické aktualizácie sú vypnuté. Fyzické testy zostávajú."
+      ]
+    }
+  },
+  "0.5.14": {
+    "cs": {
+      "common": [
+        "Opravy ukládání profilů, obnovení nastavení a ochrany původních dat.",
+        "Stabilnější OCR, omezení zastaralých překladů a reakce na výpadky překladačů.",
+        "Společný vývojový kandidát pro čtyři platformy; fyzická akceptace ještě zbývá."
+      ],
+      "ios": [
+        "Opravené ovládání během překladu a časový limit jednorázového odeslání do TV."
+      ],
+      "android": [
+        "Obnovení rozpracované instalace APK, přímý přístup k novinkám a odolnější ověřování TV."
+      ],
+      "tv": [
+        "Opravy oprávnění překryvu, režimu OCR, instalace APK a ukončení neodpovídajícího OCR."
+      ],
+      "windows": [
+        "Nativní x64 ZIP, obnovení výchozího nastavení a ochrana profilů.",
+        "Omezení opakovaného kopírování obrazu a evidence NuGet závislostí. Aktualizátor zůstává vypnutý."
+      ]
+    },
+    "en": {
+      "common": [
+        "Profile saving, restoring defaults and protection of existing data.",
+        "Improved OCR stability, bounded stale translations and handling of provider outages.",
+        "Shared development candidate for four platforms; physical acceptance remains outstanding."
+      ],
+      "ios": [
+        "Fixed controls during translation and bounded one-shot TV sends."
+      ],
+      "android": [
+        "Resume pending APK installation, direct access to release notes and more resilient TV verification."
+      ],
+      "tv": [
+        "Overlay permission, OCR mode, APK installation and stalled OCR shutdown fixes."
+      ],
+      "windows": [
+        "Native x64 ZIP, restore defaults and profile protection.",
+        "Reduced repeated frame readback and NuGet dependency inventory. The updater remains disabled."
+      ]
+    },
+    "sk": {
+      "common": [
+        "Opravy ukladania profilov, obnovenia nastavení a ochrany pôvodných údajov.",
+        "Stabilnejšie OCR, obmedzenie zastaraných prekladov a reakcia na výpadky prekladačov.",
+        "Spoločný vývojový kandidát pre štyri platformy; fyzická akceptácia ešte zostáva."
+      ],
+      "ios": [
+        "Opravené ovládanie počas prekladu a časový limit jednorazového odoslania do TV."
+      ],
+      "android": [
+        "Obnovenie rozpracovanej inštalácie APK, priamy prístup k novinkám a odolnejšie overovanie TV."
+      ],
+      "tv": [
+        "Opravy oprávnení prekrytia, režimu OCR, inštalácie APK a ukončenia neodpovedajúceho OCR."
+      ],
+      "windows": [
+        "Natívny x64 ZIP, obnovenie predvolených nastavení a ochrana profilov.",
+        "Obmedzenie opakovaného kopírovania obrazu a evidencia NuGet závislostí. Aktualizátor zostáva vypnutý."
+      ]
+    }
+  },
+  "0.5.15": {
+    "cs": {
+      "common": [
+        "Ověřený vývojový kandidát všech čtyř platforem; fyzická akceptace ještě zbývá."
+      ],
+      "ios": [
+        "Regresní ověření kompatibility a sestavení iOS."
+      ],
+      "android": [
+        "Přímé předání ověřeného APK systémovému instalátoru bez vlastní kontroly oprávnění. Zachování připravené aktualizace pro opakovaný pokus."
+      ],
+      "tv": [
+        "Aktualizace prostřednictvím systémového instalátoru jako ve SmartTube, bez opakované blokující kontroly oprávnění.",
+        "Ověřeno v emulátoru Android TV: systémové povolení, opakovaný pokus se stejným APK, instalace novější verze a zachování dat."
+      ],
+      "windows": [
+        "Nastavitelná klávesová zkratka pro zastavení překladu, kontrola konfliktů a opravy ovládání automatického režimu.",
+        "Klasický instalátor Setup.exe, ikona aplikace, nabídka Start a systémová lišta.",
+        "Aktualizace instalované aplikace přes ověřený instalátor a zachování profilů a nastavení."
+      ]
+    },
+    "en": {
+      "common": [
+        "Verified four-platform development candidate; physical acceptance remains outstanding."
+      ],
+      "ios": [
+        "iOS compatibility regression checks and build verification."
+      ],
+      "android": [
+        "Hand verified APKs directly to the system installer without an app-owned permission gate. Retain the prepared update for retry."
+      ],
+      "tv": [
+        "System installer update flow without repeated blocking permission checks, matching SmartTube's handoff.",
+        "Android TV emulator verification: system permission, retry with the same APK, newer version installation and data preservation."
+      ],
+      "windows": [
+        "Configurable stop-translation shortcut with conflict checking and automatic mode control fixes.",
+        "Conventional Setup.exe installer, application icon, Start menu and system tray.",
+        "Installed application updates through a verified installer, preserving profiles and settings."
+      ]
+    },
+    "sk": {
+      "common": [
+        "Overený vývojový kandidát všetkých štyroch platforiem; fyzická akceptácia ešte zostáva."
+      ],
+      "ios": [
+        "Regresné overenie kompatibility a zostavenia iOS."
+      ],
+      "android": [
+        "Priame odovzdanie overeného APK systémovému inštalátoru bez vlastnej kontroly oprávnenia. Zachovanie pripravenej aktualizácie na opakovaný pokus."
+      ],
+      "tv": [
+        "Aktualizácia prostredníctvom systémového inštalátora ako v SmartTube, bez opakovanej blokujúcej kontroly oprávnenia.",
+        "Overené v emulátore Android TV: systémové povolenie, opakovaný pokus s rovnakým APK, inštalácia novšej verzie a zachovanie údajov."
+      ],
+      "windows": [
+        "Nastaviteľná klávesová skratka na zastavenie prekladu, kontrola konfliktov a opravy ovládania automatického režimu.",
+        "Klasický inštalátor Setup.exe, ikona aplikácie, ponuka Štart a systémová lišta.",
+        "Aktualizácia nainštalovanej aplikácie cez overený inštalátor a zachovanie profilov a nastavení."
+      ]
+    }
+  }
+}

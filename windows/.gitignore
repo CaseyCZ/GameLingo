@@ -1,0 +1,5 @@
+**/bin/
+**/obj/
+GameLingo.Windows/tessdata/
+publish/
+dist/
