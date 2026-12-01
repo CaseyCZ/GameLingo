@@ -714,6 +714,49 @@ jobs:
           retention-days: 30
 
 
+  tv_update_emulator:
+    name: Android TV · system updater emulator
+    needs: [scope, quick]
+    if: needs.scope.outputs.tv == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Prepare official Android TV emulator
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$SDK/sdkmanager" "platform-tools" "emulator" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;android-tv;x86"
+          echo no | "$SDK/avdmanager" create avd --force -n gamelingo-tv -k "system-images;android-34;android-tv;x86"
+          "$ANDROID_HOME/emulator/emulator" -avd gamelingo-tv -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/tv-emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell pm list features | grep -E 'android.software.leanback|android.hardware.type.television'
+      - name: Exercise actual updater code and Android installer
+        run: python3 tools/test_tv_update_emulator.py
+      - name: Save emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-TV-updater-emulator
+          path: |
+            tv-update-emulator-evidence/
+            ${{ runner.temp }}/tv-emulator.log
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Stop emulator
+        if: always()
+        run: adb emu kill || true
+
   windows_native:
     name: Windows · native x64 ZIP and installer
     needs: [scope, quick]
