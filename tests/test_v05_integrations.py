@@ -2625,25 +2625,36 @@ class GameLingoIntegrationContracts(unittest.TestCase):
     def test_release_tag_cleanup_is_conservative_and_preserves_current(self):
         import runpy
         plan = runpy.run_path(str(TOOLS/"cleanup_release_tags.py"))["plan_cleanup"]
-        names = ("GameLingo-iOS-v0.5.6-dev-unsigned.ipa",
-                 "GameLingo-Android-v0.5.6-dev-TEST.apk",
-                 "GameLingo-GoogleTV-v0.5.6-dev-TEST.apk", "SHA256SUMS.txt",
+        names = ("GameLingo-iOS-v0.5.16-dev-unsigned.ipa",
+                 "GameLingo-Android-v0.5.16-dev-TEST.apk",
+                 "GameLingo-GoogleTV-v0.5.16-dev-TEST.apk", "SHA256SUMS.txt",
+                 "GameLingo-Windows-x64-Setup.exe",
                  "GameLingo-TV-update.json", "GameLingo-Android-update.json",
                  "GameLingo-iOS-update.json")
-        current = "v0.5.6-test-446c68ca-r45974974161"
+        current = "v0.5.16-test-446c68ca-r45974974161"
         release = {"tag_name": current, "draft": False,
                    "assets": [{"name": n, "state": "uploaded", "size": 1} for n in names]}
         protected_draft = "v0.5.3-test-abcdef12-r123"
         older = ["v0.5.4-test-6ddf3f16-r45945942215", "v0.5.0-test-81905d9"]
-        tags = [current, protected_draft, "v0.5.6-test-abcdef12-r5",
-                "v0.5.7-test-abcdef12-r6", "v0.5.1", "custom-test", *older]
+        tags = [current, protected_draft, "v0.5.16-test-abcdef12-r5",
+                "v0.5.17-test-abcdef12-r6", "v0.5.1", "custom-test", *older]
         self.assertEqual(plan([release, {"tag_name": protected_draft, "draft": True}], tags),
                          sorted(older))
         self.assertEqual(plan([release], [current]), [])
         for invalid in ([], [release, dict(release, tag_name=older[0])],
-                        [dict(release, assets=[])], [dict(release, tag_name="v0.5.6")]):
+                        [dict(release, assets=[])], [dict(release, tag_name="v0.5.16")]):
             with self.assertRaises(ValueError):
                 plan(invalid, tags)
+        setup = "GameLingo-Windows-x64-Setup.exe"
+        archive = {"name": "GameLingo-Windows-x64-TEST.zip", "state": "uploaded", "size": 1}
+        without_setup = [a for a in release["assets"] if a["name"] != setup]
+        for assets in (without_setup, without_setup + [archive],
+                       release["assets"] + [archive],
+                       release["assets"] + [release["assets"][0]],
+                       [dict(a, size=0) if a["name"] == setup else a for a in release["assets"]],
+                       [dict(a, state="new") if a["name"] == setup else a for a in release["assets"]]):
+            with self.assertRaises(ValueError):
+                plan([dict(release, assets=assets)], tags)
         with self.assertRaises(ValueError):
             plan([release], older)
         workflow = code(ROOT/".github/workflows/publish-gamelingo-current.yml")

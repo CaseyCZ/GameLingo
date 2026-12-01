@@ -24,6 +24,7 @@ def plan_cleanup(releases, tags):
         f"GameLingo-iOS-v{semantic}-dev-unsigned.ipa",
         f"GameLingo-Android-v{semantic}-dev-TEST.apk",
         f"GameLingo-GoogleTV-v{semantic}-dev-TEST.apk",
+        "GameLingo-Windows-x64-Setup.exe",
         "SHA256SUMS.txt",
         "GameLingo-TV-update.json",
         "GameLingo-Android-update.json",
@@ -31,7 +32,7 @@ def plan_cleanup(releases, tags):
     }
     assets = current["assets"]
     actual = {a["name"] for a in assets}
-    if (len(assets) != len(actual) or actual not in (expected, expected | {"GameLingo-Windows-x64-TEST.zip"})
+    if (len(assets) != len(actual) or actual != expected
             or any(a["state"] != "uploaded" or a["size"] <= 0 for a in assets)):
         raise ValueError("Current release does not have the exact uploaded asset set")
     protected = {r["tag_name"] for r in releases}
