@@ -2448,24 +2448,49 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         for script in ("wire_mobile_update.py", "direct_tv_mode.py"):
             self.assertIn('GameLingoLanguages.ui(activity, "Zkontrolovat aktualizace")', code(TOOLS/script))
 
-    def test_windows_native_update_is_consented_and_retains_previous_on_start_failure(self):
+    def test_windows_installer_update_requires_consent_and_integrity(self):
         ui = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
-        app = code(ROOT/"windows/GameLingo.Windows/App.xaml.cs")
-        handoff = code(ROOT/"windows/GameLingo.Windows/UpdateHandoff.cs")
-        update = ui.split("private async void UpdatesClicked", 1)[1].split("private async Task ActivateUpdate", 1)[0]
-        self.assertIn("MessageBoxImage.Warning,MessageBoxResult.No", update)
-        self.assertLess(update.index("WindowsNativeUpdateStage.PrepareAsync"), update.index("await ActivateUpdate"))
-        activate = ui.split("private async Task ActivateUpdate", 1)[1].split("private void WhatsNewClicked", 1)[0]
-        self.assertIn("UseShellExecute=true", activate)
-        self.assertLess(activate.index("await handoff.WaitForReady"), activate.index("UpdateHandoff.InstallShortcut"))
-        self.assertLess(activate.index("handoff.Accept()"), activate.index("Close()"))
-        self.assertIn("handoff.Abort()", activate)
-        self.assertIn("hotkey=Native.RegisterHotKey", activate)
-        self.assertIn("window.UpdateStartupHealthy", app)
-        self.assertIn("handoff.WaitForDecision", app)
-        self.assertIn("child.HasExited", handoff)
-        self.assertIn("File.Move(temp,link,true)", handoff)
-        self.assertNotIn("Unblock-File", ui + handoff)
+        updater = code(ROOT/"windows/GameLingo.Windows/InstalledUpdate.cs")
+        core = code(ROOT/"windows/GameLingo.Core/WindowsUpdater.cs")
+        self.assertIn("await DownloadInstalledUpdate(updater,update,cts.Token)", ui)
+        self.assertIn("MessageBoxImage.Question,MessageBoxResult.No", updater)
+        self.assertIn("MessageBoxImage.Warning,MessageBoxResult.No", updater)
+        self.assertLess(updater.index("WindowsUpdater.VerifyAsync"), updater.index("Process.Start"))
+        self.assertLess(updater.index("Process.Start"), updater.index("Close();"))
+        self.assertIn("UseShellExecute=true", updater)
+        self.assertIn("Zone.Identifier", core)
+        self.assertIn("CryptographicOperations.FixedTimeEquals", core)
+        self.assertNotIn("Unblock-File", ui + updater)
+
+    def test_windows_release_distributes_only_installer(self):
+        pack = code(ROOT/"windows/package-native-test.ps1")
+        ci = code(ROOT/".github/workflows/audit-0.5-ci.yml")
+        release = code(ROOT/".github/workflows/publish-gamelingo-current.yml")
+        updater = code(ROOT/"windows/GameLingo.Windows/InstalledUpdate.cs")
+        for source in (pack, ci, release):
+            self.assertNotIn("GameLingo-Windows-x64-TEST.zip", source)
+            self.assertIn("GameLingo-Windows-x64-Setup.exe", source)
+        self.assertIn("WindowsInstallerProvenance.json", pack)
+        self.assertIn("WindowsInstallerProvenance.json", ci)
+        self.assertIn("updater.CheckInstalledAsync(CurrentVersion(),token)", updater)
+        self.assertNotIn("CheckNativeAsync", updater)
+
+    def test_windows_overlay_exclusion_fallback_is_shared_and_verified(self):
+        overlay = code(ROOT/"windows/GameLingo.Windows/Overlay.cs")
+        native = code(ROOT/"windows/GameLingo.Windows/Native.cs")
+        manual = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
+        automatic = code(ROOT/"windows/GameLingo.Windows/AutomaticMode.cs")
+        capture = code(ROOT/"windows/GameLingo.Windows/Capture.cs")
+        for marker in ("GetWindowDisplayAffinity", "CaptureClean", "window.Hide()", "Native.DwmFlush()", "return Capture.ReadGdi(bounds)", "finally", "window.Show()", "RunCaptureFallbackSmoke()", "WaitForColor"):
+            self.assertIn(marker, overlay)
+        self.assertIn("SetLastError=true", native)
+        self.assertIn("Overlay.Create(p,zone.ReplaceOriginal)", manual)
+        self.assertIn("Overlay.Create(profile,profile.ReconstructBackground,true)", automatic)
+        self.assertIn("Overlay.CaptureClean(overlays,r)", manual)
+        self.assertIn("Overlay.CaptureClean(overlays,bounds)", automatic)
+        self.assertIn("cleanFallback||lastVersion!=gpu.FrameVersion", automatic)
+        self.assertIn("cleanCapture!=null?cleanCapture(rect)", capture)
+        self.assertIn("!string.Equals(line.Text,v.Key.Text", automatic)
 
     def test_native_update_requires_verified_apk_and_system_installer(self):
         for path in (TOOLS/"GameLingoTVUpdater.kt",
@@ -2965,7 +2990,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         capture = code(ROOT/"windows/GameLingo.Windows/DesktopGpuCapture.cs")
         self.assertLess(capture.index("if(knownVersion==FrameVersion)"), capture.index("context!.CopySubresourceRegion"))
         runtime = code(ROOT/"windows/GameLingo.Windows/AutomaticMode.cs")
-        self.assertIn("gpu.Read(bounds,retainedFrame==null?-1:lastVersion,out bool unchanged)", runtime)
+        self.assertIn("gpu.Read(bounds,retainedFrame==null?-1:lastVersion,out unchanged)", runtime)
+        self.assertIn("bool unchanged=false;", runtime)
         self.assertIn("retainedFrame?.Dispose();retainedFrame=null;", runtime)
 
     def test_profile_storage_blocks_corrupt_replacement(self):

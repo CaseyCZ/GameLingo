@@ -58,7 +58,7 @@ public partial class MainWindow
     }
     private void ChangeStopShortcut(StopShortcut next)
     {
-        if(!next.Valid||session!=null||updateSession!=null||updateCandidate||closing)return;
+        if(!next.Valid||session!=null||updateSession!=null||closing)return;
         if(previewSmoke){stopShortcut=next;RefreshStopShortcutStatus();return;}
         if(hwnd==0)return;
         if(hotkey&&next==stopShortcut){RefreshStopShortcutStatus();return;}

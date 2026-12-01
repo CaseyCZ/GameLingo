@@ -1,4 +1,4 @@
-# Native WPF development artifacts: compatibility ZIP and per-user Setup.exe.
+# Native WPF development artifact: per-user Setup.exe.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = Join-Path $PSScriptRoot 'GameLingo.Windows/GameLingo.Windows.csproj'
@@ -57,8 +57,8 @@ $readme = @"
 GameLingo Windows $version — TEST / x64
 Commit: $commit
 
-Rozbalte CELÝ adresář GameLingo. Spusťte GameLingo.Windows.exe.
-Samostatný EXE bez okolních knihoven nestačí. .NET runtime je součástí balíčku.
+Spusťte GameLingo-Windows-x64-Setup.exe a po instalaci otevřete GameLingo z nabídky Start.
+Instalátor obsahuje všechny knihovny a .NET runtime.
 V Nastavení vyberte zdroj snímání a povolte online překlad.
 Pro automatický režim je nutný GPU a jazykový balíček Windows OCR.
 Standardní režim má záložní modely Tesseract. Výchozí zkratka zastavení: Ctrl+Alt+F8 (změna v Nastavení).
@@ -77,12 +77,13 @@ $files = @(Get-ChildItem $stage -File -Recurse | Sort-Object FullName | ForEach-
 })
 [ordered]@{ version=$version; commit=$commit; run=$env:GITHUB_RUN_ID; architecture='win-x64'; selfContained=$true; developmentOnly=$true; files=$files } |
     ConvertTo-Json -Depth 5 | Set-Content (Join-Path $stage 'WindowsNativeProvenance.json') -Encoding utf8
-$archive = Join-Path $dist 'GameLingo-Windows-x64-TEST.zip'
-Compress-Archive -Path $stage -DestinationPath $archive -CompressionLevel Optimal
-$hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content ($archive+'.sha256') "$hash  GameLingo-Windows-x64-TEST.zip" -Encoding ascii
-Write-Host "Development package: $archive"
-Write-Host "SHA-256: $hash"
-
-# Compile the installer from the exact same verified stage as the ZIP.
+# Compile and exercise the installer using the exact verified publish stage.
 & (Join-Path $PSScriptRoot 'build-installer.ps1') -Stage $stage -Output $dist -Version $version -Smoke $smoke
+$setup = Join-Path $dist 'GameLingo-Windows-x64-Setup.exe'
+# Sidecar for CI only: bind the tested installer bytes to source, run and payload.
+[ordered]@{
+    version=$version; commit=$commit; run=$env:GITHUB_RUN_ID; architecture='win-x64'
+    selfContained=$true; developmentOnly=$true; installer='GameLingo-Windows-x64-Setup.exe'
+    bytes=(Get-Item $setup).Length; sha256=(Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+    payloadInventorySha256=(Get-FileHash (Join-Path $stage 'WindowsNativeProvenance.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dist 'WindowsInstallerProvenance.json') -Encoding utf8
