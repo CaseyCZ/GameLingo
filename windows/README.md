@@ -1,11 +1,35 @@
-# GameLingo for Windows — native development candidate
+# GameLingo pro Windows
 
-The packaged application is GameLingo.Windows.exe (WPF / .NET 10, x64). For a normal per-user installation use GameLingo-Windows-x64-Setup.exe (unsigned). It registers GameLingo in Start and Installed apps, offers a desktop shortcut, and preserves profiles in the separate local data directory on reinstall/uninstall. New releases distribute only Setup.exe. The updater selects the newer verified Setup.exe from the combined published prerelease. It asks for consent to download and again to start the interactive unsigned installer, closes GameLingo after launch, and leaves profiles, selected profile, shortcut and cache in the separate local data directory. Previously extracted releases that still look exclusively for the ZIP require a one-time manual installation with Setup.exe. Installer failure does not have the legacy ZIP handoff's startup rollback guarantee. Do not remove profiles or the previous portable directory until the installed build has been verified. This is not a verified publisher signature. The old Translumo installer and patch workflow are not part of this integration.
+Aplikace `GameLingo.Windows.exe` je nativní WPF/.NET 10 pro x64. Běžná instalace používá nepodepsaný `GameLingo-Windows-x64-Setup.exe`, který obsahuje potřebné knihovny i .NET runtime. Instaluje se pro aktuálního uživatele, přidá položku do nabídky Start a do seznamu nainstalovaných aplikací. Volitelně vytvoří zástupce na ploše.
 
-Both modes allow Windows OCR or local Tesseract, with optional automatic Tesseract fallback when Windows OCR is unavailable. Full-source automatic mode normally uses DXGI. If Windows refuses native overlay exclusion, overlapping overlays are temporarily hidden while fresh desktop pixels are copied; this fallback can be visibly less smooth and may not work with exclusive fullscreen. Automatic-only dropout, reconstruction and placement settings are stored per profile. Select the source and grant explicit consent before translation. Stop with the configurable shortcut (default Ctrl+Alt+F8). Profiles live in %LOCALAPPDATA%\\GameLingo\\Windows\\profiles.json. No source or consent is persisted. Avoid sensitive content. See NATIVE_UI.md and ACCEPTANCE.md. Physical gaming performance, security and distribution clearance are not established by CI.
+## Instalace a aktualizace
 
-Build: dotnet run --project windows/GameLingo.Tests/GameLingo.Tests.csproj -c Release; ./windows/package-native-test.ps1 on Windows with Inno Setup 6 installed. CI verifies the installed payload, Start menu link, uninstall registration, reinstall and uninstall without removing a user-data marker. CI builds the four-platform development candidate without publishing a release.
+Nová vydání používají pouze Setup.exe. Aplikace vyhledá novější společné testovací vydání, požádá o souhlas se stažením, ověří velikost a SHA-256 a před spuštěním průvodce vyžádá další souhlas. Po spuštění instalátoru se GameLingo zavře. SHA-256 není ověřený podpis vydavatele a ochrany Windows zůstávají aktivní.
 
-Online translation uses the existing Google, Microsoft Edge and MyMemory endpoints, with independent cooldowns and an eight-second total request budget. Provider authorization is not established; no new paid service. The optional disk cache is off in existing and new profiles until explicitly enabled, shared by both modes, holds at most 2,000 translations with hashed input keys, and stores translated text locally (not encrypted). Clear Cache deletes the disk file and in-memory cache; disabling alone does not delete existing disk data. Avoid sensitive content. MyMemory uses its existing HTTPS GET contract.
+Profily, vybraný profil, klávesová zkratka a mezipaměť zůstávají oddělené od instalačního adresáře v `%LOCALAPPDATA%\GameLingo\Windows\`. Při přechodu ze starší rozbalené verze, která hledá pouze ZIP, jednou ručně spusť Setup.exe. Původní rozbalenou složku a data nemaž, dokud novou instalaci neověříš. Instalátor nemá automatický návrat na předchozí verzi jako dřívější ZIP mechanismus.
 
-Legacy pixel-zone profiles: when a compatible old GameProfile array is detected at profiles.json, the Game profiles page offers an explicit conversion. Enter the original common source X/Y/width/height in pixels; the old format does not store them. Out-of-bounds or unrepresentable geometry is rejected. The complete original file is backed up as profiles.json.legacy-*.bak before replacement. Unsupported executable auto-assignment, bold/alignment and font-range differences remain in the backup; never infer original geometry. For profiles from different source rectangles, do not batch-convert.
+## OCR a překlad
+
+- Standardní režim používá vybrané oblasti; automatický režim celý zvolený zdroj, stabilizaci a umístění překladu.
+- Oba režimy podporují Windows OCR a místní Tesseract, s volitelným záložním OCR.
+- Automatický režim začíná snímáním DXGI. Jestliže Windows neumí vyloučit překryv ze snímání, překryvy se krátce skryjí pro získání čerstvých pixelů přes GDI. Záloha může způsobovat blikání a nemusí fungovat v exkluzivním režimu celé obrazovky. Nutná fyzická přejímka.
+- Automatická nastavení ochrany proti výpadku textu, rekonstrukce pozadí a umístění se ukládají do profilu. Zdroj snímání ani souhlas s překladem se neukládají. Výchozí zkratka zastavení je Ctrl+Alt+F8, lze ji změnit.
+- Online překlad používá dosavadní rozhraní Google, Microsoft Edge a MyMemory, s nezávislými prodlevami po chybách a celkovým limitem požadavku osm sekund. Oprávnění k použití služeb není doloženo. Nepřidáváme placeného poskytovatele.
+- Volitelná disková mezipaměť je ve stávajících i nových profilech výchozím nastavením vypnutá. Uchovává nejvýše 2 000 překladů s hashovanými vstupními klíči; přeložené texty jsou uloženy lokálně bez šifrování. Vymazání mezipaměti odstraní disková i paměťová data; samotné vypnutí stará data neodstraní. Nepřekládej citlivý obsah.
+
+## Sestavení a testy
+
+Na Windows s .NET SDK a Inno Setup 6 spusť z kořene repozitáře:
+
+```powershell
+dotnet run --project windows/GameLingo.Tests/GameLingo.Tests.csproj -c Release
+.\windows\package-native-test.ps1
+```
+
+CI ověřuje OCR, skutečné okno ve třech jazycích, instalační soubory, registraci odinstalace, zástupce Start, přeinstalaci a odinstalování bez ztráty testovacích uživatelských dat. Příprava sestavení sama nepublikuje vydání.
+
+## Starší profily
+
+Soubor `profiles.json` se starým polem GameProfile může aplikace převést po výslovném potvrzení. Zadej původní společné X/Y/šířku/výšku zdroje v pixelech, které starý formát neobsahuje. Neplatnou geometrii odmítne a před nahrazením vytvoří úplnou zálohu `profiles.json.legacy-*.bak`. Nepodporované automatické přiřazení EXE, styl zarovnání a rozdíly rozsahu písma zůstanou v záloze. Profily z různých zdrojových obdélníků nepřeváděj hromadně.
+
+[Rozhraní a technický přehled](NATIVE_UI.md) · [Přejímací testy](ACCEPTANCE.md) · [Licence a závislosti](THIRD_PARTY.md). CI nedokládá fyzický herní výkon, úplnou bezpečnost ani oprávnění k distribuci.

@@ -79,6 +79,12 @@ Překládej do češtiny, slovenštiny a dalších podporovaných jazyků. Text 
 
 Soubory najdeš mezi přílohami (**Assets**) aktuálního vydání na GitHubu. Dostupná vydání jsou testovací, nikoliv potvrzené stabilní verze.
 
+## 🛠️ Vývoj projektu
+
+Všechny čtyři aktuální platformy mají společnou větev Master a společnou verzi. V [přehledu struktury a sestavování](INDEPENDENCE.md) najdeš zdrojové složky, postupy aktualizace a odkazy na workflow. [Windows – instalace a vývoj](windows/README.md).
+
+LG webOS a Samsung Tizen jsou zachované experimentální přijímače pro budoucí vývoj; zatím nejsou samostatnými vydávanými platformami.
+
 ## 🔒 Soukromí a otevřený kód
 
 OCR probíhá na zařízení. Online překlad může odesílat rozpoznaný text externím poskytovatelům. Místní překladovou cache lze vypnout a vymazat. Nový spárovaný přenos obsahu titulků používá šifrování AES-GCM; starší režim přijímače není šifrovaný. Aktualizuj telefon i TV. TV neobsahuje offline překladový model. Nepoužívej GameLingo pro citlivý text.

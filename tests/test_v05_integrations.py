@@ -265,6 +265,13 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         for path in IOS.rglob("*.swift"):
             self.assertIsNone(re.search(r"\bPlayCaption(?:TV|Device|IOSApp)\b", code(path)), str(path))
 
+    def test_obsolete_android_transformers_are_not_part_of_current_build(self):
+        for name in ("polish_gamelingo.py", "prepare_android_namespace.py"):
+            self.assertFalse((TOOLS/name).exists(), name)
+            for path in (ROOT/".github/workflows").glob("*.yml"):
+                self.assertNotIn(name, code(path))
+            self.assertNotIn(name, code(TOOLS/"prepare_android_project.py"))
+
     def test_android_build_uses_verified_local_source(self):
         workflow = code(ROOT/".github/workflows/audit-0.5-ci.yml")
         for variant in ("mobile", "tv"):

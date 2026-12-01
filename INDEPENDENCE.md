@@ -1,81 +1,46 @@
-# GameLingo – osamostatnění
+# GameLingo – struktura a sestavování
 
-Tato větev je oddělena od stabilizačního vydání. Nemění veřejná application ID ani podpisové klíče a nesmí publikovat release.
+GameLingo má společnou hlavní větev `Master` pro iOS, Android, Google TV a Windows. Větev `backup/pre-cleanup-2026-12-01` je záloha původní historie, nikoli vývojová či vydávací větev.
 
-### Současná příprava Androidu a Google TV
+## Zdrojové soubory
 
-Příkaz `python tools/prepare_android_project.py mobile CESTA` připraví mobilní projekt do nové složky. Pro Google TV použij `tv`. Zdrojové soubory, manifesty, Gradle wrapper, přijímače webOS a Tizen i přibalené nativní knihovny jsou součástí GameLingo. Příprava funguje bez sítě. Gradle při prvním sestavení potřebuje Android SDK a závislosti z běžných distribučních serverů.
+| Cesta | Účel |
+| --- | --- |
+| `ios/` | Aplikace iOS a její konfigurace. |
+| `android/common/` | Společný Android projekt, výchozí nativní knihovny a zdrojové podklady. |
+| `android/mobile/`, `android/tv/` | Soubory specifické pro telefon a Google TV. |
+| `android/source-files.json` | Přesná mapa dalších souborů z `tools/` pro jednotlivé varianty. |
+| `windows/` | WPF/.NET aplikace, OCR, testy a instalátor Inno Setup. |
+| `shared/` | Společná verze, lokalizace, novinky a sdílené kontrakty. |
+| `tools/`, `tests/` | Příprava sestavení, kontrola balíčků, generování a regresní testy. |
+| `vendor/playcaption/` | Původní snapshot PlayCaption 633a847400b6c4bac1e7f034463e7847a53a9590 (strom 1adb6b336bc5c22122844e9c26af3783d4344ecf) pro původ zdrojů, licenční a nativní kontroly. |
+| `vendor/ps-sources/`, `licenses/` | Připnuté zdroje PlayStation, jejich submoduly a licenční texty. |
 
-Společné soubory jsou v `android/common`, rozdíly v `android/mobile` a `android/tv`. Mapa `android/source-files.json` přiřazuje již existující zdroje v `tools` k jejich místu v projektu. Lokalizace a sdílené rozhraní se dál aktualizují z `shared`. Číslo sestavení pochází z `shared/version.json` a z čísla běhu CI.
+**Budoucí platformy:** `android/common/webos/` (LG) a `android/common/tizen/` (Samsung) jsou zachované experimentální přijímače. Nejsou samostatnými vydávanými platformami současného čtyřplatformového vydání. Jejich zdrojové soubory, návody ani protokoly se při úklidu nemění.
 
-Původní strom v `vendor/playcaption` slouží k doložení původu licencí a nativních souborů. Staré transformační skripty používají historické regresní kontroly. Sestavení aplikací používá přímo připravený projekt. Namespace aplikace je `cz.caseycz.gamelingo`; třída `cz.titulky.tv.PametObraz` zachovává jméno, které vyžaduje přibalená JNI knihovna.
+## Kde upravovat Android
 
-### Historie převodu
+`python tools/prepare_android_project.py mobile CESTA` připraví telefonní projekt do dosud neexistujícího adresáře. Pro Google TV použij variantu `tv`. Příprava zkopíruje společný a variantní strom a doplní přesně soubory z mapy `android/source-files.json`; odmítá přepis duplicitní cílové cesty. Nevyžaduje stažení původního PlayCaption. Gradle potřebuje SDK a své závislosti.
 
-1. **Microsoft OAuth:** vlastní veřejný klient registrovaný v Microsoft Entra, bez client secret v aplikaci. Ověřit přihlášení, XSTS, výpis konzolí, xHome Remote Play a obnovení tokenu. Změna client ID vyžaduje nové přihlášení, starý refresh token není přenositelný.
-2. **Android a Google TV:** přesný snapshot 633a847400b6c4bac1e7f034463e7847a53a9590, strom 1adb6b336bc5c22122844e9c26af3783d4344ecf, pod vendor/playcaption. Zachovat původní zdroj, režimy souborů, binárky, licence a atribuci. Jednorázový import smí zapisovat pouze do feature/independence.
-3. **CI:** obě Android sestavení používají lokální ověřený strom; stávající patch pipeline je zatím zachována pro srovnání s referenčním buildem. Žádný automatický fallback na původní repozitář. Po ověření postupně integrovat patche přímo do zdrojů a odstranit generování.
-4. **Identifikátory:** stabilní veřejná ID, namespace a interní názvy měnit postupně. Protokol TV vyžaduje kompatibilní přechod a test starý telefon/nová TV i opačně.
-5. **Migrace:** zachovat profily, QR párování, předvolby, původní podpisy. Keychain bezpečně číst starý klíč, přenést po úspěšném zápisu a validaci. OAuth nové přihlášení.
-6. **PlayStation:** nejprve doložit úplný odpovídající zdroj a licence, sestavit Chiaki/shim ze zdroje, prověřit aktuální podporovanou kryptografii, ABI a 16KB kompatibilitu. Nativní výměnu oddělit od importu.
+Při opravě nejprve ověř, zda výsledný soubor vzniká z mapy, nebo je přímo v příslušném Android stromu. Soubory stejného jména v `tools/` a ve variantách Androidu mohou mít odlišný obsah a účel. Nejsou automaticky zaměnitelné.
 
-Brány před merge: úspěšné CI všech tří aplikací, shoda zdrojového stromu a licencí, fyzický test párování a Xbox/PS Remote Play. Žádná změna vydání ani Masteru během této etapy.
+Dřívější transformační skripty (např. `wire_android_devices.py`, `wire_gamelingo_languages.py`, `redesign_gamelingo.py`, `direct_tv_mode.py`) už netvoří produkční sestavení z upstream projektu. Některé stále používají regresní testy a navzájem se importují. Neprováděj je nad aktuálním projektem a neodstraňuj je bez náhrady testů kontrolami skutečných zdrojů.
 
-### Xbox OAuth – 29. 11. 2026
+## Sestavení a vydání
 
-Vlastní veřejný klient 920f5337-cc81-4e3f-a391-cd9ec926c2b9 prošel ručními testy device code, OAuth tokenů, refresh, Xbox Live, XSTS, xHome a načtení konzole. Legacy xCloud transfer scope nebyl předautorizován. Testovací iOS/Android xHome flow pokračuje na ReadyToConnect nebo Provisioned bez žádosti o tento scope. Nejde o potvrzenou kompatibilitu skutečného streamování. Nové přihlášení je nutné; staré credential záznamy se při upgradu nepoužijí. TV pairing, application ID, podpisy a ostatní profily se nemění. Před merge vyžadujeme fyzické testy alespoň 30 minut včetně reconnectu a obnovení aplikace.
+- [Kompletní test a sestavení](.github/workflows/audit-0.5-ci.yml) vybírá dotčené platformy, umožňuje ruční volbu jedné platformy či `all` a provádí kontroly sestavení. Android a TV používají ověřené lokální zdroje; `stage_ps_native.py` nahrazuje v připraveném projektu ARM Chiaki knihovny pouze po kontrole manifestu, hashů a zarovnání 16 KB. Původní knihovny a shim zůstávají referencí.
+- [Publikování vydání](.github/workflows/publish-gamelingo-current.yml) je určeno pro Master. Připraví novou společnou verzi, ověří lokalizované novinky, vyžádá čerstvé sestavení všech čtyř platforem a ověří přesnou revizi, kontrolní součty a publikované soubory. Teprve poté uklízí předchozí vydání a nepotřebné tagy.
+- Zdrojem verze je `shared/version.json`; novinky jsou v `shared/release-notes.json`. Windows se vydává jako Setup.exe, Android a Google TV jako APK, iOS jako IPA k vlastnímu podpisu.
+- Pro Windows viz [sestavení a instalace](windows/README.md). Podpisové klíče aplikací nesmějí být v repozitáři. `tools/setup-tv-signing.ps1` je jednorázový nástroj přípravy podpisu, nikoli běžný krok sestavení; existující klíč nenahrazuj.
 
-### CI – stav importu
+## Kompatibilita a ochrana uživatelských dat
 
-Jednorázový import zdrojů úspěšně skončil v běhu 46262128013. Odstraňujeme již nepotřebný import workflow s oprávněním contents:write; zachováváme původní kontrolu, která povoluje pouze build a publish workflow. První nezávislé CI 46265898030 zastavila tato kontrola (186 strukturálních testů, jediný neúspěšný test). Nový běh musí ověřit všechny tři balíčky. Master beze změny.
+Zachovat ID `cz.caseycz.gamelingo.ios`, `cz.caseycz.gamelingo.mobile` a `cz.caseycz.gamelingo.tv`, existující podpisové klíče, názvy používaných úložišť a migrační postupy. Kotlin namespace GameLingo nesmí narušit JNI třídu `cz.titulky.tv.PametObraz`, její callback `snimek` a rozhraní `com.metallic.chiaki.lib`. Identifikátory `PLAYCAPTION_TV` a `PC*` jsou kompatibilní síťový protokol, nikoli veřejný název aplikace.
 
-CI 46266193546: regresní testy prošly, Android/TV selhaly kvůli pořadí transformací zabezpečeného úložiště. Oprava zachovává šifrování Android Keystore, přejmenovává klíče až po bezpečnostní transformaci a izoluje expiraci nového klienta. Regresní test nyní ověřuje jejich skutečnou kombinaci.
+Přechod na vlastní OAuth klienta vyžadoval nové přihlášení; dřívější rozhodnutí používat nové QR párování neznamená smazat současné profily a párování při aktualizaci. Při změnách bezpečnostních úložišť ověř restart, odpojení, revokaci a aktualizaci bez odinstalování. Staré izolované údaje se nesmějí omylem stát platným oprávněním.
 
-### Audit identifikátorů a migrace (body 4–6)
+## Co musí projít před stabilním vydáním
 
-Rozdělení podle kompatibility, nikoli globální nahrazování názvů:
+Fyzická přejímka Xbox/PlayStation Remote Play, párování a revokace, kompatibilita starého a nového telefonu/TV, Android na 4KB i 16KB zařízeních, Windows OCR a stabilita překryvu. Automatické testy nenahrazují fyzické testování. Původní licence, autorská oznámení, důkazy nativních zdrojů a otevřené licenční otázky jsou v [ATTRIBUTION.md](ATTRIBUTION.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) a v licenčních adresářích; nelze je odstranit jen kvůli menšímu repozitáři.
 
-| Identifikátor | Rozhodnutí |
-|---|---|
-| iOS cz.caseycz.gamelingo.ios, Android cz.caseycz.gamelingo.mobile, TV cz.caseycz.gamelingo.tv | Zachovat přesně; aktualizace existujících instalací. |
-| iOS PlayCaptionTV / PlayCaptionDevice, label cz.caseycz.playcaption.udp | Přejmenovat v samostatném čistě refaktorovacím commitu po zeleném baseline CI. Projít všechny Swift reference, testy, XcodeGen a build skripty. |
-| iOS Keychain cz.caseycz.playcaption.tvpairing | Migrovat jednotlivé účty bez ztráty tajemství. Nejprve nový záznam, legacy číst jen při errSecItemNotFound. Potvrdit zápis před smazáním starého. Odpojení musí odstranit oba záznamy a zabránit obnovení odvolaného párování. Nepřejmenovávat naslepo. |
-| TV SharedPreferences playcaption_iphone_receiver | Zachovat do samostatné transakční migrace; AES-GCM alias cz.caseycz.gamelingo.tv.pairing.v1 již patří GameLingo. Prověřit AAD, reset a revokaci. |
-| Android gamelingo_tv_receiver a alias cz.caseycz.gamelingo.receiver.v1 | Již vlastní; neměnit. |
-| Android namespace cz.titulky.tv | Blokováno nativním ABI: vendor/playcaption/native/pcobraz.c exportuje Java_cz_titulky_tv_PametObraz_zapni, _stav, _barvy. Přesunout namespace až s kompatibilním vlastním shimem a kontrolou exportů pro arm64-v8a i armeabi-v7a. |
-| Chiaki com.metallic.chiaki.lib | Zachovat JNI kontrakt a původní atribuci; nesouvisí s veřejným applicationId. |
-| PLAYCAPTION_TV, PC* wire identifikátory | Zachovat jako verzované kompatibilní síťové identifikátory; změna není nutná pro vlastnictví aplikace. |
-
-Bod 5: nový OAuth klient má izolované klíče a vyžaduje nové přihlášení; žádný přenos starého refresh tokenu. Ostatní profily a párování migrovat samostatně. Fyzické akceptační testy: aktualizace bez odinstalování, starý telefon/nová TV a opačně, restart, odpojení a revokace, profily více konzolí. Při selhání zápisu nebo dešifrování nesmí být uživatel považován za úspěšně spárovaného.
-
-Bod 6: původní zdrojová dokumentace a build_chiaki.py jsou nyní ve vendor/playcaption/native. Lock uvádí NDK r21e; před výměnou je třeba ověřit přesný zdroj, licenční pokrytí, podporované kryptografické závislosti, JNI exporty a 16KB ELF/ZIP alignment. Staré binárky zatím neměnit.
-
-Pořadí: zelený nezávislý build → neperzistentní iOS názvy → migrace pairing storage s testy → vlastní nativní build a ABI → případná migrace Android namespace. Neoslabovat testy ani neměnit podpisové klíče.
-
-### Rozhodnutí uživatele – pouze nové párování
-
-Uživatel zatím používá aplikaci sám a výslovně nepožaduje migraci původního TV párování. Nová úložiště iOS/Android/TV proto začínají prázdná, staré záznamy se nečtou ani nekopírují. Nové QR párování je povinné. Neměníme aplikační ID, podpisy, síťový protokol, uložené profily ani OCR nastavení. Staré izolované záznamy nejsou aktivně mazány (pro případ návratu ke starší testovací verzi); v nové verzi nemohou autorizovat spojení. Doplňujeme test odmítnutí starých záznamů a revokace. Fyzická akceptace stále nutná.
-
-### Bod 6 – oddělené kandidátní sestavení PS jádra
-
-Pro iOS již CI kompiluje TP Play/Chiaki ze zdrojů na přesné revizi 482611539977496cad047560c9bc1ebc5809a566. Android/TV zatím používají původní ARM binárky. Nový job pouze v feature/independence zkouší přestavět přesný Chiaki-TV zdroj a pcobraz shim pomocí NDK r28c 28.2.13676358 a OpenSSL 3.5.9 LTS (oficiální SHA-256), původní audio patche ověřuje proti locku. Obě ARM ABI mají kontrolu dynamických exportů, systémových závislostí a ELF 16KB PT_LOAD. Hostitelský protoc 3.20.3 je převzat z původního build kontraktu; archiv má ověřenou velikost, zaznamenaný SHA-256, nikoli ověřený předem známý digest. Kandidát nemá přístup k podpisovým klíčům a jeho binárky nejsou použity v APK. Případný rozdíl ABI zastaví kandidátní build. Licenci OpenSSL 3.5.9 přidáváme jako podklad pro kandidáta, nikoli tvrzení, že je již použita v aplikaci. Po úspěšném build testu následuje review licencí, zdrojových závislostí, fyzické PS4/PS5 a 16KB testy. Zdroje Chiaki/TP Play jsou stále stahované z připnutých upstream revizí; úplná lokální archivace je samostatný zbývající úkol.
-
-První kandidátní CI 46267648561: host audio regrese, sestavení a kontrola ARM64 shimu a generování protobuf prošly až k OpenSSL Configure. OpenSSL 3.5.9 archiv byl ověřen proti očekávanému SHA-256. Configure selhal na hledání aarch64-linux-android-gcc: starý CMake exportoval ANDROID_NDK_HOME, zatímco OpenSSL 3.x používá ANDROID_NDK_ROOT/ANDROID_NDK a runner může mít jiný výchozí NDK. Nový patch explicitně předává vybraný NDK a CC=clang. Zatím bez změny produkčních binárek.
-
-CI #528: OpenSSL 3.5.9 Configure nyní prošel. Kandidát selhal na chybějící deklaraci assert ve třech souborech Oboe. Oprava přidává pouze standardní hlavičku cassert, beze změny audio chování; diff submodulu bude samostatnou součástí kandidátního artefaktu. Produkční knihovny zůstávají beze změny.
-
-Interní iOS názvy sjednoceny: GameLingoIOSApp.swift, GameLingoTVReceiver.swift, GameLingoTVReceiver a GameLingoDiscoveredTV; všechny nalezené reference a strukturální testy upraveny. Licenční atribuce, wire protokol, application ID a uživatelská data neměněny. Android JNI namespace zůstává do ověření vlastního nativního jádra.
-
-### CI rozděleno na základě zpětné vazby
-
-Push do feature/independence s úpravami nativního kandidáta spouští pouze GameLingo · PlayStation native candidate, vlastní rychlé testy a sestavení ARM knihoven. Automatický kompletní build zůstává na Master. Ve feature větvi lze ručně spustit Build & Test s platformou ios, android, tv nebo all; pouze all sestavuje kompletní balíček a zapisuje integrační status. Před integrací je nutné spustit all na přesné finální revizi. CI #529 odhalil další dva Oboe soubory bez cassert; doplněny stejné hlavičky a jejich test. Protoc archiv kontrolován proti digestu pozorovanému v předchozím CI (nikoli nezávisle publikovanému hashi). Žádná výměna produkčních nativních knihoven.
-
-Master vždy provádí kompletní build i při ručním výběru platformy, aby publikátor nikdy nevybral částečný run jako release. Na testovací větvi je výběr jednotlivé platformy povolen.
-
-### Identita Android aplikací – aktuální rozhodnutí
-
-Aplikace zatím nemají uživatele se stávající instalací. Kompatibilita aktualizace takové instalace proto není podmínkou přepisu. Mobil a Google TV dostávají ID `cz.caseycz.gamelingo.mobile` a `cz.caseycz.gamelingo.tv` z vlastní konfigurace modulu GameLingo v `tools/android-resources/app.build.gradle.kts.in`. Obě aplikace používají Kotlin namespace `cz.caseycz.gamelingo`. Třída `cz.titulky.tv.PametObraz` zachovává vazbu na tři JNI exporty a statický callback `snimek` v nyní balené knihovně.
-
-### Zdroje sestavení
-
-Android a TV používají lokální import PlayCaption. Zdroje TP Play pro iOS a Chiaki-TV pro nativního kandidáta včetně použitých submodulů jsou přímo v [repozitáři GameLingo](vendor/ps-sources/README.md). CI je rozbalí z pracovní kopie i na čistém runneru. Ostatní nástroje a externí knihovny mají vlastní zdroje. Ověření APK, IPA a běhu na zařízeních patří do závěrečné integrace.
+[Archiv původního vývojového deníku](https://github.com/CaseyCZ/GameLingo/blob/d2593ad085dfc5b4875606a06c1b3cf82eb31fca/INDEPENDENCE.md). Historické výsledky, čísla již odstraněných CI běhů a podrobnosti jednorázového importu jsou zachovány v záložní historii.

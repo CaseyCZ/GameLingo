@@ -1,9 +1,24 @@
-# Native Windows release gate
+# Windows – přejímka před stabilním vydáním
 
-NOT RUN on physical gaming hardware. Record commit, run, SHA-256, Windows build, GPU/driver, resolution, DPI, HDR/VRR, game, PASS/FAIL/BLOCKED. Test standard OCR and manual zones; full-source automatic DXGI with overlay exclusion; stable quests, changed counts and disappearing text; fast dialogue; latency p50/p95; background reconstruction; Alt+Tab/minimize 20 cycles; resize, DPI and mixed monitors; 4K HDR/VRR; NVIDIA/AMD/Intel and Windows 10/11; windowed/borderless/exclusive limitations; network loss and throttling; 60-minute session with memory and handles sampled every 5 minutes; baseline versus translating FPS; profiles and upgrade; Czech/English/Slovak UI. Verify native dependencies, full notices, source and distribution rights. Do not treat CI or SHA-256 as physical or legal clearance. Installer updater: test startup check, offline operation, cancelled/tampered installer rejection, consent before download and launch, actual update through Setup.exe, Start menu shortcut and preservation of profiles. Verify user-declined Windows warnings and reopening the application after cancellation. No silent unsigned execution or verified publisher identity. The unsigned installer is development-only.
+Fyzické herní testování není uzavřeno. U každého testu zaznamenej commit, běh CI, SHA-256 instalačního souboru, verzi Windows, GPU a ovladač, rozlišení, DPI, HDR/VRR, hru a výsledek (PROŠLO / SELHALO / BLOKOVÁNO).
 
-Legacy migration acceptance: known pixel coordinates, wrong bounds rejected with old bytes intact, backup verification, profile selection, language/style and OCR regions after conversion. Test different old monitor configurations separately; the original pixel format does not include source dimensions.
+## Herní funkce a výkon
 
-OCR point 4: compare direct BGRA OCR with BMP baseline for text and line geometry, including GDI and DXGI. Test unchanged-frame reuse and invalidation on source changes, 4K latency and allocations. TV source-driven retention requires Hide on source gone enabled and fixed timing off. Verify bounded recreation after completed reader failures; a call that never completes still stops the service rather than opening a competing reader.
+- Standardní OCR v ručních oblastech; automatické OCR z celého zdroje; DXGI s nativním vyloučením překryvu a záložní čisté GDI snímání při odmítnutí vyloučení.
+- Stabilní úkoly, změny počtů, zmizení textu, rychlé dialogy, rekonstrukce pozadí. Prověř zejména blikání při překrytí, návrat vlastního překladu do OCR a skutečné zmizení původního textu.
+- Latence p50/p95, přímé BGRA OCR proti BMP (text a geometrie řádků, GDI i DXGI), opakované použití nezměněného snímku a invalidace při změně zdroje, latence a alokace ve 4K.
+- Dvacet cyklů Alt+Tab/minimalizace; změny velikosti, DPI a různé monitory; 4K HDR/VRR; NVIDIA, AMD a Intel; Windows 10/11; okno, bezokrajové celé okno a omezení exkluzivního režimu.
+- Výpadek sítě a omezování požadavků. Hodinová relace s měřením paměti a počtu handle každých pět minut; porovnání FPS bez překladu a s překladem.
 
-TV hard-hang acceptance: the standalone TV OCR worker is a non-exported private process, with a 15-second independent watchdog. Simulate a blocked native call, verify only the OCR worker dies and the bound client reconnects while the existing MediaProjection survives, with no overlapping OCR and no stale caption. Repeat in blue/yellow and automatic zones, check API 27+ read-only shared-memory transfer and API 26 pipe fallback, worker crash/disconnect, repeated failure stop, cancellation, source changes and 4K overhead. The 30-second main watchdog remains a fail-closed backstop for failed worker restart. Console/mobile in-process OCR is unchanged.
+## Instalace, data a rozhraní
+
+- Aktualizace při spuštění, práce offline, zrušené a poškozené stažení, souhlas před stažením i spuštěním instalátoru, skutečná aktualizace přes Setup.exe.
+- Nabídka Start, zachování profilů a nastavení, odmítnutí varování Windows a znovuotevření aplikace po zrušené instalaci.
+- Převod starších pixelových profilů: známé souřadnice, odmítnutí chybných hranic beze změny původních bajtů, ověření zálohy, výběru profilu, jazyka, stylu a oblastí po převodu. Různé konfigurace monitorů testovat samostatně.
+- České, anglické a slovenské rozhraní; zkratka zastavení; skutečné stavy a oznámení.
+
+## Podmínky distribuce
+
+Ověřit skutečné nativní závislosti, kompletní oznámení, odpovídající zdroje a práva k distribuci. CI ani SHA-256 nenahrazují fyzickou nebo licenční přejímku. Bez tichého spouštění nepodepsaného kódu; ověřený podpis vydavatele zatím není k dispozici. Instalátor je testovací.
+
+Přejímka TV OCR je přesunuta do [Android backlogu](../android/common/BACKLOG.md), nikoli odstraněna.
