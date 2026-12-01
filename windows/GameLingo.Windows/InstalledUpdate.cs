@@ -4,30 +4,17 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using Microsoft.Win32;
 using GameLingo.Core;
 
 namespace GameLingo.Windows;
 
 public partial class MainWindow
 {
-    // Match the actual running binary to this user's Inno registration.
-    // Previously extracted builds may migrate to the normal installed application.
-    private static bool IsInstalledBuild()
-    {
-        try{
-            using var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\CaseyCZ.GameLingo.Windows_is1");
-            if(key?.GetValue("InstallLocation") is not string path||!Path.IsPathFullyQualified(path))return false;
-            return string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)),
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory)),StringComparison.OrdinalIgnoreCase);
-        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException){return false;}
-    }
     private Task<WindowsUpdate?> CheckWindowsUpdateAsync(WindowsUpdater updater,CancellationToken token)=>
         updater.CheckInstalledAsync(CurrentVersion(),token);
 
     private async Task DownloadInstalledUpdate(WindowsUpdater updater,WindowsUpdate update,CancellationToken token)
     {
-        if(update.NativeZip)throw new InvalidOperationException("Setup.exe update required.");
         if(MessageBox.Show(this,T("Stáhnout instalátor verze "+update.Version+"? Profily a nastavení zůstanou v uživatelském adresáři.",
             "Download setup for "+update.Version+"? Profiles and settings remain in the user data directory.",
             "Stiahnuť inštalátor verzie "+update.Version+"? Profily a nastavenia zostanú v používateľskom adresári."),

@@ -2448,24 +2448,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         for script in ("wire_mobile_update.py", "direct_tv_mode.py"):
             self.assertIn('GameLingoLanguages.ui(activity, "Zkontrolovat aktualizace")', code(TOOLS/script))
 
-    def test_windows_native_update_is_consented_and_retains_previous_on_start_failure(self):
+    def test_windows_installer_update_requires_consent_and_integrity(self):
         ui = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
-        app = code(ROOT/"windows/GameLingo.Windows/App.xaml.cs")
-        handoff = code(ROOT/"windows/GameLingo.Windows/UpdateHandoff.cs")
-        update = ui.split("private async void UpdatesClicked", 1)[1].split("private async Task ActivateUpdate", 1)[0]
-        self.assertIn("MessageBoxImage.Warning,MessageBoxResult.No", update)
-        self.assertLess(update.index("WindowsNativeUpdateStage.PrepareAsync"), update.index("await ActivateUpdate"))
-        activate = ui.split("private async Task ActivateUpdate", 1)[1].split("private void WhatsNewClicked", 1)[0]
-        self.assertIn("UseShellExecute=true", activate)
-        self.assertLess(activate.index("await handoff.WaitForReady"), activate.index("UpdateHandoff.InstallShortcut"))
-        self.assertLess(activate.index("handoff.Accept()"), activate.index("Close()"))
-        self.assertIn("handoff.Abort()", activate)
-        self.assertIn("hotkey=Native.RegisterHotKey", activate)
-        self.assertIn("window.UpdateStartupHealthy", app)
-        self.assertIn("handoff.WaitForDecision", app)
-        self.assertIn("child.HasExited", handoff)
-        self.assertIn("File.Move(temp,link,true)", handoff)
-        self.assertNotIn("Unblock-File", ui + handoff)
+        updater = code(ROOT/"windows/GameLingo.Windows/InstalledUpdate.cs")
+        core = code(ROOT/"windows/GameLingo.Core/WindowsUpdater.cs")
+        self.assertIn("await DownloadInstalledUpdate(updater,update,cts.Token)", ui)
+        self.assertIn("MessageBoxImage.Question,MessageBoxResult.No", updater)
+        self.assertIn("MessageBoxImage.Warning,MessageBoxResult.No", updater)
+        self.assertLess(updater.index("WindowsUpdater.VerifyAsync"), updater.index("Process.Start"))
+        self.assertLess(updater.index("Process.Start"), updater.index("Close();"))
+        self.assertIn("UseShellExecute=true", updater)
+        self.assertIn("Zone.Identifier", core)
+        self.assertIn("CryptographicOperations.FixedTimeEquals", core)
+        self.assertNotIn("Unblock-File", ui + updater)
 
     def test_windows_release_distributes_only_installer(self):
         pack = code(ROOT/"windows/package-native-test.ps1")
