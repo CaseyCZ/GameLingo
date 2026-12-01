@@ -2467,6 +2467,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("File.Move(temp,link,true)", handoff)
         self.assertNotIn("Unblock-File", ui + handoff)
 
+    def test_windows_overlay_exclusion_fallback_is_shared_and_verified(self):
+        overlay = code(ROOT/"windows/GameLingo.Windows/Overlay.cs")
+        native = code(ROOT/"windows/GameLingo.Windows/Native.cs")
+        manual = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
+        automatic = code(ROOT/"windows/GameLingo.Windows/AutomaticMode.cs")
+        for marker in ("AllowsTransparency=!opaqueFallback", "SetLayeredWindowAttributes", "GetWindowDisplayAffinity", "return Open(true)", "RunCaptureExclusionSmoke()", "WaitForColor", "forceFallback:fallback"):
+            self.assertIn(marker, overlay)
+        self.assertIn("SetLastError=true", native)
+        self.assertIn("Overlay.Create(p,zone.ReplaceOriginal)", manual)
+        self.assertIn("Overlay.Create(profile,profile.ReconstructBackground,true)", automatic)
+        self.assertIn("!overlay.ExcludedFromCapture", manual)
+        self.assertIn("!window.ExcludedFromCapture", automatic)
+
     def test_native_update_requires_verified_apk_and_system_installer(self):
         for path in (TOOLS/"GameLingoTVUpdater.kt",
                      ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt",

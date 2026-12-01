@@ -105,9 +105,12 @@ internal sealed class Overlay : Window
     internal static void RunOverlaySmoke()
     {
         foreach(bool automatic in new[]{false,true})
-        foreach(bool replace in new[]{false,true}){
-            var overlay=Create(new Profile(),replace,automatic);
+        foreach(bool replace in new[]{false,true})
+        foreach(bool fallback in new[]{false,true}){
+            var overlay=Create(new Profile(),replace,automatic,forceFallback:fallback);
             try{
+                if((automatic||replace||fallback)&&!overlay.ExcludedFromCapture)
+                    throw new InvalidOperationException($"Overlay exclusion unavailable: fallback={fallback}; Win32={overlay.ExclusionError}");
                 var bounds=new Rectangle(24,24,240,64);
                 if(automatic&&replace){
                     var patch=new BackgroundPatch(2,2,new byte[]{0,0,0,255,0,0,0,255,0,0,0,255,0,0,0,255},0,0xFFFFFF);
@@ -121,6 +124,75 @@ internal sealed class Overlay : Window
                 overlay.Render("",Rectangle.Empty);
                 if(overlay.panel.Visibility!=Visibility.Hidden)throw new InvalidOperationException("Overlay did not hide.");
             }finally{overlay.Close();}
+        }
+        RunCaptureExclusionSmoke();
+    }
+    // Real desktop pixels, not a RenderTargetBitmap of our own visual tree.
+    // Two colors behind the overlay verify that DXGI sees the changing source
+    // rather than the translated caption, black masking, or a stale frame.
+    private static void RunCaptureExclusionSmoke()
+    {
+        var screen=System.Windows.Forms.Screen.PrimaryScreen?.Bounds??Rectangle.Empty;
+        if(screen.Width<320||screen.Height<200)throw new InvalidOperationException("No usable display for overlay capture smoke.");
+        var bounds=new Rectangle(screen.Left+32,screen.Top+32,240,96);
+        var source=new Window{WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,Topmost=true,
+            ShowActivated=false,ShowInTaskbar=false,Width=1,Height=1};
+        var sw=System.Diagnostics.Stopwatch.StartNew();
+        var report=new System.Text.StringBuilder();
+        void Paint(System.Windows.Media.Color color){
+            source.Background=new SolidColorBrush(color);
+            source.UpdateLayout();
+            source.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Native.DwmFlush();
+        }
+        bool Matches(Bitmap frame,System.Windows.Media.Color color){
+            foreach(var point in new[]{new System.Drawing.Point(12,12),new System.Drawing.Point(frame.Width/2,frame.Height/2),new System.Drawing.Point(frame.Width-12,frame.Height-12)}){
+                var pixel=frame.GetPixel(point.X,point.Y);
+                if(Math.Abs(pixel.R-color.R)>8||Math.Abs(pixel.G-color.G)>8||Math.Abs(pixel.B-color.B)>8)return false;
+            }
+            return true;
+        }
+        void WaitForColor(DesktopGpuCapture capture,System.Windows.Media.Color color,string stage){
+            for(int attempt=0;attempt<40;attempt++){
+                source.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Native.DwmFlush();
+                using var frame=capture.Read(bounds);
+                if(frame!=null&&Matches(frame,color)){report.AppendLine("PASS "+stage);return;}
+                System.Threading.Thread.Sleep(35);
+            }
+            throw new InvalidOperationException("DXGI did not see the original pixels: "+stage);
+        }
+        try{
+            source.Show();Native.Place(source,bounds);
+            var first=System.Windows.Media.Color.FromRgb(32,192,64);
+            var second=System.Windows.Media.Color.FromRgb(48,96,224);
+            Paint(first);
+            DesktopGpuCapture capture;
+            try{capture=new DesktopGpuCapture(bounds);}
+            catch(Exception ex){
+                report.AppendLine("NOT RUN: DXGI unavailable on this test host: "+ex.GetType().Name+" "+ex.Message);
+                return;
+            }
+            using(capture){
+                WaitForColor(capture,first,"baseline");
+                foreach(bool fallback in new[]{false,true})
+                foreach(bool automatic in new[]{false,true}){
+                    var overlay=Create(new Profile(),true,automatic,forceFallback:fallback);
+                    try{
+                        if(!overlay.ExcludedFromCapture)throw new InvalidOperationException("Overlay affinity not established.");
+                        overlay.Render("Overlay smoke",bounds);overlay.UpdateLayout();
+                        overlay.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                        Paint(second);
+                        WaitForColor(capture,second,$"changing source under overlay (automatic={automatic}, fallback={fallback})");
+                        overlay.Render("",Rectangle.Empty);
+                        Paint(first);
+                        WaitForColor(capture,first,"overlay cleared");
+                    }finally{overlay.Close();}
+                }
+            }
+        }finally{
+            source.Close();report.AppendLine($"Elapsed {sw.ElapsedMilliseconds} ms");
+            System.IO.File.WriteAllText("GameLingo-Overlay-Capture.txt",report.ToString());
         }
     }
     public void RenderAutomatic(string value,Rectangle r,BackgroundPatch patch)

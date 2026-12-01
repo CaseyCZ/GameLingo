@@ -835,6 +835,7 @@ jobs:
           path: |
             GameLingo-UI*.png
             GameLingo-UI-error.txt
+            GameLingo-Overlay-Capture.txt
             native-test-smoke/*.png
             native-test-smoke/*error.txt
           if-no-files-found: warn
