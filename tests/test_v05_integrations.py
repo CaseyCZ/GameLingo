@@ -2995,7 +2995,8 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         capture = code(ROOT/"windows/GameLingo.Windows/DesktopGpuCapture.cs")
         self.assertLess(capture.index("if(knownVersion==FrameVersion)"), capture.index("context!.CopySubresourceRegion"))
         runtime = code(ROOT/"windows/GameLingo.Windows/AutomaticMode.cs")
-        self.assertIn("gpu.Read(bounds,retainedFrame==null?-1:lastVersion,out bool unchanged)", runtime)
+        self.assertIn("gpu.Read(bounds,retainedFrame==null?-1:lastVersion,out unchanged)", runtime)
+        self.assertIn("bool unchanged=false;", runtime)
         self.assertIn("retainedFrame?.Dispose();retainedFrame=null;", runtime)
 
     def test_profile_storage_blocks_corrupt_replacement(self):
