@@ -343,5 +343,67 @@
         "Aktualizácia nainštalovanej aplikácie cez overený inštalátor a zachovanie profilov a nastavení."
       ]
     }
+  },
+  "0.5.16": {
+    "cs": {
+      "common": [
+        "Úklid zdrojového kódu a dokumentace, zachování všech čtyř platforem a sjednocení názvů sestavovacích workflow do češtiny.",
+        "Vývojové vydání; fyzická přejímka na zařízení ještě není uzavřena."
+      ],
+      "ios": [
+        "Regresní ověření sestavení a kompatibility iOS."
+      ],
+      "android": [
+        "Regresní ověření Androidu po úklidu; původní zdroje, licence a kompatibilita aktualizací zachovány."
+      ],
+      "tv": [
+        "Regresní ověření Google TV po úklidu; přijímače LG a Samsung zůstávají podkladem pro budoucí vývoj."
+      ],
+      "windows": [
+        "Oprava zastavení překladu při odmítnutí vyloučení překryvu ze snímání: standardní nahrazování textu a automatický režim mohou použít čisté GDI snímání.",
+        "Záložní snímání krátce skryje překryv; plynulost a kompatibilitu s exkluzivním režimem celé obrazovky je nutné ověřit ve hrách.",
+        "Distribuce pouze prostřednictvím Setup.exe; odstranění zastaralé ZIP aktualizace. Existující profily a nastavení zůstávají oddělené od instalace."
+      ]
+    },
+    "en": {
+      "common": [
+        "Source and documentation cleanup, preserving all four platforms and standardizing build workflow names in Czech.",
+        "Development release; physical device acceptance remains open."
+      ],
+      "ios": [
+        "iOS build and compatibility regression verification."
+      ],
+      "android": [
+        "Android regression verification after cleanup; original sources, licenses and update compatibility retained."
+      ],
+      "tv": [
+        "Google TV regression verification after cleanup; LG and Samsung receivers remain available for future development."
+      ],
+      "windows": [
+        "Fix translation stopping when overlay capture exclusion is refused: standard text replacement and automatic mode can use clean GDI capture.",
+        "Fallback capture briefly hides overlays; smoothness and exclusive fullscreen compatibility still require in-game verification.",
+        "Setup.exe-only distribution; obsolete ZIP updater removed. Existing profiles and settings remain separate from the installation."
+      ]
+    },
+    "sk": {
+      "common": [
+        "Čistenie zdrojového kódu a dokumentácie, zachovanie všetkých štyroch platforiem a zjednotenie názvov zostavovacích workflow do češtiny.",
+        "Vývojové vydanie; fyzická akceptácia na zariadeniach ešte nie je uzavretá."
+      ],
+      "ios": [
+        "Regresné overenie zostavenia a kompatibility iOS."
+      ],
+      "android": [
+        "Regresné overenie Androidu po čistení; pôvodné zdroje, licencie a kompatibilita aktualizácií zachované."
+      ],
+      "tv": [
+        "Regresné overenie Google TV po čistení; prijímače LG a Samsung zostávajú podkladom pre budúci vývoj."
+      ],
+      "windows": [
+        "Oprava zastavenia prekladu pri odmietnutí vylúčenia prekrytia zo snímania: štandardné nahrádzanie textu a automatický režim môžu použiť čisté snímanie GDI.",
+        "Záložné snímanie krátko skryje prekrytie; plynulosť a kompatibilitu s exkluzívnym režimom celej obrazovky treba overiť v hrách.",
+        "Distribúcia iba prostredníctvom Setup.exe; odstránenie zastaranej aktualizácie ZIP. Existujúce profily a nastavenia zostávajú oddelené od inštalácie."
+      ]
+    }
   }
 }
