@@ -281,5 +281,67 @@
         "Obmedzenie opakovaného kopírovania obrazu a evidencia NuGet závislostí. Aktualizátor zostáva vypnutý."
       ]
     }
+  },
+  "0.5.15": {
+    "cs": {
+      "common": [
+        "Ověřený vývojový kandidát všech čtyř platforem; fyzická akceptace ještě zbývá."
+      ],
+      "ios": [
+        "Regresní ověření kompatibility a sestavení iOS."
+      ],
+      "android": [
+        "Přímé předání ověřeného APK systémovému instalátoru bez vlastní kontroly oprávnění. Zachování připravené aktualizace pro opakovaný pokus."
+      ],
+      "tv": [
+        "Aktualizace prostřednictvím systémového instalátoru jako ve SmartTube, bez opakované blokující kontroly oprávnění.",
+        "Ověřeno v emulátoru Android TV: systémové povolení, opakovaný pokus se stejným APK, instalace novější verze a zachování dat."
+      ],
+      "windows": [
+        "Nastavitelná klávesová zkratka pro zastavení překladu, kontrola konfliktů a opravy ovládání automatického režimu.",
+        "Klasický instalátor Setup.exe, ikona aplikace, nabídka Start a systémová lišta.",
+        "Aktualizace instalované aplikace přes ověřený instalátor a zachování profilů a nastavení."
+      ]
+    },
+    "en": {
+      "common": [
+        "Verified four-platform development candidate; physical acceptance remains outstanding."
+      ],
+      "ios": [
+        "iOS compatibility regression checks and build verification."
+      ],
+      "android": [
+        "Hand verified APKs directly to the system installer without an app-owned permission gate. Retain the prepared update for retry."
+      ],
+      "tv": [
+        "System installer update flow without repeated blocking permission checks, matching SmartTube's handoff.",
+        "Android TV emulator verification: system permission, retry with the same APK, newer version installation and data preservation."
+      ],
+      "windows": [
+        "Configurable stop-translation shortcut with conflict checking and automatic mode control fixes.",
+        "Conventional Setup.exe installer, application icon, Start menu and system tray.",
+        "Installed application updates through a verified installer, preserving profiles and settings."
+      ]
+    },
+    "sk": {
+      "common": [
+        "Overený vývojový kandidát všetkých štyroch platforiem; fyzická akceptácia ešte zostáva."
+      ],
+      "ios": [
+        "Regresné overenie kompatibility a zostavenia iOS."
+      ],
+      "android": [
+        "Priame odovzdanie overeného APK systémovému inštalátoru bez vlastnej kontroly oprávnenia. Zachovanie pripravenej aktualizácie na opakovaný pokus."
+      ],
+      "tv": [
+        "Aktualizácia prostredníctvom systémového inštalátora ako v SmartTube, bez opakovanej blokujúcej kontroly oprávnenia.",
+        "Overené v emulátore Android TV: systémové povolenie, opakovaný pokus s rovnakým APK, inštalácia novšej verzie a zachovanie údajov."
+      ],
+      "windows": [
+        "Nastaviteľná klávesová skratka na zastavenie prekladu, kontrola konfliktov a opravy ovládania automatického režimu.",
+        "Klasický inštalátor Setup.exe, ikona aplikácie, ponuka Štart a systémová lišta.",
+        "Aktualizácia nainštalovanej aplikácie cez overený inštalátor a zachovanie profilov a nastavení."
+      ]
+    }
   }
 }
