@@ -1,4 +1,4 @@
-# Native WPF branch: development artifact only. No installer or public release.
+# Native WPF development artifacts: compatibility ZIP and per-user Setup.exe.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = Join-Path $PSScriptRoot 'GameLingo.Windows/GameLingo.Windows.csproj'
@@ -27,7 +27,7 @@ if ($packages.Count -eq 0) { throw 'Missing resolved NuGet package inventory' }
 [ordered]@{ scope = 'Resolved NuGet packages; not a complete native/runtime SBOM'; packages = $packages } |
     ConvertTo-Json -Depth 5 | Set-Content (Join-Path $stage 'WindowsNuGetPackages.json') -Encoding utf8
 $exe = Join-Path $stage 'GameLingo.Windows.exe'
-$required = @('GameLingo.Windows.exe','GameLingo.Windows.dll','GameLingo.Core.dll','coreclr.dll','PresentationFramework.dll','GameLingoReleaseNotes.json','WindowsNuGetPackages.json','LICENSE','ATTRIBUTION.md','licenses/Translumo-Apache-2.0.txt','licenses/Vortice-MIT.txt','tessdata/LICENSE')
+$required = @('GameLingo.ico','GameLingo.Windows.exe','GameLingo.Windows.dll','GameLingo.Core.dll','coreclr.dll','PresentationFramework.dll','GameLingoReleaseNotes.json','WindowsNuGetPackages.json','LICENSE','ATTRIBUTION.md','licenses/Translumo-Apache-2.0.txt','licenses/Vortice-MIT.txt','tessdata/LICENSE')
 $required += @('eng','deu','fra','spa','ita','por') | ForEach-Object { "tessdata/$_.traineddata" }
 foreach ($item in $required) {
     if (!(Test-Path (Join-Path $stage $item) -PathType Leaf)) { throw "Missing published file: $item" }
@@ -61,7 +61,7 @@ Rozbalte CELÝ adresář GameLingo. Spusťte GameLingo.Windows.exe.
 Samostatný EXE bez okolních knihoven nestačí. .NET runtime je součástí balíčku.
 V Nastavení vyberte zdroj snímání a povolte online překlad.
 Pro automatický režim je nutný GPU a jazykový balíček Windows OCR.
-Standardní režim má záložní modely Tesseract. Zastavení: Ctrl+Alt+F8.
+Standardní režim má záložní modely Tesseract. Výchozí zkratka zastavení: Ctrl+Alt+F8 (změna v Nastavení).
 Testujte v okně nebo borderless fullscreen.
 Profily: %LOCALAPPDATA%\GameLingo\Windows\profiles.json.
 Toto je nepodepsaný vývojový balíček, nikoliv schválené veřejné vydání.
@@ -83,3 +83,6 @@ $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content ($archive+'.sha256') "$hash  GameLingo-Windows-x64-TEST.zip" -Encoding ascii
 Write-Host "Development package: $archive"
 Write-Host "SHA-256: $hash"
+
+# Compile the installer from the exact same verified stage as the ZIP.
+& (Join-Path $PSScriptRoot 'build-installer.ps1') -Stage $stage -Output $dist -Version $version -Smoke $smoke

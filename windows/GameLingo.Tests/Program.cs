@@ -4,6 +4,18 @@ using GameLingo.Core;
 
 static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 Check(new Profile().Valid,"Default profile invalid");
+Check(StopShortcut.Default.Valid&&StopShortcut.Default.NativeModifiers==0x4003&&StopShortcut.Default.Key==0x77,"Default stop shortcut regression");
+Check(!new StopShortcut(0,0x41).Valid&&!new StopShortcut(8,0x77).Valid&&!new StopShortcut(3,0x09).Valid,"Invalid shortcut accepted");
+var shortcutDir=Path.Combine(Path.GetTempPath(),"GameLingo-shortcut-"+Guid.NewGuid().ToString("N"));
+try{
+    var shortcutPath=Path.Combine(shortcutDir,"stop-shortcut.json");
+    Check(StopShortcut.Load(shortcutPath)==StopShortcut.Default,"Missing shortcut default");
+    var shortcut=new StopShortcut(6,0x4B);
+    shortcut.Save(shortcutPath);
+    Check(StopShortcut.Load(shortcutPath)==shortcut,"Shortcut persistence");
+    File.WriteAllText(shortcutPath,"invalid");
+    Check(StopShortcut.Load(shortcutPath)==StopShortcut.Default,"Corrupt shortcut fallback");
+}finally{if(Directory.Exists(shortcutDir))Directory.Delete(shortcutDir,true);}
 var ocrOptions=System.Text.Json.JsonSerializer.Deserialize<Profile>(System.Text.Json.JsonSerializer.Serialize(new Profile{PreferTesseract=true,AllowOcrFallback=false,ProtectDropout=false,ReconstructBackground=false,StabilizePlacement=false}))!;
 Check(ocrOptions.PreferTesseract&&!ocrOptions.AllowOcrFallback&&!ocrOptions.ProtectDropout&&!ocrOptions.ReconstructBackground&&!ocrOptions.StabilizePlacement,"OCR options roundtrip");
 var noDropout=new AutomaticPlacementTracker(protectDropout:false);
@@ -161,6 +173,13 @@ Check(WindowsUpdater.SelectNative(json,new Version(0,5,12))==null,"Legacy instal
 Check(WindowsUpdater.SelectNative(nativeJson,new Version(0,5,13))==null,"Same native version selected");
 Check(WindowsUpdater.SelectNative(nativeJson.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong native repository accepted");
 Check(WindowsUpdater.SelectNative(nativeJson.Replace("\"prerelease\":true","\"prerelease\":false"),new Version(0,5,12))==null,"Unexpected release channel accepted");
+var installedJson=json.Replace("\"draft\":false","\"draft\":false,\"prerelease\":true");
+Check(WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,12)) is {Valid:true,NativeZip:false},"Installer update not selected");
+Check(WindowsUpdater.SelectInstalled(nativeJson,new Version(0,5,12))==null,"Portable ZIP offered to installed app");
+Check(WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,13))==null,"Same installed version selected");
+Check(WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,14))==null,"Installed downgrade offered");
+Check(WindowsUpdater.SelectInstalled(json,new Version(0,5,12))==null,"Missing prerelease flag accepted");
+Check(WindowsUpdater.SelectInstalled(installedJson.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong installer repository accepted");
 await NativeUpdateStageChecks.Run();
 Check(WindowsUpdater.Select(json.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong repository accepted");
 Check(WindowsUpdater.Select(json.Replace("sha256:","md5:"),new Version(0,5,12))==null,"Invalid digest algorithm accepted");

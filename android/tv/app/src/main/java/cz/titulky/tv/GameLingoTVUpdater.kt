@@ -7,7 +7,6 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -234,11 +233,8 @@ object GameLingoTVUpdater {
     private fun install(a: Activity, apk: File) {
         if (!alive(a)) return
         if (busy()) { message(a, tr(a, "Nejdříve zastav překlad.")); return }
-        // Check permission before opening the system APK installer.
-        if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
-            requestInstallPermission(a, apk)
-            return
-        }
+        // Android handles unknown-source permission and installation confirmation.
+        // Do not preflight or open Settings ourselves (same handoff as SmartTube).
         confirmInstall(a, apk)
     }
 
@@ -247,11 +243,13 @@ object GameLingoTVUpdater {
     // the entire digest, package identity, newer version and installed signer.
     private fun pendingPrefs(a: Activity) = a.getSharedPreferences("gamelingo-pending-update", android.content.Context.MODE_PRIVATE)
     private const val PENDING = "verifiedApk"
+    private const val PENDING_CODE = "verifiedVersionCode"
+    private const val HANDED_OFF = "installerOpened"
     private var offering: java.lang.ref.WeakReference<Activity>? = null
 
     private fun clearPending(a: Activity, apk: File): Boolean {
         val prefs = pendingPrefs(a)
-        return prefs.getString(PENDING, null) != apk.name || prefs.edit().remove(PENDING).commit()
+        return prefs.getString(PENDING, null) != apk.name || prefs.edit().remove(PENDING).remove(PENDING_CODE).remove(HANDED_OFF).commit()
     }
 
     private fun pendingApk(a: Activity): File? {
@@ -265,7 +263,9 @@ object GameLingoTVUpdater {
                 apk.length() in 1L..MAX_APK &&
                 System.currentTimeMillis() - apk.lastModified() in 0L..86400000L
         }.getOrDefault(false)
-        if (!valid) { pendingPrefs(a).edit().remove(PENDING).commit(); return null }
+        val expectedCode = pendingPrefs(a).getLong(PENDING_CODE, 0L)
+        val alreadyInstalled = expectedCode > 0L && runCatching { code(installed(a)) >= expectedCode }.getOrDefault(false)
+        if (!valid || alreadyInstalled) { clearPending(a, apk); return null }
         return apk
     }
 
@@ -273,18 +273,17 @@ object GameLingoTVUpdater {
         val apk = pendingApk(a) ?: return false
         if (!alive(a) || busy() || working.get() || (!manual && !a.hasWindowFocus())) return true
         if (offering?.get() === a) return true
-        if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
-            if (manual) requestInstallPermission(a, apk)
-            return true
-        }
+        // After a system installer handoff, retry only on explicit manual request.
+        if (!manual && pendingPrefs(a).getBoolean(HANDED_OFF, false)) return true;
+        // OEM permission state may lag after returning from Settings. An explicit
+        // Continue hands the APK to Android, which remains the permission authority.
         offering = java.lang.ref.WeakReference(a)
         val dialog = android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert)
             .setTitle(tr(a, "Aktualizace GameLingo"))
             .setMessage(tr(a, "Pokračovat"))
             .setNegativeButton(tr(a, "Zrušit")) { _, _ -> clearPending(a, apk) }
             .setPositiveButton(tr(a, "Pokračovat")) { _, _ ->
-                if (clearPending(a, apk)) install(a, apk)
-                else message(a, tr(a, "Neznámá chyba."))
+                confirmInstall(a, apk)
             }.create()
         dialog.setOnCancelListener { clearPending(a, apk) }
         dialog.setOnDismissListener { if (offering?.get() === a) offering = null }
@@ -294,33 +293,14 @@ object GameLingoTVUpdater {
 
     /** System settings may recreate the activity or deliver permission late. */
     fun resumePending(a: Activity) {
-        if (!alive(a) || pendingApk(a) == null) return
+        if (!alive(a) || pendingApk(a) == null || pendingPrefs(a).getBoolean(HANDED_OFF, false)) return
         fun retry(remaining: Int) {
-            if (!alive(a) || pendingApk(a) == null) return
+            if (!alive(a) || pendingApk(a) == null || pendingPrefs(a).getBoolean(HANDED_OFF, false)) return
             offerPending(a)
             if (remaining > 0 && offering?.get() !== a)
                 a.window.decorView.postDelayed({ retry(remaining - 1) }, 500L)
         }
         retry(10)
-    }
-
-    private fun requestInstallPermission(a: Activity, apk: File) {
-        if (!alive(a) || busy()) return
-        android.app.AlertDialog.Builder(a, R.style.GameLingoTVAlert).setTitle(tr(a, "Povolení instalace"))
-            .setMessage(tr(a, "Povol instalaci z GameLingo v nastavení TV. Po návratu bude možné pokračovat bez dalšího stahování."))
-            .setNegativeButton(tr(a, "Zrušit")) { _, _ -> clearPending(a, apk) }
-            .setPositiveButton(tr(a, "Otevřít nastavení")) { _, _ ->
-                if (!alive(a) || busy()) return@setPositiveButton
-                if (!pendingPrefs(a).edit().putString(PENDING, apk.name).commit()) {
-                    message(a, tr(a, "Neznámá chyba."))
-                    return@setPositiveButton
-                }
-                runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.packageName))) }
-                    .onFailure {
-                        clearPending(a, apk)
-                        message(a, tr(a, "Systémové nastavení instalace nelze otevřít."))
-                    }
-            }.setOnCancelListener { clearPending(a, apk) }.show()
     }
 
     // Hand off the verified APK to the platform installer (ACTION_VIEW),
@@ -371,17 +351,21 @@ object GameLingoTVUpdater {
                 if (!foreground) return@runOnUiThread
                 if (busy()) { message(a, tr(a, "Nejdříve zastav překlad.")); return@runOnUiThread }
                 result.fold(onSuccess = { uri ->
-                    if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
-                        requestInstallPermission(a, apk)
-                    } else {
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            clipData = android.content.ClipData.newRawUri("GameLingo APK", uri)
-                        }
-                        runCatching { a.applicationContext.startActivity(intent) }
-                            .onFailure { message(a, tr(a, "Systémový instalátor nelze otevřít.")) }
+                    // Same handoff as SmartTube; Android itself decides permission and confirmation.
+                    // Do not loop back to Settings based on a possibly stale preflight result.
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        clipData = android.content.ClipData.newRawUri("GameLingo APK", uri)
                     }
+                    if (!pendingPrefs(a).edit().putBoolean(HANDED_OFF, true).commit()) {
+                        message(a, tr(a, "Neznámá chyba.")); return@runOnUiThread
+                    }
+                    runCatching { a.applicationContext.startActivity(intent) }
+                        .onFailure {
+                            pendingPrefs(a).edit().remove(HANDED_OFF).commit()
+                            message(a, tr(a, "Systémový instalátor nelze otevřít."))
+                        }
                 }, onFailure = {
                     message(a, tr(a, "Aktualizace nebyla nainstalována:") + " " + (it.message ?: ""))
                 })
@@ -464,11 +448,22 @@ object GameLingoTVUpdater {
                 }
                 apk
             }
+            // Persist only after complete SHA-256, signer, package and version verification.
+            // A verified download survives Activity recreation and permission screens.
+            val prepared = result.mapCatching { apk ->
+                require(pendingPrefs(a).edit().putString(PENDING, apk.name).putLong(PENDING_CODE, next.code)
+                    .remove(HANDED_OFF).commit()) { "Neznámá chyba." }
+                apk
+            }
             a.runOnUiThread {
                 working.set(false)
-                if (!alive(a) || cancelled.get() || !progress.isShowing) { file?.delete(); return@runOnUiThread }
+                if (!alive(a) || cancelled.get() || !progress.isShowing) {
+                    if (prepared.isFailure) file?.delete()
+                    else if (cancelled.get()) prepared.getOrNull()?.let { clearPending(a, it) }
+                    return@runOnUiThread
+                }
                 progress.dismiss()
-                result.fold(onSuccess = { apk ->
+                prepared.fold(onSuccess = { apk ->
                     install(a, apk)
                 }, onFailure = { file?.delete(); message(a, tr(a, "Aktualizace nebyla nainstalována:") + " " + updateError(a, it)) })
             }

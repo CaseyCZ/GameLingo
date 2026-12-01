@@ -2476,7 +2476,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                            "Intent.FLAG_GRANT_READ_URI_PERMISSION", "FileProvider.getUriForFile",
                            "hex(digest.digest()) == expectedHash", "signers(archive) == signers(current)",
                            "code(archive) > code(current)", "a.applicationContext.startActivity(intent)",
-                           "canRequestPackageInstalls()", "requestInstallPermission(a, apk)"):
+                           "confirmInstall(a, apk)", "Intent.FLAG_ACTIVITY_NEW_TASK"):
                 self.assertIn(marker, updater)
             for marker in ("PackageInstaller.SessionParams", "session.commit(", "GameLingoInstallReceiver"):
                 self.assertNotIn(marker, updater)
@@ -2508,24 +2508,32 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("GameLingoLanguages.translationSettingsBusy()", mobile)
         self.assertIn("Missing bundled project notice:", packaging)
 
-    def test_update_permission_preflight_and_resume_keep_verified_apk(self):
+    def test_update_system_installer_and_resume_keep_verified_apk(self):
         for path in (TOOLS/"GameLingoTVUpdater.kt",
                      ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt",
                      ROOT/"android/mobile/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt"):
             source = code(path)
-            install = source.split("private fun install(a:", 1)[1].split("private fun requestInstallPermission", 1)[0]
-            self.assertLess(install.index("canRequestPackageInstalls()"), install.index("confirmInstall(a, apk)"))
-            permission = source.split("private fun requestInstallPermission", 1)[1].split("private fun confirmInstall", 1)[0]
-            self.assertIn("ACTION_MANAGE_UNKNOWN_APP_SOURCES", permission)
-            self.assertIn('putString(PENDING, apk.name).commit()', permission)
+            install = source.split("private fun install(a:", 1)[1].split("private fun pendingPrefs", 1)[0]
+            self.assertIn("confirmInstall(a, apk)", install)
+            for forbidden in ("canRequestPackageInstalls()", "ACTION_MANAGE_UNKNOWN_APP_SOURCES", "requestInstallPermission"):
+                self.assertNotIn(forbidden, source)
             pending = source.split("private fun pendingPrefs", 1)[1].split("private fun confirmInstall", 1)[0]
             for marker in ("pendingApk", "canonicalFile.parentFile == root.canonicalFile",
                            "hashPattern.matches(hash)", "apk.lastModified()", "clearPending(a, apk)",
-                           "a.hasWindowFocus()", "canRequestPackageInstalls()", "fun resumePending"):
+                           "a.hasWindowFocus()", "HANDED_OFF", "PENDING_CODE", "fun resumePending"):
                 self.assertIn(marker, pending)
             self.assertIn('setPositiveButton(tr(a, "Pokračovat"))', pending)
-            self.assertIn("if (clearPending(a, apk)) install(a, apk)", pending)
-            self.assertNotIn("registerActivityLifecycleCallbacks", permission)
+            self.assertIn("confirmInstall(a, apk)", pending)
+            self.assertNotIn("if (clearPending(a, apk)) install(a, apk)", pending)
+            confirm = source.split("private fun confirmInstall", 1)[1].split("private fun download", 1)[0]
+            self.assertNotIn("canRequestPackageInstalls()", confirm)
+            self.assertIn("putBoolean(HANDED_OFF, true).commit()", confirm)
+            self.assertIn("remove(HANDED_OFF).commit()", confirm)
+            self.assertIn("alreadyInstalled", pending)
+            download = source.split("private fun download", 1)[1]
+            self.assertIn("putString(PENDING, apk.name).putLong(PENDING_CODE, next.code)", download)
+            self.assertLess(download.index("hex(digest.digest()) == next.hash"), download.index("putString(PENDING, apk.name)"))
+            self.assertNotIn("registerActivityLifecycleCallbacks", source)
             self.assertIn("hex(digest.digest()) == expectedHash", source)
             self.assertIn("cancelled.get()", source)
 
@@ -2542,7 +2550,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         publisher = code(ROOT/".github/workflows/publish-gamelingo-current.yml")
         for marker in ("code(archive) > code(current)", "archive.packageName == ID",
                        "signers(archive) == setOf(next.cert)", "signers(current) == setOf(next.cert)",
-                       "hex(digest.digest()) == next.hash", "canRequestPackageInstalls()",
+                       "hex(digest.digest()) == next.hash", "confirmInstall(a, apk)",
                        "Intent.ACTION_VIEW", "MAX_APK", "instanceFollowRedirects = false"):
             self.assertIn(marker, updater)
         self.assertIn("GameLingoTVUpdater.checkAtStartup", TV_HOME)
@@ -2686,7 +2694,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                       "Show real window and render comparison screenshot",
                       "Publish self-contained Windows x64 test candidate",
                       "Upload tested development package"):
-            self.assertIn("- name: " + title + "\n        if: github.event_name != 'pull_request'", windows)
+            self.assertIn("- name: " + title + "\n        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository", windows)
         self.assertIn("timeout-minutes: 220", publisher)
         self.assertIn("seq 1 360", publisher)
         self.assertIn("--jq '.status')\" = completed", publisher)

@@ -81,7 +81,9 @@ public sealed class WindowsUpdater : IDisposable
         return best;
     }
     // Only the combined published prerelease, never an Actions artifact or legacy installer.
-    public static WindowsUpdate? SelectNative(string json,Version current)
+    public static WindowsUpdate? SelectNative(string json,Version current)=>SelectCombined(json,current,true);
+    public static WindowsUpdate? SelectInstalled(string json,Version current)=>SelectCombined(json,current,false);
+    private static WindowsUpdate? SelectCombined(string json,Version current,bool nativeZip)
     {
         using var doc=JsonDocument.Parse(json);
         WindowsUpdate? best=null;
@@ -91,18 +93,21 @@ public sealed class WindowsUpdater : IDisposable
                 var tag=release.GetProperty("tag_name").GetString()??"";
                 var match=Regex.Match(tag,@"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-test-[a-f0-9]{8}-r[1-9]\d*$");
                 if(!match.Success||!Version.TryParse(string.Join(".",match.Groups[1].Value,match.Groups[2].Value,match.Groups[3].Value),out var version)||version<=current)continue;
-                var assets=release.GetProperty("assets").EnumerateArray().Where(a=>a.GetProperty("name").GetString()==WindowsUpdate.NativeAssetName).ToArray();
+                var assetName=nativeZip?WindowsUpdate.NativeAssetName:WindowsUpdate.AssetName;
+                var assets=release.GetProperty("assets").EnumerateArray().Where(a=>a.GetProperty("name").GetString()==assetName).ToArray();
                 if(assets.Length!=1)continue;
                 var asset=assets[0];
                 if(asset.GetProperty("state").GetString()!="uploaded")continue;
                 var digest=asset.GetProperty("digest").GetString()??"";
                 if(!digest.StartsWith("sha256:",StringComparison.Ordinal)||!Uri.TryCreate(asset.GetProperty("browser_download_url").GetString(),UriKind.Absolute,out var uri))continue;
-                var update=new WindowsUpdate(version,tag,uri,asset.GetProperty("size").GetInt64(),digest[7..],NativeZip:true);
+                var update=new WindowsUpdate(version,tag,uri,asset.GetProperty("size").GetInt64(),digest[7..],NativeZip:nativeZip);
                 if(update.Valid&&(best==null||update.Version>best.Version))best=update;
             }catch(KeyNotFoundException){}catch(InvalidOperationException){}catch(FormatException){}
         }
         return best;
     }
+    public async Task<WindowsUpdate?> CheckInstalledAsync(Version current,CancellationToken cancellation)=>
+        SelectInstalled(await ReadReleasesAsync(cancellation),current);
     public async Task<WindowsUpdate?> CheckNativeAsync(Version current,CancellationToken cancellation)=>
         SelectNative(await ReadReleasesAsync(cancellation),current);
     public async Task<WindowsUpdate?> CheckAsync(Version current,CancellationToken cancellation)=>

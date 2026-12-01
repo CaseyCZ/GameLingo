@@ -47,7 +47,7 @@ on:
 # Preserve the original workflow identity and versionCode run-number sequence.
 # Master pushes build affected platforms; working branches use manual dispatch after batching fixes.
 # Working/test branches are explicitly dispatched after a batch, not built on every push.
-# PRs retain read-only regression checks and Windows core tests; full native packages are restricted to pushes/dispatch.
+# Same-repository PRs may also run Windows UI and installer tests with read-only permissions. Fork PRs retain core tests; mobile builds and release remain restricted.
 concurrency:
   group: gamelingo-audit-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}', github.run_id) || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
@@ -714,8 +714,71 @@ jobs:
           retention-days: 30
 
 
+  tv_update_emulator:
+    name: Android TV · system updater emulator
+    needs: [scope, quick]
+    if: needs.scope.outputs.tv == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Prepare official Android TV emulator
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$SDK/sdkmanager" "platform-tools" "emulator" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;android-tv;x86"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          printf "%s\n" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          adb version
+          # Both avdmanager and emulator must use the same explicit AVD directory.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf '%s\n' "ANDROID_USER_HOME=$ANDROID_USER_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$SDK/avdmanager" list device
+          printf 'no\n' | "$SDK/avdmanager" create avd --force --name gamelingo-tv --device tv_1080p --package "system-images;android-34;android-tv;x86" --path "$ANDROID_AVD_HOME/gamelingo-tv.avd"
+          "$SDK/avdmanager" list avd
+          ls -la "$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/gamelingo-tv.ini"
+          test -s "$ANDROID_AVD_HOME/gamelingo-tv.avd/config.ini"
+          emulator -list-avds | grep -Fx gamelingo-tv
+          adb start-server
+          emulator -avd gamelingo-tv -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/tv-emulator.log" 2>&1 &
+          EMULATOR_PID=$!
+          if ! timeout 180 bash -c 'until adb devices | grep -q "^emulator-.*device$"; do kill -0 "$1" || exit 1; sleep 3; done' _ "$EMULATOR_PID"; then
+            cat "$RUNNER_TEMP/tv-emulator.log"
+            exit 1
+          fi
+          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell pm list features | grep -E 'android.software.leanback|android.hardware.type.television'
+      - name: Exercise actual updater code and Android installer
+        run: python3 tools/test_tv_update_emulator.py
+      - name: Save emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameLingo-TV-updater-emulator
+          path: |
+            tv-update-emulator-evidence/
+            ${{ runner.temp }}/tv-emulator.log
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Stop emulator
+        if: always()
+        run: adb emu kill || true
+
   windows_native:
-    name: Windows · native x64 test ZIP
+    name: Windows · native x64 ZIP and installer
     needs: [scope, quick]
     if: needs.scope.outputs.windows == 'true'
     runs-on: windows-latest
@@ -729,14 +792,14 @@ jobs:
         shell: pwsh
         run: dotnet run --project windows/GameLingo.Tests/GameLingo.Tests.csproj -c Release
       - name: Build standalone WPF application
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: |
           $version = (Get-Content shared/version.json | ConvertFrom-Json).version
           dotnet build windows/GameLingo.Windows/GameLingo.Windows.csproj -c Release -p:Version=$version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Show real window and render comparison screenshot
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: |
           $exe = Get-ChildItem windows/GameLingo.Windows/bin/Release -Recurse -Filter GameLingo.Windows.exe | Select-Object -First 1
@@ -749,22 +812,24 @@ jobs:
           }
           foreach ($image in @('GameLingo-UI.png','GameLingo-UI-en.png','GameLingo-UI-sk.png')) { if (!(Test-Path $image)) { throw "Screenshot missing: $image" } }
       - name: Publish self-contained Windows x64 test candidate
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: ./windows/package-native-test.ps1
       - name: Upload tested development package
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Windows-x64-TEST
           path: |
             native-test-dist/GameLingo-Windows-x64-TEST.zip
             native-test-dist/GameLingo-Windows-x64-TEST.zip.sha256
+            native-test-dist/GameLingo-Windows-x64-Setup.exe
+            native-test-dist/GameLingo-Windows-x64-Setup.exe.sha256
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
       - uses: actions/upload-artifact@v4
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: GameLingo-native-UI-evidence
           path: |
@@ -799,6 +864,8 @@ jobs:
           cd candidate
           sha256sum -c SHA256SUMS.txt
           sha256sum -c GameLingo-Windows-x64-TEST.zip.sha256
+          sha256sum -c GameLingo-Windows-x64-Setup.exe.sha256
+          test -s GameLingo-Windows-x64-Setup.exe
           python3 - <<'PY'
           import hashlib, json, os, zipfile
           with zipfile.ZipFile("GameLingo-Windows-x64-TEST.zip") as archive:
@@ -819,7 +886,7 @@ jobs:
                   assert len(data) == f["bytes"] and hashlib.sha256(data).hexdigest() == f["sha256"], name
           PY
           mv SHA256SUMS.txt SHA256SUMS-mobile.txt
-          sha256sum GameLingo-iOS-*.ipa GameLingo-Android-*.apk GameLingo-GoogleTV-*.apk GameLingo-Windows-x64-TEST.zip > SHA256SUMS.txt
+          sha256sum GameLingo-iOS-*.ipa GameLingo-Android-*.apk GameLingo-GoogleTV-*.apk GameLingo-Windows-x64-TEST.zip GameLingo-Windows-x64-Setup.exe > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: GameLingo-v${{ env.GAMELINGO_VERSION }}-dev-four-platforms

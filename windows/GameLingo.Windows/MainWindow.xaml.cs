@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private WindowsUpdate? availableUpdate;
     private bool startupChecked;
     private Forms.NotifyIcon? tray;
+    private System.Drawing.Icon? trayIcon;
     private Forms.Form? regionDialog;
     private nint hwnd;
     private bool ready, hotkey, closing, storageOk=true, refreshingZones;
@@ -60,6 +61,10 @@ public partial class MainWindow : Window
         this.updateCandidate=updateCandidate;
         diskCache=new PersistentTranslationCache(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","translation-cache.json"));
         InitializeComponent();
+        var iconPath=Path.Combine(AppContext.BaseDirectory,"GameLingo.ico");
+        Icon=System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(iconPath),System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        ShowInTaskbar=true;
+        InitializeStopShortcut();
         VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · DEV";
         RefreshCacheCaption();
         try{profiles=store.Load();}catch(Exception){profiles=[new()];storageOk=false;legacyPixels=!previewSmoke&&store.CanMigrateLegacyPixels();}
@@ -81,8 +86,10 @@ public partial class MainWindow : Window
             if(previewSmoke)return;
             hwnd=new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(hwnd).AddHook(WindowMessage);
-            hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
-            tray=new Forms.NotifyIcon{Icon=SystemIcons.Application,Text="GameLingo",Visible=true};
+            hotkey=Native.RegisterHotKey(hwnd,stopShortcutId,stopShortcut.NativeModifiers,stopShortcut.Key);
+            RefreshStopShortcutStatus();
+            trayIcon=new System.Drawing.Icon(iconPath,16,16);
+            tray=new Forms.NotifyIcon{Icon=trayIcon,Text="GameLingo",Visible=true};
             tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>{Stop();Restore();});
             var menu=new Forms.ContextMenuStrip();
             menu.Items.Add("GameLingo",null,(_,_)=>Dispatcher.Invoke(()=>{Stop();Restore();}));
@@ -90,9 +97,9 @@ public partial class MainWindow : Window
             menu.Items.Add(T("Ukončit","Exit","Ukončiť"),null,(_,_)=>Dispatcher.Invoke(Close));
             tray.ContextMenuStrip=menu;
         };
-        StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&tray!=null)Hide();};
+        // Normal minimization keeps the taskbar button; translation can still hide the window.
         Loaded+=async (_,_)=>{if(!previewSmoke&&!updateCandidate&&!startupChecked){startupChecked=true;await CheckAtStartup();}};
-        Closing+=(_,_)=>{closing=true;startupUpdate?.Cancel();updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,1);if(tray!=null){tray.Visible=false;tray.Dispose();}};
+        Closing+=(_,_)=>{closing=true;startupUpdate?.Cancel();updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,stopShortcutId);if(tray!=null){tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Dispose();}trayIcon?.Dispose();};
     }
     internal bool UpdateStartupHealthy=>IsLoaded&&IsVisible&&hotkey&&storageOk&&!closing;
     internal void CompleteUpdateStartup(){updateCandidate=false;IsEnabled=true;Activate();}
@@ -133,10 +140,54 @@ public partial class MainWindow : Window
         }
         public object ConvertBack(object value,Type type,object parameter,System.Globalization.CultureInfo culture)=>System.Windows.Data.Binding.DoNothing;
     }
+    // Test the visible control surface, not just assignments to IsChecked.
+    private void AssertInteractive(System.Windows.Controls.Control control)
+    {
+        UpdateLayout();
+        if(!control.IsVisible||!control.IsEnabled||control.ActualWidth<=0||control.ActualHeight<=0)
+            throw new InvalidOperationException("Control not interactive: "+control.Name);
+        var center=control.TranslatePoint(new System.Windows.Point(control.ActualWidth/2,control.ActualHeight/2),DesignSurface);
+        var hit=DesignSurface.InputHitTest(center) as DependencyObject;
+        if(hit==null||!(ReferenceEquals(hit,control)||control.IsAncestorOf(hit)))
+            throw new InvalidOperationException("Control hit target obstructed: "+control.Name);
+    }
+    private void SelectSmokeRadio(RadioButton radio)
+    {
+        AssertInteractive(radio);
+        var peer=new System.Windows.Automation.Peers.RadioButtonAutomationPeer(radio);
+        ((System.Windows.Automation.Provider.ISelectionItemProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem)!).Select();
+        if(radio.IsChecked!=true)throw new InvalidOperationException("Radio selection failed: "+radio.Name);
+    }
+    private void ToggleSmokeCheck(CheckBox box)
+    {
+        AssertInteractive(box);
+        bool was=box.IsChecked==true;
+        var peer=new System.Windows.Automation.Peers.CheckBoxAutomationPeer(box);
+        ((System.Windows.Automation.Provider.IToggleProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle)!).Toggle();
+        if((box.IsChecked==true)==was)throw new InvalidOperationException("Switch did not toggle: "+box.Name);
+    }
     internal void RunUiSmoke(string screenshot)
     {
         if(!IsLoaded)throw new InvalidOperationException("Window not loaded");
+        if(Icon==null||!ShowInTaskbar)throw new InvalidOperationException("Main window branding missing");
+        using(var smallIcon=new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory,"GameLingo.ico"),16,16)){
+            if(smallIcon.Width!=16||smallIcon.Height!=16)throw new InvalidOperationException("Tray icon size mismatch");
+        }
         Overlay.RunOverlaySmoke();
+        Nav3.IsChecked=true;ShowPage(3);UpdateLayout();
+        AssertInteractive(StopShortcutModifiers);AssertInteractive(StopShortcutKey);
+        StopShortcutModifiers.SelectedIndex=4;StopShortcutKey.SelectedIndex=12;
+        AssertInteractive(ApplyStopShortcut);
+        var applyPeer=new System.Windows.Automation.Peers.ButtonAutomationPeer(ApplyStopShortcut);
+        ((System.Windows.Automation.Provider.IInvokeProvider)applyPeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)!).Invoke();
+        // ButtonAutomationPeer dispatches OnClick; drain queued input before checking.
+        Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if(stopShortcut!=new StopShortcut(6,0x41)||!StopShortcutStatus.Text.Contains("Ctrl+Shift+A"))throw new InvalidOperationException("Shortcut UI not applied");
+        AssertInteractive(ResetStopShortcut);
+        var resetPeer=new System.Windows.Automation.Peers.ButtonAutomationPeer(ResetStopShortcut);
+        ((System.Windows.Automation.Provider.IInvokeProvider)resetPeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)!).Invoke();
+        Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if(stopShortcut!=StopShortcut.Default)throw new InvalidOperationException("Default shortcut not restored");
         var nav=new[]{Nav0,Nav1,Nav2,Nav3,Nav4,Nav5,Nav6,Nav7};
         var pages=new FrameworkElement[]{Page0,Page1,Page2,Page3,Page4,Page5,Page6,Page7};
         for(int i=0;i<8;i++){nav[i].IsChecked=true;UpdateLayout();if(pages.Where((p,j)=>p.Visibility!=(j==i?Visibility.Visible:Visibility.Collapsed)).Any())throw new InvalidOperationException("Navigation mismatch "+i);}
@@ -183,16 +234,30 @@ public partial class MainWindow : Window
         if(!OutputRegion.IsEnabled)throw new InvalidOperationException("Output selection not restored");
         RemoveZoneClicked(RemoveZone,new RoutedEventArgs());
         if(zones.Count!=before)throw new InvalidOperationException("Remove zone failed");
-        // Exercise real dashboard settings and keep choices across mode changes.
-        OcrModule.SelectedIndex=1;FallbackOcr.IsChecked=false;
-        AutoTile.IsChecked=true;
-        FixedDropout.IsChecked=false;FixedBackground.IsChecked=false;FixedPlacement.IsChecked=false;
+        // Exercise controls on the visible dashboard, including hit testing and UI Automation.
+        Nav0.IsChecked=true;ShowPage(0);UpdateLayout();
+        SelectSmokeRadio(AutoTile);
+        foreach(var speed in new[]{FastTile,BalancedTile,StableTile}){
+            SelectSmokeRadio(speed);
+            var expected=speed==FastTile?AutomaticOcrStability.Fast:speed==StableTile?AutomaticOcrStability.Stable:AutomaticOcrStability.Balanced;
+            if(Current().Stability!=expected)throw new InvalidOperationException("Processing speed not propagated");
+        }
+        foreach(var box in new[]{CompareSimilar,FixedDropout,FixedBackground,FixedPlacement}){
+            if(box.IsChecked!=true)ToggleSmokeCheck(box);
+            ToggleSmokeCheck(box);
+        }
+        AssertInteractive(OcrModule);
+        OcrModule.SelectedIndex=0;
+        if(FallbackOcr.IsChecked==true)ToggleSmokeCheck(FallbackOcr);
+        OcrModule.SelectedIndex=1;
+        if(FallbackOcr.IsEnabled||GpuCapture.IsEnabled||!ForegroundChoice.IsEnabled||!BackgroundChoice.IsEnabled)
+            throw new InvalidOperationException("Automatic mode dependency mismatch");
         var options=Current();
         if(!OcrModule.IsEnabled||!FixedDropout.IsEnabled||!FixedBackground.IsEnabled||!FixedPlacement.IsEnabled||
-            !options.PreferTesseract||options.AllowOcrFallback||options.ProtectDropout||options.ReconstructBackground||options.StabilizePlacement)
+            !options.PreferTesseract||options.AllowOcrFallback||options.CompareSimilarText||options.ProtectDropout||options.ReconstructBackground||options.StabilizePlacement)
             throw new InvalidOperationException("OCR settings are not connected");
-        StandardTile.IsChecked=true;
-        if(FixedDropout.IsEnabled||FixedBackground.IsEnabled||FixedPlacement.IsEnabled||OcrModule.SelectedIndex!=1)
+        SelectSmokeRadio(StandardTile);
+        if(!GpuCapture.IsEnabled||FixedDropout.IsEnabled||FixedBackground.IsEnabled||FixedPlacement.IsEnabled||OcrModule.SelectedIndex!=1)
             throw new InvalidOperationException("Mode-specific settings regression");
         ApplyProfileSettings(originalProfiles[0]);
         // No real capture or external translation in this smoke test.
@@ -204,6 +269,7 @@ public partial class MainWindow : Window
         AutoTile.IsChecked=true;
         if(TryGetRegionSource(out _,out _))throw new InvalidOperationException("Manual region command enabled in automatic mode");
         StandardTile.IsChecked=true;
+        Nav2.IsChecked=true;ShowPage(2);
         Status.Text="UI smoke";UpdateLayout();
         if(PageStatus2.Text!=Status.Text)throw new InvalidOperationException("Status hidden on secondary page");
         Options.IsEnabled=false;StopButton.IsEnabled=true;UpdateLayout();
@@ -241,13 +307,14 @@ public partial class MainWindow : Window
     }
     private nint WindowMessage(nint h,int message,nint w,nint l,ref bool handled)
     {
-        if(message==0x0312 && w==1){handled=true;Stop();Restore();}
+        if(message==0x0312 && hotkey && w==stopShortcutId){handled=true;Stop();Restore();}
         return 0;
     }
     private void Restore(){if(closing)return;Show();WindowState=WindowState.Normal;Activate();}
     private void ApplyLanguage()
     {
         ApplyShellLanguage();
+        LocalizeStopShortcut();
         RefreshSessionStatistics();
         UiLabel.Text=T("Jazyk aplikace","App language","Jazyk aplikácie");
         ProfileLabel.Text=T("Herní profily","Game profiles","Herné profily");
@@ -280,7 +347,7 @@ public partial class MainWindow : Window
         ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");UpdateButtonCaption();
         WhatsNew.Content=T("Co je nového","What’s new","Čo je nové");
         ReleasesButton.Content=T("Historie vydání","Release history","História vydaní");
-        Help.Text=T("Ctrl+Alt+F8 zastaví překlad. Používej okno nebo borderless fullscreen. Samostatné zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU.","Ctrl+Alt+F8 stops translation. Use windowed or borderless fullscreen. Separate regions must not overlap. Replacing original text requires GPU capture.","Ctrl+Alt+F8 zastaví preklad. Použi okno alebo borderless fullscreen. Samostatné zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU.");
+        RefreshStopShortcutHelp();
         RefreshZones(ZoneList.SelectedIndex);
     }
     private void UiChanged(object s,SelectionChangedEventArgs e){if(ready&&Ui.SelectedItem is string v&&v!=ui){ui=v;ApplyLanguage();Status.Text=storageOk?T("Jazyk změněn. Nastavení ulož v herním profilu.","Language changed. Save settings in the game profile.","Jazyk zmenený. Nastavenia ulož v hernom profile."):T("Poškozený soubor profilů – ukládání blokováno.","Invalid profile file – saving blocked.","Poškodený súbor profilov – ukladanie blokované.");}}
@@ -521,14 +588,14 @@ public partial class MainWindow : Window
     {
         if(previewSmoke||session!=null||updateSession!=null)return;
         bool automatic;
-        if(!hotkey){Status.Text=T("Klávesová zkratka je obsazená.","Stop hotkey unavailable.","Klávesová skratka je obsadená.");return;}
+        if(!hotkey){ShowPage(3);Nav3.IsChecked=true;Status.Text=T("Klávesová zkratka je nedostupná. Nastav jinou v Nastavení.","Stop shortcut unavailable. Choose another in Settings.","Klávesová skratka je nedostupná. Nastav inú v Nastaveniach.");return;}
         if(Consent.IsChecked!=true){Status.Text=T("Povol online překlad v Nastavení.","Allow online translation in Settings.","Povoľ online preklad v Nastaveniach.");return;}
         if(Display.SelectedItem is not CaptureSource source){Status.Text=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach.");return;}
         Profile p;
         try{
             p=Current();automatic=p.FullScreenAutomatic;
             if(source.Bounds().IsEmpty)throw new UiError(T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný."));
-            if(automatic&&!p.GpuCapture)throw new UiError(T("Automatický režim vyžaduje GPU snímání.","Automatic mode requires GPU capture.","Automatický režim vyžaduje GPU snímanie."));
+            // Automatic capture always opens DXGI itself; GpuCapture belongs to standard mode.
             if(!automatic&&!RegionLayout.Compatible(p.Zones,p.GpuCapture))throw new UiError(T("Zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU snímání.","Zones must not overlap. Replacing original text requires GPU capture.","Zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU snímanie."));
         }catch(Exception ex){Status.Text=LocalError(ex);return;}
         if(automatic&&MessageBox.Show(T("Automatický režim čte celý vybraný zdroj. Rozpoznaný text může být odeslán Googlu, Microsoftu nebo MyMemory. Nezobrazuj citlivý obsah. Pokračovat?","Automatic mode reads the entire selected source. Recognized text may be sent to Google, Microsoft or MyMemory. Do not show sensitive content. Continue?","Automatický režim číta celý vybraný zdroj. Rozpoznaný text môže byť odoslaný Googlu, Microsoftu alebo MyMemory. Nezobrazuj citlivý obsah. Pokračovať?"),"GameLingo",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -677,7 +744,7 @@ public partial class MainWindow : Window
         startupUpdate=cts;
         try{
             using var updater=new WindowsUpdater();
-            var update=await updater.CheckNativeAsync(CurrentVersion(),cts.Token);
+            var update=await CheckWindowsUpdateAsync(updater,cts.Token);
             if(closing||cts.IsCancellationRequested||startupUpdate!=cts)return;
             availableUpdate=update;UpdateButtonCaption();
             if(update!=null&&session==null&&updateSession==null&&IsVisible&&IsActive){
@@ -698,11 +765,15 @@ public partial class MainWindow : Window
         try{
             Status.Text=T("Hledám aktualizace…","Checking for updates…","Hľadám aktualizácie…");
             using var updater=new WindowsUpdater();
-            var update=await updater.CheckNativeAsync(CurrentVersion(),cts.Token);
+            var update=await CheckWindowsUpdateAsync(updater,cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             availableUpdate=update;UpdateButtonCaption();
             if(update==null){
                 Status.Text=T("Novější ověřitelná Windows verze není dostupná.","No newer verifiable Windows release available.","Novšia overiteľná verzia Windows nie je dostupná.");
+                return;
+            }
+            if(!update.NativeZip){
+                await DownloadInstalledUpdate(updater,update,cts.Token);
                 return;
             }
             if(MessageBox.Show(T("Nová verze "+update.Version+". Stáhnout a připravit vedle stávající instalace? Testovací vydání není podepsané.",
@@ -735,7 +806,7 @@ public partial class MainWindow : Window
         bool accepted=false,hadHotkey=hotkey;
         try{
             if(hotkey){
-                if(!Native.UnregisterHotKey(hwnd,1))throw new InvalidOperationException("Cannot release stop hotkey.");
+                if(!Native.UnregisterHotKey(hwnd,stopShortcutId))throw new InvalidOperationException("Cannot release stop hotkey.");
                 hotkey=false;
             }
             var exe=Path.Combine(folder,"GameLingo.Windows.exe");
@@ -764,9 +835,10 @@ public partial class MainWindow : Window
                     }catch(InvalidOperationException){}
                 }
                 for(int attempt=0;hadHotkey&&!closing&&!hotkey&&attempt<5;attempt++){
-                    hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
+                    hotkey=Native.RegisterHotKey(hwnd,stopShortcutId,stopShortcut.NativeModifiers,stopShortcut.Key);
                     if(!hotkey)await Task.Delay(150);
                 }
+                RefreshStopShortcutStatus();
             }
             child?.Dispose();
         }
