@@ -730,7 +730,7 @@ public partial class MainWindow : Window
         startupUpdate=cts;
         try{
             using var updater=new WindowsUpdater();
-            var update=await updater.CheckNativeAsync(CurrentVersion(),cts.Token);
+            var update=await CheckWindowsUpdateAsync(updater,cts.Token);
             if(closing||cts.IsCancellationRequested||startupUpdate!=cts)return;
             availableUpdate=update;UpdateButtonCaption();
             if(update!=null&&session==null&&updateSession==null&&IsVisible&&IsActive){
@@ -751,11 +751,15 @@ public partial class MainWindow : Window
         try{
             Status.Text=T("Hledám aktualizace…","Checking for updates…","Hľadám aktualizácie…");
             using var updater=new WindowsUpdater();
-            var update=await updater.CheckNativeAsync(CurrentVersion(),cts.Token);
+            var update=await CheckWindowsUpdateAsync(updater,cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             availableUpdate=update;UpdateButtonCaption();
             if(update==null){
                 Status.Text=T("Novější ověřitelná Windows verze není dostupná.","No newer verifiable Windows release available.","Novšia overiteľná verzia Windows nie je dostupná.");
+                return;
+            }
+            if(!update.NativeZip){
+                await DownloadInstalledUpdate(updater,update,cts.Token);
                 return;
             }
             if(MessageBox.Show(T("Nová verze "+update.Version+". Stáhnout a připravit vedle stávající instalace? Testovací vydání není podepsané.",

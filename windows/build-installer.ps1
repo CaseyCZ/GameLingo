@@ -21,9 +21,28 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
     if ((Test-Path $target) -or (Test-Path $key) -or (Test-Path $shortcut)) { throw 'Installer smoke requires clean runner' }
     $data = Join-Path $env:LOCALAPPDATA 'GameLingo\Windows'
     New-Item -ItemType Directory -Force $data | Out-Null
-    $marker = Join-Path $data ("installer-smoke-" + [Guid]::NewGuid().ToString('N') + '.txt')
-    Set-Content $marker 'preserve user settings' -Encoding ascii
-    $markerHash = (Get-FileHash $marker).Hash
+    # Use the actual persistent file names, only on a clean disposable runner.
+    $fixtures = [ordered]@{
+        'profiles.json' = '[{"Name":"Installer smoke","Source":"en","Target":"cs","Ui":"cs","FullScreenAutomatic":true,"CompareSimilarText":false}]'
+        'profiles.json.selected' = 'Installer smoke'
+        'stop-shortcut.json' = '{"Modifiers":6,"Key":75}'
+        'translation-cache.json' = '[]'
+    }
+    $hashes = @{}
+    foreach ($name in $fixtures.Keys) {
+        if (Test-Path (Join-Path $data $name)) { throw "Existing user data on CI runner: $name" }
+    }
+    foreach ($name in $fixtures.Keys) {
+        $path = Join-Path $data $name
+        Set-Content $path $fixtures[$name] -Encoding utf8 -NoNewline
+        $hashes[$name] = (Get-FileHash $path).Hash
+    }
+    function Assert-UserData {
+        foreach ($name in $fixtures.Keys) {
+            $path = Join-Path $data $name
+            if (!(Test-Path $path -PathType Leaf) -or (Get-FileHash $path).Hash -ne $hashes[$name]) { throw "User data changed: $name" }
+        }
+    }
     function Invoke-Setup {
         param([string]$File,[string[]]$Arguments)
         $proc = Start-Process $File -ArgumentList $Arguments -PassThru
@@ -44,7 +63,7 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
         if ($entry.DisplayVersion -ne $Version) { throw 'Wrong installed version' }
         $shell = New-Object -ComObject WScript.Shell
         if ($shell.CreateShortcut($shortcut).TargetPath -ne $exe) { throw 'Invalid Start menu target' }
-        if ((Get-FileHash $marker).Hash -ne $markerHash) { throw 'User data changed' }
+        Assert-UserData
     }
     try {
         $args = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCLOSEAPPLICATIONS','/TASKS=""',('/DIR="' + $target + '"'))
@@ -65,8 +84,8 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
         if (!(Test-Path $uninstaller -PathType Leaf) -or !([IO.Path]::GetFullPath($uninstaller).StartsWith($target+'\',[StringComparison]::OrdinalIgnoreCase))) { throw 'Invalid uninstaller path' }
         Invoke-Setup $uninstaller @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
         if ((Test-Path $key) -or (Test-Path $shortcut) -or (Test-Path $exe)) { throw 'Uninstall incomplete' }
-        if ((Get-FileHash $marker).Hash -ne $markerHash) { throw 'Uninstall changed user settings' }
-    } finally { Remove-Item $marker -ErrorAction SilentlyContinue }
+        Assert-UserData
+    } finally { foreach ($name in $fixtures.Keys) { Remove-Item (Join-Path $data $name) -ErrorAction SilentlyContinue } }
 }
 $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content ($setup+'.sha256') "$hash  GameLingo-Windows-x64-Setup.exe" -Encoding ascii

@@ -173,6 +173,13 @@ Check(WindowsUpdater.SelectNative(json,new Version(0,5,12))==null,"Legacy instal
 Check(WindowsUpdater.SelectNative(nativeJson,new Version(0,5,13))==null,"Same native version selected");
 Check(WindowsUpdater.SelectNative(nativeJson.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong native repository accepted");
 Check(WindowsUpdater.SelectNative(nativeJson.Replace("\"prerelease\":true","\"prerelease\":false"),new Version(0,5,12))==null,"Unexpected release channel accepted");
+var installedJson=json.Replace("\"draft\":false","\"draft\":false,\"prerelease\":true");
+Check(WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,12)) is {Valid:true,NativeZip:false},"Installer update not selected");
+Check(WindowsUpdater.SelectInstalled(nativeJson,new Version(0,5,12))==null,"Portable ZIP offered to installed app");
+Check(WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,13))==null,"Same installed version selected");
+Check(WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,14))==null,"Installed downgrade offered");
+Check(WindowsUpdater.SelectInstalled(json,new Version(0,5,12))==null,"Missing prerelease flag accepted");
+Check(WindowsUpdater.SelectInstalled(installedJson.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong installer repository accepted");
 await NativeUpdateStageChecks.Run();
 Check(WindowsUpdater.Select(json.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong repository accepted");
 Check(WindowsUpdater.Select(json.Replace("sha256:","md5:"),new Version(0,5,12))==null,"Invalid digest algorithm accepted");
