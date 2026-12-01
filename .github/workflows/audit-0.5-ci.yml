@@ -47,7 +47,7 @@ on:
 # Preserve the original workflow identity and versionCode run-number sequence.
 # Master pushes build affected platforms; working branches use manual dispatch after batching fixes.
 # Working/test branches are explicitly dispatched after a batch, not built on every push.
-# PRs retain read-only regression checks and Windows core tests; full native packages are restricted to pushes/dispatch.
+# Same-repository PRs may also run Windows UI and installer tests with read-only permissions. Fork PRs retain core tests; mobile builds and release remain restricted.
 concurrency:
   group: gamelingo-audit-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}', github.run_id) || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
@@ -729,14 +729,14 @@ jobs:
         shell: pwsh
         run: dotnet run --project windows/GameLingo.Tests/GameLingo.Tests.csproj -c Release
       - name: Build standalone WPF application
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: |
           $version = (Get-Content shared/version.json | ConvertFrom-Json).version
           dotnet build windows/GameLingo.Windows/GameLingo.Windows.csproj -c Release -p:Version=$version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Show real window and render comparison screenshot
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: |
           $exe = Get-ChildItem windows/GameLingo.Windows/bin/Release -Recurse -Filter GameLingo.Windows.exe | Select-Object -First 1
@@ -749,11 +749,11 @@ jobs:
           }
           foreach ($image in @('GameLingo-UI.png','GameLingo-UI-en.png','GameLingo-UI-sk.png')) { if (!(Test-Path $image)) { throw "Screenshot missing: $image" } }
       - name: Publish self-contained Windows x64 test candidate
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: ./windows/package-native-test.ps1
       - name: Upload tested development package
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: GameLingo-Windows-x64-TEST
@@ -766,7 +766,7 @@ jobs:
           retention-days: 14
           compression-level: 0
       - uses: actions/upload-artifact@v4
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: GameLingo-native-UI-evidence
           path: |

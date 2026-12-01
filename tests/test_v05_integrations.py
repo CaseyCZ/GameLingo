@@ -2686,7 +2686,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
                       "Show real window and render comparison screenshot",
                       "Publish self-contained Windows x64 test candidate",
                       "Upload tested development package"):
-            self.assertIn("- name: " + title + "\n        if: github.event_name != 'pull_request'", windows)
+            self.assertIn("- name: " + title + "\n        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository", windows)
         self.assertIn("timeout-minutes: 220", publisher)
         self.assertIn("seq 1 360", publisher)
         self.assertIn("--jq '.status')\" = completed", publisher)

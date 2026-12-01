@@ -147,7 +147,7 @@ public partial class MainWindow : Window
         if(!control.IsVisible||!control.IsEnabled||control.ActualWidth<=0||control.ActualHeight<=0)
             throw new InvalidOperationException("Control not interactive: "+control.Name);
         var center=control.TranslatePoint(new System.Windows.Point(control.ActualWidth/2,control.ActualHeight/2),DesignSurface);
-        var hit=System.Windows.Media.VisualTreeHelper.HitTest(DesignSurface,center)?.VisualHit;
+        var hit=DesignSurface.InputHitTest(center) as DependencyObject;
         if(hit==null||!(ReferenceEquals(hit,control)||control.IsAncestorOf(hit)))
             throw new InvalidOperationException("Control hit target obstructed: "+control.Name);
     }
@@ -174,6 +174,20 @@ public partial class MainWindow : Window
             if(smallIcon.Width!=16||smallIcon.Height!=16)throw new InvalidOperationException("Tray icon size mismatch");
         }
         Overlay.RunOverlaySmoke();
+        Nav3.IsChecked=true;ShowPage(3);UpdateLayout();
+        AssertInteractive(StopShortcutModifiers);AssertInteractive(StopShortcutKey);
+        StopShortcutModifiers.SelectedIndex=4;StopShortcutKey.SelectedIndex=12;
+        AssertInteractive(ApplyStopShortcut);
+        var applyPeer=new System.Windows.Automation.Peers.ButtonAutomationPeer(ApplyStopShortcut);
+        ((System.Windows.Automation.Provider.IInvokeProvider)applyPeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)!).Invoke();
+        // ButtonAutomationPeer dispatches OnClick; drain queued input before checking.
+        Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if(stopShortcut!=new StopShortcut(6,0x41)||!StopShortcutStatus.Text.Contains("Ctrl+Shift+A"))throw new InvalidOperationException("Shortcut UI not applied");
+        AssertInteractive(ResetStopShortcut);
+        var resetPeer=new System.Windows.Automation.Peers.ButtonAutomationPeer(ResetStopShortcut);
+        ((System.Windows.Automation.Provider.IInvokeProvider)resetPeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)!).Invoke();
+        Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if(stopShortcut!=StopShortcut.Default)throw new InvalidOperationException("Default shortcut not restored");
         var nav=new[]{Nav0,Nav1,Nav2,Nav3,Nav4,Nav5,Nav6,Nav7};
         var pages=new FrameworkElement[]{Page0,Page1,Page2,Page3,Page4,Page5,Page6,Page7};
         for(int i=0;i<8;i++){nav[i].IsChecked=true;UpdateLayout();if(pages.Where((p,j)=>p.Visibility!=(j==i?Visibility.Visible:Visibility.Collapsed)).Any())throw new InvalidOperationException("Navigation mismatch "+i);}
