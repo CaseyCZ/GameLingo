@@ -12,7 +12,7 @@ namespace GameLingo.Windows;
 public partial class MainWindow
 {
     // Match the actual running binary to this user's Inno registration.
-    // Portable builds continue to use the old two-phase ZIP handoff.
+    // Previously extracted builds may migrate to the normal installed application.
     private static bool IsInstalledBuild()
     {
         try{
@@ -23,11 +23,11 @@ public partial class MainWindow
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException){return false;}
     }
     private Task<WindowsUpdate?> CheckWindowsUpdateAsync(WindowsUpdater updater,CancellationToken token)=>
-        IsInstalledBuild()?updater.CheckInstalledAsync(CurrentVersion(),token):updater.CheckNativeAsync(CurrentVersion(),token);
+        updater.CheckInstalledAsync(CurrentVersion(),token);
 
     private async Task DownloadInstalledUpdate(WindowsUpdater updater,WindowsUpdate update,CancellationToken token)
     {
-        if(update.NativeZip||!IsInstalledBuild())throw new InvalidOperationException("Installer update requires registered installation.");
+        if(update.NativeZip)throw new InvalidOperationException("Setup.exe update required.");
         if(MessageBox.Show(this,T("Stáhnout instalátor verze "+update.Version+"? Profily a nastavení zůstanou v uživatelském adresáři.",
             "Download setup for "+update.Version+"? Profiles and settings remain in the user data directory.",
             "Stiahnuť inštalátor verzie "+update.Version+"? Profily a nastavenia zostanú v používateľskom adresári."),

@@ -778,7 +778,7 @@ jobs:
         run: adb emu kill || true
 
   windows_native:
-    name: Windows · native x64 ZIP and installer
+    name: Windows · native x64 installer
     needs: [scope, quick]
     if: needs.scope.outputs.windows == 'true'
     runs-on: windows-latest
@@ -819,10 +819,9 @@ jobs:
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
-          name: GameLingo-Windows-x64-TEST
+          name: GameLingo-Windows-x64-Setup
           path: |
-            native-test-dist/GameLingo-Windows-x64-TEST.zip
-            native-test-dist/GameLingo-Windows-x64-TEST.zip.sha256
+            native-test-dist/WindowsInstallerProvenance.json
             native-test-dist/GameLingo-Windows-x64-Setup.exe
             native-test-dist/GameLingo-Windows-x64-Setup.exe.sha256
           if-no-files-found: error
@@ -857,37 +856,33 @@ jobs:
           path: candidate
       - uses: actions/download-artifact@v4
         with:
-          name: GameLingo-Windows-x64-TEST
+          name: GameLingo-Windows-x64-Setup
           path: candidate
       - name: Verify four packages and Windows source provenance
         run: |
           set -euo pipefail
           cd candidate
           sha256sum -c SHA256SUMS.txt
-          sha256sum -c GameLingo-Windows-x64-TEST.zip.sha256
           sha256sum -c GameLingo-Windows-x64-Setup.exe.sha256
           test -s GameLingo-Windows-x64-Setup.exe
           python3 - <<'PY'
-          import hashlib, json, os, zipfile
-          with zipfile.ZipFile("GameLingo-Windows-x64-TEST.zip") as archive:
-              root = "GameLingo/"
-              names = archive.namelist()
-              assert len(names) == len(set(names))
-              p = json.loads(archive.read(root + "WindowsNativeProvenance.json"))
-              assert p["commit"] == os.environ["GITHUB_SHA"]
-              assert str(p["run"]) == os.environ["GITHUB_RUN_ID"]
-              assert p["version"] == os.environ["GAMELINGO_VERSION"]
-              assert p["architecture"] == "win-x64" and p["selfContained"] is True and p["developmentOnly"] is True
-              listed = {root + f["path"]: f for f in p["files"]}
-              assert len(listed) == len(p["files"])
-              assert set(listed) == {n for n in names if not n.endswith("/")} - {root + "WindowsNativeProvenance.json"}
-              assert root + "GameLingo.Windows.exe" in listed
-              for name, f in listed.items():
-                  data = archive.read(name)
-                  assert len(data) == f["bytes"] and hashlib.sha256(data).hexdigest() == f["sha256"], name
+          import hashlib, json, os, pathlib, re
+          p = json.loads(pathlib.Path("WindowsInstallerProvenance.json").read_text(encoding="utf-8-sig"))
+          assert p["commit"] == os.environ["GITHUB_SHA"]
+          assert str(p["run"]) == os.environ["GITHUB_RUN_ID"]
+          assert p["version"] == os.environ["GAMELINGO_VERSION"]
+          assert p["architecture"] == "win-x64" and p["selfContained"] is True and p["developmentOnly"] is True
+          assert p["installer"] == "GameLingo-Windows-x64-Setup.exe"
+          assert re.fullmatch(r"[a-f0-9]{64}", p["payloadInventorySha256"])
+          setup = pathlib.Path(p["installer"])
+          assert setup.stat().st_size == p["bytes"]
+          with setup.open("rb") as f:
+              assert f.read(2) == b"MZ"
+              f.seek(0)
+              assert hashlib.file_digest(f, "sha256").hexdigest() == p["sha256"]
           PY
           mv SHA256SUMS.txt SHA256SUMS-mobile.txt
-          sha256sum GameLingo-iOS-*.ipa GameLingo-Android-*.apk GameLingo-GoogleTV-*.apk GameLingo-Windows-x64-TEST.zip GameLingo-Windows-x64-Setup.exe > SHA256SUMS.txt
+          sha256sum GameLingo-iOS-*.ipa GameLingo-Android-*.apk GameLingo-GoogleTV-*.apk GameLingo-Windows-x64-Setup.exe > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: GameLingo-v${{ env.GAMELINGO_VERSION }}-dev-four-platforms

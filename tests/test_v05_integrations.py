@@ -2467,6 +2467,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("File.Move(temp,link,true)", handoff)
         self.assertNotIn("Unblock-File", ui + handoff)
 
+    def test_windows_release_distributes_only_installer(self):
+        pack = code(ROOT/"windows/package-native-test.ps1")
+        ci = code(ROOT/".github/workflows/audit-0.5-ci.yml")
+        release = code(ROOT/".github/workflows/publish-gamelingo-current.yml")
+        updater = code(ROOT/"windows/GameLingo.Windows/InstalledUpdate.cs")
+        for source in (pack, ci, release):
+            self.assertNotIn("GameLingo-Windows-x64-TEST.zip", source)
+            self.assertIn("GameLingo-Windows-x64-Setup.exe", source)
+        self.assertIn("WindowsInstallerProvenance.json", pack)
+        self.assertIn("WindowsInstallerProvenance.json", ci)
+        self.assertIn("updater.CheckInstalledAsync(CurrentVersion(),token)", updater)
+        self.assertNotIn("CheckNativeAsync", updater)
+
     def test_windows_overlay_exclusion_fallback_is_shared_and_verified(self):
         overlay = code(ROOT/"windows/GameLingo.Windows/Overlay.cs")
         native = code(ROOT/"windows/GameLingo.Windows/Native.cs")
