@@ -162,28 +162,17 @@ var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(instal
 string tag="v0.5.13-test-1234abcd-r123";
 string url="https://github.com/CaseyCZ/GameLingo/releases/download/"+tag+"/"+WindowsUpdate.AssetName;
 string json=System.Text.Json.JsonSerializer.Serialize(new[]{new{draft=false,tag_name=tag,assets=new[]{new{name=WindowsUpdate.AssetName,state="uploaded",digest="sha256:"+hash,browser_download_url=url,size=installer.Length}}}});
-var update=WindowsUpdater.Select(json,new Version(0,5,12));
-Check(update is {Valid:true},"Valid new release not selected");
-Check(WindowsUpdater.Select(json,new Version(0,5,13))==null,"Same version selected");
-Check(WindowsUpdater.Select(json,new Version(0,5,14))==null,"Downgrade selected");
-var nativeJson=json.Replace(WindowsUpdate.AssetName,WindowsUpdate.NativeAssetName).Replace("\"draft\":false","\"draft\":false,\"prerelease\":true");
-var nativeUpdate=WindowsUpdater.SelectNative(nativeJson,new Version(0,5,12));
-Check(nativeUpdate is {Valid:true,NativeZip:true},"Native ZIP not selected");
-Check(WindowsUpdater.SelectNative(json,new Version(0,5,12))==null,"Legacy installer selected by native updater");
-Check(WindowsUpdater.SelectNative(nativeJson,new Version(0,5,13))==null,"Same native version selected");
-Check(WindowsUpdater.SelectNative(nativeJson.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong native repository accepted");
-Check(WindowsUpdater.SelectNative(nativeJson.Replace("\"prerelease\":true","\"prerelease\":false"),new Version(0,5,12))==null,"Unexpected release channel accepted");
 var installedJson=json.Replace("\"draft\":false","\"draft\":false,\"prerelease\":true");
-Check(WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,12)) is {Valid:true,NativeZip:false},"Installer update not selected");
-Check(WindowsUpdater.SelectInstalled(nativeJson,new Version(0,5,12))==null,"Portable ZIP offered to installed app");
+var update=WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,12));
+Check(update is {Valid:true},"Installer update not selected");
+Check(WindowsUpdater.SelectInstalled(installedJson.Replace(WindowsUpdate.AssetName,"GameLingo-Windows-x64-TEST.zip"),new Version(0,5,12))==null,"Obsolete ZIP offered to installed app");
 Check(WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,13))==null,"Same installed version selected");
 Check(WindowsUpdater.SelectInstalled(installedJson,new Version(0,5,14))==null,"Installed downgrade offered");
 Check(WindowsUpdater.SelectInstalled(json,new Version(0,5,12))==null,"Missing prerelease flag accepted");
+Check(WindowsUpdater.SelectInstalled(installedJson.Replace("\"prerelease\":true","\"prerelease\":false"),new Version(0,5,12))==null,"Unexpected release channel accepted");
 Check(WindowsUpdater.SelectInstalled(installedJson.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong installer repository accepted");
-await NativeUpdateStageChecks.Run();
-Check(WindowsUpdater.Select(json.Replace("CaseyCZ/GameLingo","attacker/GameLingo"),new Version(0,5,12))==null,"Wrong repository accepted");
-Check(WindowsUpdater.Select(json.Replace("sha256:","md5:"),new Version(0,5,12))==null,"Invalid digest algorithm accepted");
-Check(WindowsUpdater.Select(json.Replace("\"draft\":false","\"draft\":true"),new Version(0,5,12))==null,"Draft accepted");
+Check(WindowsUpdater.SelectInstalled(installedJson.Replace("sha256:","md5:"),new Version(0,5,12))==null,"Invalid digest algorithm accepted");
+Check(WindowsUpdater.SelectInstalled(installedJson.Replace("\"draft\":false","\"draft\":true"),new Version(0,5,12))==null,"Draft accepted");
 Check(!WindowsUpdater.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com.attacker.invalid/file")),"Untrusted redirect accepted");
 Check(!WindowsUpdater.AllowedRedirect(new Uri("http://release-assets.githubusercontent.com/file")),"Insecure redirect accepted");
 Check(WindowsUpdater.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com/file?token=test")),"GitHub CDN rejected");
@@ -383,19 +372,6 @@ try{
     try{profileStore.Save([game]);throw new Exception("Corrupt profile overwritten");}catch(System.Text.Json.JsonException){}
     Check(File.ReadAllText(Path.Combine(profileFolder,"profiles.json"))=="not json","Corrupt original not preserved");
 }finally{if(Directory.Exists(profileFolder))Directory.Delete(profileFolder,true);}
-string WindowsRelease(long run,bool isTest=true,bool draft=false,bool pre=true,string version="0.5.13"){
-    string windowsTag="windows-v"+version+(isTest?"-test-r":"-stable-r")+run;
-    return System.Text.Json.JsonSerializer.Serialize(new[]{new{draft,prerelease=pre,tag_name=windowsTag,assets=new[]{new{name=WindowsUpdate.AssetName,state="uploaded",digest="sha256:"+hash,browser_download_url="https://github.com/CaseyCZ/GameLingo/releases/download/"+windowsTag+"/"+WindowsUpdate.AssetName,size=installer.Length}}}});
-}
-Check(WindowsUpdater.SelectWindows(WindowsRelease(101),new Version(0,5,13),100,true)?.RunId==101,"Same-version Windows build update rejected");
-Check(WindowsUpdater.SelectWindows(WindowsRelease(100),new Version(0,5,13),100,true)==null,"Current build offered again");
-Check(WindowsUpdater.SelectWindows(WindowsRelease(101),new Version(0,5,13),100,false)==null,"Test channel leaked into stable");
-Check(WindowsUpdater.SelectWindows(WindowsRelease(101,false,false,false),new Version(0,5,13),100,false)?.IsTest==false,"Stable Windows build rejected");
-Check(WindowsUpdater.SelectWindows(WindowsRelease(101,false),new Version(0,5,13),100,false)==null,"Mismatched prerelease metadata accepted");
-Check(WindowsUpdater.SelectWindows(WindowsRelease(101,true,true),new Version(0,5,13),100,true)==null,"Windows draft accepted");
-Check(WindowsUpdater.SelectWindows(json,new Version(0,5,12),0,true)==null,"Shared release leaked into Windows channel");
-Check(WindowsUpdater.SelectWindows(WindowsRelease(101,version:"0.5.12"),new Version(0,5,13),100,true)==null,"Windows semantic downgrade accepted");
-Check(WindowsUpdater.SelectWindows(WindowsRelease(99,version:"0.5.14"),new Version(0,5,13),100,true)==null,"Older Windows build offered");
 // Deterministic long-session simulation: no sleeping, real capture, or FPS claim.
 var sessionTracker=new AutomaticPlacementTracker();
 var sessionBook=new AutomaticTranslationBook(true);

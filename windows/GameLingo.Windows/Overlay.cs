@@ -1,5 +1,8 @@
 using System;
 using System.Drawing;
+using System.Linq;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -15,6 +18,8 @@ internal sealed class Overlay : Window
     private Rectangle lastBounds;
     private BackgroundPatch? lastPatch;
     public bool ExcludedFromCapture {get;private set;}
+    public int ExclusionError {get;private set;}
+    private const uint ExcludeAffinity=0x11;
     public Overlay(Profile profile,bool replaceOriginal,bool automatic=false)
     {
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize; AllowsTransparency=true;
@@ -35,8 +40,45 @@ internal sealed class Overlay : Window
         {
             var hwnd=new WindowInteropHelper(this).Handle;
             Native.SetWindowLongPtr(hwnd,-20,Native.GetWindowLongPtr(hwnd,-20)|0x20|0x80|0x08000000);
-            ExcludedFromCapture=Native.SetWindowDisplayAffinity(hwnd,0x11)&&Native.GetWindowDisplayAffinity(hwnd,out uint affinity)&&affinity==0x11;
+            // Affinity is attempted again after Show, when the HWND is composed.
+            ConfigureExclusion();
         };
+    }
+    internal static Overlay Create(Profile profile,bool replaceOriginal,bool automatic=false)
+    {
+        var window=new Overlay(profile,replaceOriginal,automatic){Width=1,Height=1};
+        try{window.Show();window.UpdateLayout();window.ConfigureExclusion();return window;}
+        catch{window.Close();throw;}
+    }
+    private void ConfigureExclusion()
+    {
+        var hwnd=new WindowInteropHelper(this).Handle;
+        ExcludedFromCapture=false;ExclusionError=0;
+        if(!Native.SetWindowDisplayAffinity(hwnd,ExcludeAffinity)){ExclusionError=Marshal.GetLastWin32Error();return;}
+        if(!Native.GetWindowDisplayAffinity(hwnd,out uint affinity)){ExclusionError=Marshal.GetLastWin32Error();return;}
+        ExcludedFromCapture=affinity==ExcludeAffinity;
+    }
+    // Called on the UI thread, only for the fallback capture path. Hide real
+    // intersecting HWNDs, synchronize DWM, copy fresh desktop pixels, restore
+    // the same captions and bounds before doing OCR on the worker thread.
+    internal static Bitmap CaptureClean(IEnumerable<Overlay> windows,Rectangle bounds)
+    {
+        var hidden=new List<Overlay>();
+        try{
+            foreach(var window in windows){
+                if(!window.IsVisible||window.panel.Visibility!=Visibility.Visible||!window.lastBounds.IntersectsWith(bounds))continue;
+                hidden.Add(window);
+                window.Hide();
+                if(Native.IsWindowVisible(new WindowInteropHelper(window).Handle))
+                    throw new InvalidOperationException("Overlay could not be hidden for capture.");
+            }
+            if(hidden.Count>0)Marshal.ThrowExceptionForHR(Native.DwmFlush());
+            return Capture.ReadGdi(bounds);
+        }finally{
+            foreach(var window in hidden){
+                window.Show();Native.Place(window,window.lastBounds);
+            }
+        }
     }
     // Real WPF regression test: instantiate every overlay variant, attach it to
     // a native window, exercise render and hide, and close it on the UI thread.
@@ -44,9 +86,8 @@ internal sealed class Overlay : Window
     {
         foreach(bool automatic in new[]{false,true})
         foreach(bool replace in new[]{false,true}){
-            var overlay=new Overlay(new Profile(),replace,automatic){Width=1,Height=1};
+            var overlay=Create(new Profile(),replace,automatic);
             try{
-                overlay.Show();
                 var bounds=new Rectangle(24,24,240,64);
                 if(automatic&&replace){
                     var patch=new BackgroundPatch(2,2,new byte[]{0,0,0,255,0,0,0,255,0,0,0,255,0,0,0,255},0,0xFFFFFF);
@@ -61,6 +102,59 @@ internal sealed class Overlay : Window
                 if(overlay.panel.Visibility!=Visibility.Hidden)throw new InvalidOperationException("Overlay did not hide.");
             }finally{overlay.Close();}
         }
+        RunCaptureFallbackSmoke();
+    }
+    private static void RunCaptureFallbackSmoke()
+    {
+        var screen=System.Windows.Forms.Screen.PrimaryScreen?.Bounds??Rectangle.Empty;
+        if(screen.Width<320||screen.Height<200)throw new InvalidOperationException("No usable display for overlay capture smoke.");
+        var bounds=new Rectangle(screen.Left+32,screen.Top+32,240,96);
+        var source=new Window{WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,Topmost=true,
+            ShowActivated=false,ShowInTaskbar=false,Width=1,Height=1};
+        var report=new System.Text.StringBuilder();
+        void Paint(System.Windows.Media.Color color){
+            source.Background=new SolidColorBrush(color);
+            source.UpdateLayout();source.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Marshal.ThrowExceptionForHR(Native.DwmFlush());
+        }
+        bool Matches(Bitmap frame,System.Windows.Media.Color color){
+            foreach(var point in new[]{new System.Drawing.Point(12,12),new System.Drawing.Point(frame.Width/2,frame.Height/2),new System.Drawing.Point(frame.Width-12,frame.Height-12)}){
+                var pixel=frame.GetPixel(point.X,point.Y);
+                if(Math.Abs(pixel.R-color.R)>8||Math.Abs(pixel.G-color.G)>8||Math.Abs(pixel.B-color.B)>8)return false;
+            }
+            return true;
+        }
+        void WaitForColor(Func<Bitmap> read,System.Windows.Media.Color color,string stage){
+            for(int attempt=0;attempt<20;attempt++){
+                source.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Marshal.ThrowExceptionForHR(Native.DwmFlush());
+                using var frame=read();
+                if(Matches(frame,color)){report.AppendLine("PASS "+stage);return;}
+                System.Threading.Thread.Sleep(35);
+            }
+            throw new InvalidOperationException("Capture did not see original pixels: "+stage);
+        }
+        try{
+            source.Show();Native.Place(source,bounds);
+            var first=System.Windows.Media.Color.FromRgb(32,192,64);
+            var second=System.Windows.Media.Color.FromRgb(48,96,224);
+            Paint(first);WaitForColor(()=>Capture.ReadGdi(bounds),first,"baseline");
+            foreach(bool automatic in new[]{false,true}){
+                var overlay=Create(new Profile(),true,automatic);
+                try{
+                    // Force the fallback regardless of affinity support on the runner.
+                    Native.SetWindowDisplayAffinity(new WindowInteropHelper(overlay).Handle,0);
+                    overlay.ExcludedFromCapture=false;
+                    overlay.Render("Overlay smoke",bounds);overlay.UpdateLayout();
+                    Paint(second);
+                    WaitForColor(()=>CaptureClean(new[]{overlay},bounds),second,$"hidden overlay fresh capture (automatic={automatic})");
+                    if(!overlay.IsVisible||!Native.IsWindowVisible(new WindowInteropHelper(overlay).Handle)||overlay.panel.Visibility!=Visibility.Visible)
+                        throw new InvalidOperationException("Overlay not restored after fallback capture.");
+                    overlay.Render("",Rectangle.Empty);
+                    Paint(first);WaitForColor(()=>Capture.ReadGdi(bounds),first,"overlay cleared");
+                }finally{overlay.Close();}
+            }
+        }finally{source.Close();System.IO.File.WriteAllText("GameLingo-Overlay-Capture.txt",report.ToString());}
     }
     public void RenderAutomatic(string value,Rectangle r,BackgroundPatch patch)
     {

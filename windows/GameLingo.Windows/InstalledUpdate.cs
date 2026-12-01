@@ -4,30 +4,17 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using Microsoft.Win32;
 using GameLingo.Core;
 
 namespace GameLingo.Windows;
 
 public partial class MainWindow
 {
-    // Match the actual running binary to this user's Inno registration.
-    // Portable builds continue to use the old two-phase ZIP handoff.
-    private static bool IsInstalledBuild()
-    {
-        try{
-            using var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\CaseyCZ.GameLingo.Windows_is1");
-            if(key?.GetValue("InstallLocation") is not string path||!Path.IsPathFullyQualified(path))return false;
-            return string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)),
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory)),StringComparison.OrdinalIgnoreCase);
-        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException){return false;}
-    }
     private Task<WindowsUpdate?> CheckWindowsUpdateAsync(WindowsUpdater updater,CancellationToken token)=>
-        IsInstalledBuild()?updater.CheckInstalledAsync(CurrentVersion(),token):updater.CheckNativeAsync(CurrentVersion(),token);
+        updater.CheckInstalledAsync(CurrentVersion(),token);
 
     private async Task DownloadInstalledUpdate(WindowsUpdater updater,WindowsUpdate update,CancellationToken token)
     {
-        if(update.NativeZip||!IsInstalledBuild())throw new InvalidOperationException("Installer update requires registered installation.");
         if(MessageBox.Show(this,T("Stáhnout instalátor verze "+update.Version+"? Profily a nastavení zůstanou v uživatelském adresáři.",
             "Download setup for "+update.Version+"? Profiles and settings remain in the user data directory.",
             "Stiahnuť inštalátor verzie "+update.Version+"? Profily a nastavenia zostanú v používateľskom adresári."),

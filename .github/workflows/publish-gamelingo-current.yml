@@ -109,10 +109,10 @@ jobs:
           test "$(gh api "repos/$REPO/branches/Master" --jq .commit.sha)" = "$SOURCE"
           mkdir -p release
           gh run download "$RUN" -R "$REPO" -n "GameLingo-v${GAMELINGO_VERSION}-dev-four-platforms" -D release
-          files=(GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk GameLingo-Windows-x64-TEST.zip GameLingo-Windows-x64-Setup.exe SHA256SUMS.txt)
+          files=(GameLingo-iOS-v${GAMELINGO_VERSION}-dev-unsigned.ipa GameLingo-Android-v${GAMELINGO_VERSION}-dev-TEST.apk GameLingo-GoogleTV-v${GAMELINGO_VERSION}-dev-TEST.apk GameLingo-Windows-x64-Setup.exe SHA256SUMS.txt)
           for name in "${files[@]}"; do test -s "release/$name"; done
           (cd release && sha256sum --strict -c SHA256SUMS.txt)
-          for name in "${files[@]:0:4}"; do
+          for name in "${files[@]:0:3}"; do
             unzip -t "release/$name" >/dev/null
             (cd release && grep -Fx "$(sha256sum "$name")" SHA256SUMS.txt)
           done
@@ -125,7 +125,7 @@ jobs:
           # GameLingo ${GAMELINGO_VERSION} TEST
           Překlad herních titulků a textů v reálném čase.
 
-          - iOS (IPA k vlastnímu podepsání), Android a Google TV (APK), Windows (nepodepsaný x64 Setup.exe pro běžnou instalaci, kompatibilní ZIP pro stávající aktualizační mechanismus).
+          - iOS (IPA k vlastnímu podepsání), Android a Google TV (APK), Windows (nepodepsaný x64 Setup.exe pro běžnou instalaci).
           - Aktualizace v aplikaci, nastavitelné OCR oblasti, profily a slovníky.
           - Testovací vydání; fyzické a licenční ověření není dokončeno. Používej důvěryhodnou domácí síť. Spárovaný přenos obsahu titulků používá AES-GCM; volitelný starší režim přijímače není šifrovaný.
 
