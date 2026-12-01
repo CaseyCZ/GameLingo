@@ -92,8 +92,7 @@ def main():
         src = app / "src/main"
         code = src / "java/cz/caseycz/gamelingo"
         code.mkdir(parents=True)
-        for f in ("gradlew", "gradlew.bat"):
-            shutil.copy(ROOT / "vendor/playcaption" / f, project / f)
+        shutil.copy(ROOT / "vendor/playcaption/gradlew", project / "gradlew")
         shutil.copytree(ROOT / "vendor/playcaption/gradle", project / "gradle")
         wrapper = project / "gradle/wrapper/gradle-wrapper.properties"
         wrapper.write_text("distributionBase=GRADLE_USER_HOME\ndistributionPath=wrapper/dists\n"
@@ -195,7 +194,8 @@ class UpdateFixtureActivity : Activity() {
         for path, data in [("cache/gamelingo-updates/" + name, payload),
                            ("shared_prefs/gamelingo-pending-update.xml", prefs),
                            ("files/keep-profile.txt", b"fixture-profile-unchanged")]:
-            adb("shell", "run-as", PKG, "tee", path, data=data)
+            adb("shell", "-T", "run-as", PKG, "tee", path, data=data)
+        assert adb("exec-out", "run-as", PKG, "cat", "cache/gamelingo-updates/" + name) == payload
         # Permission denied: Android, not GameLingo, must show the system permission UI.
         shell("cmd", "appops", "set", "--user", "0", PKG, "REQUEST_INSTALL_PACKAGES", "deny")
         shell("am", "start", "-W", "-n", ACTIVITY)
