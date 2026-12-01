@@ -4,6 +4,18 @@ using GameLingo.Core;
 
 static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 Check(new Profile().Valid,"Default profile invalid");
+Check(StopShortcut.Default.Valid&&StopShortcut.Default.NativeModifiers==0x4003&&StopShortcut.Default.Key==0x77,"Default stop shortcut regression");
+Check(!new StopShortcut(0,0x41).Valid&&!new StopShortcut(8,0x77).Valid&&!new StopShortcut(3,0x09).Valid,"Invalid shortcut accepted");
+var shortcutDir=Path.Combine(Path.GetTempPath(),"GameLingo-shortcut-"+Guid.NewGuid().ToString("N"));
+try{
+    var shortcutPath=Path.Combine(shortcutDir,"stop-shortcut.json");
+    Check(StopShortcut.Load(shortcutPath)==StopShortcut.Default,"Missing shortcut default");
+    var shortcut=new StopShortcut(6,0x4B);
+    shortcut.Save(shortcutPath);
+    Check(StopShortcut.Load(shortcutPath)==shortcut,"Shortcut persistence");
+    File.WriteAllText(shortcutPath,"invalid");
+    Check(StopShortcut.Load(shortcutPath)==StopShortcut.Default,"Corrupt shortcut fallback");
+}finally{if(Directory.Exists(shortcutDir))Directory.Delete(shortcutDir,true);}
 var ocrOptions=System.Text.Json.JsonSerializer.Deserialize<Profile>(System.Text.Json.JsonSerializer.Serialize(new Profile{PreferTesseract=true,AllowOcrFallback=false,ProtectDropout=false,ReconstructBackground=false,StabilizePlacement=false}))!;
 Check(ocrOptions.PreferTesseract&&!ocrOptions.AllowOcrFallback&&!ocrOptions.ProtectDropout&&!ocrOptions.ReconstructBackground&&!ocrOptions.StabilizePlacement,"OCR options roundtrip");
 var noDropout=new AutomaticPlacementTracker(protectDropout:false);

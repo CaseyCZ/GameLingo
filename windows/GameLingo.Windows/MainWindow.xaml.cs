@@ -60,6 +60,7 @@ public partial class MainWindow : Window
         this.updateCandidate=updateCandidate;
         diskCache=new PersistentTranslationCache(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","translation-cache.json"));
         InitializeComponent();
+        InitializeStopShortcut();
         VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · DEV";
         RefreshCacheCaption();
         try{profiles=store.Load();}catch(Exception){profiles=[new()];storageOk=false;legacyPixels=!previewSmoke&&store.CanMigrateLegacyPixels();}
@@ -81,7 +82,8 @@ public partial class MainWindow : Window
             if(previewSmoke)return;
             hwnd=new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(hwnd).AddHook(WindowMessage);
-            hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
+            hotkey=Native.RegisterHotKey(hwnd,stopShortcutId,stopShortcut.NativeModifiers,stopShortcut.Key);
+            RefreshStopShortcutStatus();
             tray=new Forms.NotifyIcon{Icon=SystemIcons.Application,Text="GameLingo",Visible=true};
             tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>{Stop();Restore();});
             var menu=new Forms.ContextMenuStrip();
@@ -92,7 +94,7 @@ public partial class MainWindow : Window
         };
         StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&tray!=null)Hide();};
         Loaded+=async (_,_)=>{if(!previewSmoke&&!updateCandidate&&!startupChecked){startupChecked=true;await CheckAtStartup();}};
-        Closing+=(_,_)=>{closing=true;startupUpdate?.Cancel();updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,1);if(tray!=null){tray.Visible=false;tray.Dispose();}};
+        Closing+=(_,_)=>{closing=true;startupUpdate?.Cancel();updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,stopShortcutId);if(tray!=null){tray.Visible=false;tray.Dispose();}};
     }
     internal bool UpdateStartupHealthy=>IsLoaded&&IsVisible&&hotkey&&storageOk&&!closing;
     internal void CompleteUpdateStartup(){updateCandidate=false;IsEnabled=true;Activate();}
@@ -241,13 +243,14 @@ public partial class MainWindow : Window
     }
     private nint WindowMessage(nint h,int message,nint w,nint l,ref bool handled)
     {
-        if(message==0x0312 && w==1){handled=true;Stop();Restore();}
+        if(message==0x0312 && hotkey && w==stopShortcutId){handled=true;Stop();Restore();}
         return 0;
     }
     private void Restore(){if(closing)return;Show();WindowState=WindowState.Normal;Activate();}
     private void ApplyLanguage()
     {
         ApplyShellLanguage();
+        LocalizeStopShortcut();
         RefreshSessionStatistics();
         UiLabel.Text=T("Jazyk aplikace","App language","Jazyk aplikácie");
         ProfileLabel.Text=T("Herní profily","Game profiles","Herné profily");
@@ -280,7 +283,7 @@ public partial class MainWindow : Window
         ClearCache.Content=T("Vymazat cache","Clear cache","Vymazať cache");UpdateButtonCaption();
         WhatsNew.Content=T("Co je nového","What’s new","Čo je nové");
         ReleasesButton.Content=T("Historie vydání","Release history","História vydaní");
-        Help.Text=T("Ctrl+Alt+F8 zastaví překlad. Používej okno nebo borderless fullscreen. Samostatné zóny se nesmí překrývat. Nahrazení originálu vyžaduje GPU.","Ctrl+Alt+F8 stops translation. Use windowed or borderless fullscreen. Separate regions must not overlap. Replacing original text requires GPU capture.","Ctrl+Alt+F8 zastaví preklad. Použi okno alebo borderless fullscreen. Samostatné zóny sa nesmú prekrývať. Nahradenie originálu vyžaduje GPU.");
+        RefreshStopShortcutHelp();
         RefreshZones(ZoneList.SelectedIndex);
     }
     private void UiChanged(object s,SelectionChangedEventArgs e){if(ready&&Ui.SelectedItem is string v&&v!=ui){ui=v;ApplyLanguage();Status.Text=storageOk?T("Jazyk změněn. Nastavení ulož v herním profilu.","Language changed. Save settings in the game profile.","Jazyk zmenený. Nastavenia ulož v hernom profile."):T("Poškozený soubor profilů – ukládání blokováno.","Invalid profile file – saving blocked.","Poškodený súbor profilov – ukladanie blokované.");}}
@@ -521,7 +524,7 @@ public partial class MainWindow : Window
     {
         if(previewSmoke||session!=null||updateSession!=null)return;
         bool automatic;
-        if(!hotkey){Status.Text=T("Klávesová zkratka je obsazená.","Stop hotkey unavailable.","Klávesová skratka je obsadená.");return;}
+        if(!hotkey){ShowPage(3);Nav3.IsChecked=true;Status.Text=T("Klávesová zkratka je nedostupná. Nastav jinou v Nastavení.","Stop shortcut unavailable. Choose another in Settings.","Klávesová skratka je nedostupná. Nastav inú v Nastaveniach.");return;}
         if(Consent.IsChecked!=true){Status.Text=T("Povol online překlad v Nastavení.","Allow online translation in Settings.","Povoľ online preklad v Nastaveniach.");return;}
         if(Display.SelectedItem is not CaptureSource source){Status.Text=T("Vyber zdroj obrazu v Nastavení.","Choose a capture source in Settings.","Vyber zdroj obrazu v Nastaveniach.");return;}
         Profile p;
@@ -735,7 +738,7 @@ public partial class MainWindow : Window
         bool accepted=false,hadHotkey=hotkey;
         try{
             if(hotkey){
-                if(!Native.UnregisterHotKey(hwnd,1))throw new InvalidOperationException("Cannot release stop hotkey.");
+                if(!Native.UnregisterHotKey(hwnd,stopShortcutId))throw new InvalidOperationException("Cannot release stop hotkey.");
                 hotkey=false;
             }
             var exe=Path.Combine(folder,"GameLingo.Windows.exe");
@@ -764,9 +767,10 @@ public partial class MainWindow : Window
                     }catch(InvalidOperationException){}
                 }
                 for(int attempt=0;hadHotkey&&!closing&&!hotkey&&attempt<5;attempt++){
-                    hotkey=Native.RegisterHotKey(hwnd,1,0x4003,0x77);
+                    hotkey=Native.RegisterHotKey(hwnd,stopShortcutId,stopShortcut.NativeModifiers,stopShortcut.Key);
                     if(!hotkey)await Task.Delay(150);
                 }
+                RefreshStopShortcutStatus();
             }
             child?.Dispose();
         }
