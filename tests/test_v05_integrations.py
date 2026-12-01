@@ -2508,7 +2508,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         self.assertIn("GameLingoLanguages.translationSettingsBusy()", mobile)
         self.assertIn("Missing bundled project notice:", packaging)
 
-    def test_update_permission_preflight_and_resume_keep_verified_apk(self):
+    def test_update_system_installer_and_resume_keep_verified_apk(self):
         for path in (TOOLS/"GameLingoTVUpdater.kt",
                      ROOT/"android/tv/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt",
                      ROOT/"android/mobile/app/src/main/java/cz/titulky/tv/GameLingoTVUpdater.kt"):
@@ -2517,7 +2517,6 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             self.assertIn("confirmInstall(a, apk)", install)
             for forbidden in ("canRequestPackageInstalls()", "ACTION_MANAGE_UNKNOWN_APP_SOURCES", "requestInstallPermission"):
                 self.assertNotIn(forbidden, source)
-            self.assertIn('putString(PENDING, apk.name).commit()', permission)
             pending = source.split("private fun pendingPrefs", 1)[1].split("private fun confirmInstall", 1)[0]
             for marker in ("pendingApk", "canonicalFile.parentFile == root.canonicalFile",
                            "hashPattern.matches(hash)", "apk.lastModified()", "clearPending(a, apk)",
@@ -2534,7 +2533,7 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             download = source.split("private fun download", 1)[1]
             self.assertIn("putString(PENDING, apk.name).putLong(PENDING_CODE, next.code)", download)
             self.assertLess(download.index("hex(digest.digest()) == next.hash"), download.index("putString(PENDING, apk.name)"))
-            self.assertNotIn("registerActivityLifecycleCallbacks", permission)
+            self.assertNotIn("registerActivityLifecycleCallbacks", source)
             self.assertIn("hex(digest.digest()) == expectedHash", source)
             self.assertIn("cancelled.get()", source)
 
