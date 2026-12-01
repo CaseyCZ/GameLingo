@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private WindowsUpdate? availableUpdate;
     private bool startupChecked;
     private Forms.NotifyIcon? tray;
+    private System.Drawing.Icon? trayIcon;
     private Forms.Form? regionDialog;
     private nint hwnd;
     private bool ready, hotkey, closing, storageOk=true, refreshingZones;
@@ -60,6 +61,9 @@ public partial class MainWindow : Window
         this.updateCandidate=updateCandidate;
         diskCache=new PersistentTranslationCache(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GameLingo","Windows","translation-cache.json"));
         InitializeComponent();
+        var iconPath=Path.Combine(AppContext.BaseDirectory,"GameLingo.ico");
+        Icon=System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(iconPath),System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        ShowInTaskbar=true;
         InitializeStopShortcut();
         VersionLabel.Text="DEV · v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+" · DEV";
         RefreshCacheCaption();
@@ -84,7 +88,8 @@ public partial class MainWindow : Window
             HwndSource.FromHwnd(hwnd).AddHook(WindowMessage);
             hotkey=Native.RegisterHotKey(hwnd,stopShortcutId,stopShortcut.NativeModifiers,stopShortcut.Key);
             RefreshStopShortcutStatus();
-            tray=new Forms.NotifyIcon{Icon=SystemIcons.Application,Text="GameLingo",Visible=true};
+            trayIcon=new System.Drawing.Icon(iconPath,16,16);
+            tray=new Forms.NotifyIcon{Icon=trayIcon,Text="GameLingo",Visible=true};
             tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>{Stop();Restore();});
             var menu=new Forms.ContextMenuStrip();
             menu.Items.Add("GameLingo",null,(_,_)=>Dispatcher.Invoke(()=>{Stop();Restore();}));
@@ -92,9 +97,9 @@ public partial class MainWindow : Window
             menu.Items.Add(T("Ukončit","Exit","Ukončiť"),null,(_,_)=>Dispatcher.Invoke(Close));
             tray.ContextMenuStrip=menu;
         };
-        StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&tray!=null)Hide();};
+        // Normal minimization keeps the taskbar button; translation can still hide the window.
         Loaded+=async (_,_)=>{if(!previewSmoke&&!updateCandidate&&!startupChecked){startupChecked=true;await CheckAtStartup();}};
-        Closing+=(_,_)=>{closing=true;startupUpdate?.Cancel();updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,stopShortcutId);if(tray!=null){tray.Visible=false;tray.Dispose();}};
+        Closing+=(_,_)=>{closing=true;startupUpdate?.Cancel();updateSession?.Cancel();Stop();if(hotkey)Native.UnregisterHotKey(hwnd,stopShortcutId);if(tray!=null){tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Dispose();}trayIcon?.Dispose();};
     }
     internal bool UpdateStartupHealthy=>IsLoaded&&IsVisible&&hotkey&&storageOk&&!closing;
     internal void CompleteUpdateStartup(){updateCandidate=false;IsEnabled=true;Activate();}
@@ -164,6 +169,10 @@ public partial class MainWindow : Window
     internal void RunUiSmoke(string screenshot)
     {
         if(!IsLoaded)throw new InvalidOperationException("Window not loaded");
+        if(Icon==null||!ShowInTaskbar)throw new InvalidOperationException("Main window branding missing");
+        using(var smallIcon=new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory,"GameLingo.ico"),16,16)){
+            if(smallIcon.Width!=16||smallIcon.Height!=16)throw new InvalidOperationException("Tray icon size mismatch");
+        }
         Overlay.RunOverlaySmoke();
         var nav=new[]{Nav0,Nav1,Nav2,Nav3,Nav4,Nav5,Nav6,Nav7};
         var pages=new FrameworkElement[]{Page0,Page1,Page2,Page3,Page4,Page5,Page6,Page7};

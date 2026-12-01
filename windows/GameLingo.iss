@@ -26,6 +26,7 @@ UninstallDisplayIcon={app}\GameLingo.Windows.exe
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=GameLingo-Windows-x64-Setup
+SetupIconFile={#StageDir}\GameLingo.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -48,8 +49,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\GameLingo"; Filename: "{app}\GameLingo.Windows.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\GameLingo"; Filename: "{app}\GameLingo.Windows.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{userprograms}\GameLingo"; Filename: "{app}\GameLingo.Windows.exe"; WorkingDir: "{app}"; IconFilename: "{app}\GameLingo.Windows.exe"
+Name: "{userdesktop}\GameLingo"; Filename: "{app}\GameLingo.Windows.exe"; WorkingDir: "{app}"; IconFilename: "{app}\GameLingo.Windows.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\GameLingo.Windows.exe"; Description: "{cm:LaunchProgram,GameLingo}"; Flags: nowait postinstall skipifsilent

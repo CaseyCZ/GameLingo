@@ -27,7 +27,7 @@ if ($packages.Count -eq 0) { throw 'Missing resolved NuGet package inventory' }
 [ordered]@{ scope = 'Resolved NuGet packages; not a complete native/runtime SBOM'; packages = $packages } |
     ConvertTo-Json -Depth 5 | Set-Content (Join-Path $stage 'WindowsNuGetPackages.json') -Encoding utf8
 $exe = Join-Path $stage 'GameLingo.Windows.exe'
-$required = @('GameLingo.Windows.exe','GameLingo.Windows.dll','GameLingo.Core.dll','coreclr.dll','PresentationFramework.dll','GameLingoReleaseNotes.json','WindowsNuGetPackages.json','LICENSE','ATTRIBUTION.md','licenses/Translumo-Apache-2.0.txt','licenses/Vortice-MIT.txt','tessdata/LICENSE')
+$required = @('GameLingo.ico','GameLingo.Windows.exe','GameLingo.Windows.dll','GameLingo.Core.dll','coreclr.dll','PresentationFramework.dll','GameLingoReleaseNotes.json','WindowsNuGetPackages.json','LICENSE','ATTRIBUTION.md','licenses/Translumo-Apache-2.0.txt','licenses/Vortice-MIT.txt','tessdata/LICENSE')
 $required += @('eng','deu','fra','spa','ita','por') | ForEach-Object { "tessdata/$_.traineddata" }
 foreach ($item in $required) {
     if (!(Test-Path (Join-Path $stage $item) -PathType Leaf)) { throw "Missing published file: $item" }

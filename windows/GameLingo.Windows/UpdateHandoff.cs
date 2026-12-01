@@ -77,6 +77,7 @@ internal sealed class UpdateHandoff : IDisposable
             dynamic entry=shortcut;
             entry.TargetPath=exe;
             entry.WorkingDirectory=Path.GetDirectoryName(exe)!;
+            entry.IconLocation=exe+",0";
             entry.Description="GameLingo native test build";
             entry.Save();
             if(!File.Exists(temp))throw new IOException("Update shortcut not written.");
