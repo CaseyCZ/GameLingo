@@ -148,17 +148,17 @@ internal sealed class Capture : IDisposable
         }
         return TextPlacement.Select(result,screen);
     }
-    public string? Read(Rectangle rect,bool automatic)
+    public string? Read(Rectangle rect,bool automatic,Func<Rectangle,Bitmap>? cleanCapture=null)
     {
         if(rect.Width<4||rect.Height<4||rect.Width>7680||rect.Height>4320)return "";
         var key=(rect,automatic);
         var known=gpuMemo.TryGetValue(key,out var saved)?saved.Version:-1;
         bool unchanged=false;
-        using var bitmap=gpu!=null?gpu.Read(rect,known,out unchanged):ReadGdi(rect);
+        using var bitmap=cleanCapture!=null?cleanCapture(rect):gpu!=null?gpu.Read(rect,known,out unchanged):ReadGdi(rect);
         if(unchanged)return saved.Text;
         if(bitmap==null){gpuMemo.Remove(key);return null;}
         string Remember(string text){
-            if(gpu!=null){
+            if(gpu!=null&&cleanCapture==null){
                 if(gpuMemo.Count>=10&&!gpuMemo.ContainsKey(key))gpuMemo.Clear();
                 gpuMemo[key]=(gpu.FrameVersion,text);
             }
@@ -270,7 +270,7 @@ internal sealed class Capture : IDisposable
         }while(lines.Count<100&&iter.Next(PageIteratorLevel.TextLine));
         return lines;
     }
-    private static Bitmap ReadGdi(Rectangle rect)
+    internal static Bitmap ReadGdi(Rectangle rect)
     {
         var bitmap=new Bitmap(rect.Width,rect.Height,PixelFormat.Format24bppRgb);
         try{using var graphics=Graphics.FromImage(bitmap);graphics.CopyFromScreen(rect.Location,System.Drawing.Point.Empty,rect.Size,CopyPixelOperation.SourceCopy);return bitmap;}

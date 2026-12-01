@@ -608,7 +608,7 @@ public partial class MainWindow : Window
         var cts=new CancellationTokenSource();session=cts;
         Options.IsEnabled=false;StartButton.IsEnabled=false;StopButton.IsEnabled=true;ClearCache.IsEnabled=false;
         try{
-            if(!automatic)foreach(var zone in p.Zones){var overlay=Overlay.Create(p,zone.ReplaceOriginal);overlays.Add(overlay);if(zone.ReplaceOriginal&&!overlay.ExcludedFromCapture)throw new UiError(T("Windows nedokáže vyloučit překryv ze snímání. Použij samostatný výstup.","Windows cannot exclude the overlay from capture. Use separate output.","Windows nedokáže vylúčiť prekrytie zo snímania. Použi samostatný výstup.")+" (Win32 "+overlay.ExclusionError+")");}
+            if(!automatic)foreach(var zone in p.Zones)overlays.Add(Overlay.Create(p,zone.ReplaceOriginal));
             Hide();
             await Task.Delay(200,cts.Token);
             if(automatic)await Task.Run(()=>RunAutomatic(source,p,p.Stability,p.CompareSimilarText,cts.Token),cts.Token);
@@ -624,7 +624,11 @@ public partial class MainWindow : Window
     }
     private async Task Run(CaptureSource source,Profile profile,CancellationToken token)
     {
-        using var capture=new Capture(profile.Source,source.Bounds(),profile.GpuCapture,profile.PreferTesseract,profile.AllowOcrFallback);
+        // A separate output never overlaps an OCR crop (RegionLayout.Compatible).
+        // If replacement cannot be excluded natively, capture clean GDI pixels.
+        bool cleanFallback=Dispatcher.Invoke(()=>profile.Zones.Any(z=>z.ReplaceOriginal)&&overlays.Any(o=>!o.ExcludedFromCapture));
+        using var capture=new Capture(profile.Source,source.Bounds(),profile.GpuCapture&&!cleanFallback,profile.PreferTesseract,profile.AllowOcrFallback);
+        Func<Rectangle,Bitmap>? clean=cleanFallback?r=>Dispatcher.Invoke(()=>Overlay.CaptureClean(overlays,r)):null;
         using var translator=new FallbackTranslator(profile.Cache&&profile.PersistentCache?diskCache:null);
         Dispatcher.Invoke(()=>{CaptureState.Text=capture.Backend.Split('·')[0].Trim();OcrState.Text=capture.Backend.Contains("Windows OCR")?"Windows OCR":"Tesseract";TranslationState.Text=T("Spuštěno","Running","Spustené");Status.Text=T("Snímání: ","Capture: ","Snímanie: ")+capture.Backend;if(tray!=null)tray.Text="GameLingo · "+capture.Backend;});
         var states=profile.Zones.Select(_=>new ZoneState()).ToArray();
@@ -669,7 +673,7 @@ public partial class MainWindow : Window
                 if(!Forms.SystemInformation.VirtualScreen.Contains(rect))throw new UiError(T("Zdroj snímání není dostupný.","Capture source unavailable.","Zdroj snímania nie je dostupný."));
                 diagnosticOcrCalls++;
                 var priorBackend=capture.Backend;
-                string? raw=capture.Read(rect,profile.Automatic);
+                string? raw=capture.Read(rect,profile.Automatic,clean);
                 token.ThrowIfCancellationRequested();
                 if(priorBackend!=capture.Backend)Dispatcher.Invoke(()=>{OcrState.Text=capture.Backend.Split('·')[1].Trim();Status.Text=capture.Backend;});
                 if(raw==null||!SourceValid(bounds)){
@@ -692,7 +696,7 @@ public partial class MainWindow : Window
                         if(pendingEpoch==epoch&&states[z].Matches(candidate,pendingRevision)&&Stopwatch.GetElapsedTime(requestedAt)<=FallbackTranslator.RequestBudget+TimeSpan.FromSeconds(1)&&SourceValid(bounds)){
                             // Recheck the exact OCR crop after the request, not just a stale observation.
                             diagnosticOcrCalls++;
-                            var confirmed=capture.Read(Native.Pixels(bounds,profile.Zones[z].Input),profile.Automatic);
+                            var confirmed=capture.Read(Native.Pixels(bounds,profile.Zones[z].Input),profile.Automatic,clean);
                             if(confirmed!=null&&SourceValid(bounds)){
                                 diagnosticObservations++;
                                 states[z].Observe(confirmed,profile.Automatic);

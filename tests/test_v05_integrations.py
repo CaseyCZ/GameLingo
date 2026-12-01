@@ -2472,13 +2472,17 @@ class GameLingoIntegrationContracts(unittest.TestCase):
         native = code(ROOT/"windows/GameLingo.Windows/Native.cs")
         manual = code(ROOT/"windows/GameLingo.Windows/MainWindow.xaml.cs")
         automatic = code(ROOT/"windows/GameLingo.Windows/AutomaticMode.cs")
-        for marker in ("AllowsTransparency=!opaqueFallback", "SetLayeredWindowAttributes", "GetWindowDisplayAffinity", "return Open(true)", "RunCaptureExclusionSmoke()", "WaitForColor", "forceFallback:fallback"):
+        capture = code(ROOT/"windows/GameLingo.Windows/Capture.cs")
+        for marker in ("GetWindowDisplayAffinity", "CaptureClean", "window.Hide()", "Native.DwmFlush()", "return Capture.ReadGdi(bounds)", "finally", "window.Show()", "RunCaptureFallbackSmoke()", "WaitForColor"):
             self.assertIn(marker, overlay)
         self.assertIn("SetLastError=true", native)
         self.assertIn("Overlay.Create(p,zone.ReplaceOriginal)", manual)
         self.assertIn("Overlay.Create(profile,profile.ReconstructBackground,true)", automatic)
-        self.assertIn("!overlay.ExcludedFromCapture", manual)
-        self.assertIn("!window.ExcludedFromCapture", automatic)
+        self.assertIn("Overlay.CaptureClean(overlays,r)", manual)
+        self.assertIn("Overlay.CaptureClean(overlays,bounds)", automatic)
+        self.assertIn("cleanFallback||lastVersion!=gpu.FrameVersion", automatic)
+        self.assertIn("cleanCapture!=null?cleanCapture(rect)", capture)
+        self.assertIn("!string.Equals(line.Text,v.Key.Text", automatic)
 
     def test_native_update_requires_verified_apk_and_system_installer(self):
         for path in (TOOLS/"GameLingoTVUpdater.kt",

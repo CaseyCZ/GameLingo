@@ -69,6 +69,7 @@ public partial class MainWindow
         Bitmap? retainedFrame=null;
         IReadOnlyList<PositionedText> priorStable=Array.Empty<PositionedText>();
         var visible=new Dictionary<PositionedText,(Overlay Window,string Value)>(ReferenceEqualityComparer.Instance);
+        bool cleanFallback=false;
         Task<string>? pending=null;
         PositionedText? requested=null;
         Rectangle previous=Rectangle.Empty;
@@ -99,7 +100,17 @@ public partial class MainWindow
                     await Task.Delay(250,token);continue;
                 }
                 if(bounds!=previous){Reset();previous=bounds;}
-                var nextFrame=gpu.Read(bounds,retainedFrame==null?-1:lastVersion,out bool unchanged);
+                // Once any HWND cannot be excluded, stay on the clean snapshot
+                // path for this session; never reuse an old DXGI frame containing it.
+                bool needsClean=Dispatcher.Invoke(()=>overlays.Any(o=>!o.ExcludedFromCapture));
+                if(needsClean&&!cleanFallback){
+                    cleanFallback=true;
+                    retainedFrame?.Dispose();retainedFrame=null;frameMemo.Clear();
+                    Dispatcher.Invoke(()=>CaptureState.Text="GDI · "+T("čistý snímek","clean capture","čistá snímka"));
+                }
+                bool unchanged=false;
+                var nextFrame=cleanFallback?Dispatcher.Invoke(()=>Overlay.CaptureClean(overlays,bounds)):
+                    gpu.Read(bounds,retainedFrame==null?-1:lastVersion,out unchanged);
                 if(!unchanged){
                     retainedFrame?.Dispose();retainedFrame=nextFrame;
                 }
@@ -109,7 +120,7 @@ public partial class MainWindow
                     Reset();await Task.Delay(250,token);continue;
                 }
                 var screen=ScreenBounds(bounds);frames++;
-                if(lastVersion!=gpu.FrameVersion){fingerprint=Capture.Fingerprint(frame);lastVersion=gpu.FrameVersion;}
+                if(cleanFallback||lastVersion!=gpu.FrameVersion){fingerprint=Capture.Fingerprint(frame);lastVersion=gpu.FrameVersion;}
                 if(!frameMemo.TryGet(screen,fingerprint,out var detected)){
                     long ocrStart=clock.ElapsedMilliseconds;
                     diagnosticOcrCalls++;
@@ -170,7 +181,7 @@ public partial class MainWindow
                         if(!visible.TryGetValue(entry.Key,out var existing)){
                             var window=Overlay.Create(profile,profile.ReconstructBackground,true);
                             overlays.Add(window);
-                            if(!window.ExcludedFromCapture){window.Close();overlays.Remove(window);throw new UiError(T("Windows nedokáže vyloučit automatický překryv ze snímání.","Windows cannot exclude automatic overlay from capture.","Windows nedokáže vylúčiť automatický prekryv zo snímania.")+" (Win32 "+window.ExclusionError+")");}
+                            if(!window.ExcludedFromCapture)Trace.WriteLine($"Overlay affinity unavailable ({window.ExclusionError}); clean capture next frame.");
                             existing=(window,entry.Value.Value);visible[entry.Key]=existing;
                         }
                         if(entry.Value.Patch is { } patch)existing.Window.RenderAutomatic(entry.Value.Value,PixelBounds(entry.Value.Bounds),patch);
