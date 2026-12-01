@@ -57,13 +57,16 @@ def wait_node(predicate, name, seconds=45):
     raise AssertionError("UI not reached: " + name)
 
 def click(predicate, name):
-    node = wait_node(predicate, name)
+    node = wait_node(lambda n: predicate(n) and n.get("clickable") == "true" and n.get("enabled") == "true", name)
+    if node.get("focused") == "true":
+        shell("input", "keyevent", "KEYCODE_DPAD_CENTER")
+        return
     nums = [int(x) for x in re.findall(r"\d+", node["bounds"])]
     x1, y1, x2, y2 = nums
     shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
 
 def text_button(value):
-    return lambda n: n.get("package") == PKG and n.get("text", "").casefold() == value.casefold()
+    return lambda n: n.get("package") == PKG and n.get("class") == "android.widget.Button" and n.get("text", "").casefold() == value.casefold()
 
 def installer_node(n):
     p = n.get("package", "")
