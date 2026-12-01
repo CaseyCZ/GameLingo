@@ -715,7 +715,7 @@ jobs:
 
 
   windows_native:
-    name: Windows · native x64 test ZIP
+    name: Windows · native x64 ZIP and installer
     needs: [scope, quick]
     if: needs.scope.outputs.windows == 'true'
     runs-on: windows-latest
@@ -760,6 +760,8 @@ jobs:
           path: |
             native-test-dist/GameLingo-Windows-x64-TEST.zip
             native-test-dist/GameLingo-Windows-x64-TEST.zip.sha256
+            native-test-dist/GameLingo-Windows-x64-Setup.exe
+            native-test-dist/GameLingo-Windows-x64-Setup.exe.sha256
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
@@ -799,6 +801,8 @@ jobs:
           cd candidate
           sha256sum -c SHA256SUMS.txt
           sha256sum -c GameLingo-Windows-x64-TEST.zip.sha256
+          sha256sum -c GameLingo-Windows-x64-Setup.exe.sha256
+          test -s GameLingo-Windows-x64-Setup.exe
           python3 - <<'PY'
           import hashlib, json, os, zipfile
           with zipfile.ZipFile("GameLingo-Windows-x64-TEST.zip") as archive:
@@ -819,7 +823,7 @@ jobs:
                   assert len(data) == f["bytes"] and hashlib.sha256(data).hexdigest() == f["sha256"], name
           PY
           mv SHA256SUMS.txt SHA256SUMS-mobile.txt
-          sha256sum GameLingo-iOS-*.ipa GameLingo-Android-*.apk GameLingo-GoogleTV-*.apk GameLingo-Windows-x64-TEST.zip > SHA256SUMS.txt
+          sha256sum GameLingo-iOS-*.ipa GameLingo-Android-*.apk GameLingo-GoogleTV-*.apk GameLingo-Windows-x64-TEST.zip GameLingo-Windows-x64-Setup.exe > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: GameLingo-v${{ env.GAMELINGO_VERSION }}-dev-four-platforms
