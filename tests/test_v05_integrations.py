@@ -2521,10 +2521,19 @@ class GameLingoIntegrationContracts(unittest.TestCase):
             pending = source.split("private fun pendingPrefs", 1)[1].split("private fun confirmInstall", 1)[0]
             for marker in ("pendingApk", "canonicalFile.parentFile == root.canonicalFile",
                            "hashPattern.matches(hash)", "apk.lastModified()", "clearPending(a, apk)",
-                           "a.hasWindowFocus()", "canRequestPackageInstalls()", "fun resumePending"):
+                           "a.hasWindowFocus()", "HANDED_OFF", "PENDING_CODE", "fun resumePending"):
                 self.assertIn(marker, pending)
             self.assertIn('setPositiveButton(tr(a, "Pokračovat"))', pending)
-            self.assertIn("if (clearPending(a, apk)) install(a, apk)", pending)
+            self.assertIn("confirmInstall(a, apk)", pending)
+            self.assertNotIn("if (clearPending(a, apk)) install(a, apk)", pending)
+            confirm = source.split("private fun confirmInstall", 1)[1].split("private fun download", 1)[0]
+            self.assertNotIn("canRequestPackageInstalls()", confirm)
+            self.assertIn("putBoolean(HANDED_OFF, true).commit()", confirm)
+            self.assertIn("remove(HANDED_OFF).commit()", confirm)
+            self.assertIn("alreadyInstalled", pending)
+            download = source.split("private fun download", 1)[1]
+            self.assertIn("putString(PENDING, apk.name).putLong(PENDING_CODE, next.code)", download)
+            self.assertLess(download.index("hex(digest.digest()) == next.hash"), download.index("putString(PENDING, apk.name)"))
             self.assertNotIn("registerActivityLifecycleCallbacks", permission)
             self.assertIn("hex(digest.digest()) == expectedHash", source)
             self.assertIn("cancelled.get()", source)
